@@ -30,10 +30,10 @@ func take_troops(amount: int) -> Array[int]:
 func add_troops(list: Array[int]) -> void:
 	troops.append_array(list)
 
-## Herstelt elk character met een paar levenspunten, maximaal tot MAX_HP
-func regenerate(amount: int) -> void:
+## Herstelt elk character met een willekeurig aantal levenspunten, maximaal tot MAX_HP
+func regenerate(min_amount: int, max_amount: int) -> void:
 	for i in range(troops.size()):
-		troops[i] = mini(MAX_HP, troops[i] + amount)
+		troops[i] = mini(MAX_HP, troops[i] + randi_range(min_amount, max_amount))
 
 func average_hp() -> float:
 	if troops.is_empty():

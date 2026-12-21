@@ -8,7 +8,9 @@ class_name MapController
 const TOP_MARGIN := 140.0      # ruimte voor de tekst bovenaan
 const BOTTOM_MARGIN := 160.0   # ruimte voor de knop onderaan
 const SIDE_MARGIN := 16.0
-const REGEN_PER_TURN := 10      # levenspunten die elk character per beurt terugkrijgt
+const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
+const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
+const MIN_START_DISTANCE := 3   # minimale afstand (in stappen) tussen startplekken
 
 var nodes: Dictionary = {}
 var gangs: Array[Gang] = []
@@ -30,6 +32,8 @@ var hint_label: Label
 var in_battle := false
 var ending_turn := false
 var game_over := false
+var start_troops := 10      # troepen waarmee elke bende begint
+var reinforcements := 2     # nieuwe troepen per beurt op de eigen startplek
 
 signal turn_started(gang: Gang)
 
@@ -42,6 +46,10 @@ func _ready() -> void:
 	var ai_count := 2
 	if tree.has_meta("ai_count"):
 		ai_count = tree.get_meta("ai_count")
+	if tree.has_meta("start_troops"):
+		start_troops = tree.get_meta("start_troops")
+	if tree.has_meta("reinforcements"):
+		reinforcements = tree.get_meta("reinforcements")
 
 	_fit_grid_to_screen()
 	_create_ui()
@@ -94,23 +102,46 @@ func _create_gangs(ai_count: int) -> void:
 	player.gang_name = "Speler"
 	player.color = Color.CYAN
 	player.is_player = true
-	player.base_position = Vector2i(1, 1)
 	gangs.append(player)
 
-	var w := grid_width
-	var h := grid_height
 	var ai_setup = [
-		["Rivalen", Color.RED, Vector2i(w - 2, h - 2)],
-		["Schaduwen", Color.PURPLE, Vector2i(w - 2, 1)],
-		["Kraaien", Color.ORANGE, Vector2i(1, h - 2)],
-		["Wolven", Color.LIME_GREEN, Vector2i(w / 2, h / 2)],
+		["Rivalen", Color.RED],
+		["Schaduwen", Color.PURPLE],
+		["Kraaien", Color.ORANGE],
+		["Wolven", Color.LIME_GREEN],
 	]
 	for i in range(clampi(ai_count, 1, ai_setup.size())):
 		var ai = Gang.new()
 		ai.gang_name = ai_setup[i][0]
 		ai.color = ai_setup[i][1]
-		ai.base_position = ai_setup[i][2]
 		gangs.append(ai)
+
+	_pick_start_positions()
+
+func _pick_start_positions() -> void:
+	# Elke bende krijgt een willekeurige startplek, nooit vlak naast een andere.
+	# Lukt dat niet op een klein veld, dan proberen we het met een iets kleinere afstand.
+	var min_dist := MIN_START_DISTANCE
+	while min_dist >= 2:
+		for attempt in range(200):
+			var chosen: Array[Vector2i] = []
+			for g in gangs:
+				var pos := Vector2i(randi_range(0, grid_width - 1), randi_range(0, grid_height - 1))
+				var ok := true
+				for other in chosen:
+					var d := (pos - other).abs()
+					if d.x + d.y < min_dist or max(d.x, d.y) < 2:
+						ok = false
+						break
+				if not ok:
+					break
+				chosen.append(pos)
+			if chosen.size() == gangs.size():
+				for i in range(gangs.size()):
+					gangs[i].base_position = chosen[i]
+				return
+		min_dist -= 1
+	push_error("Geen geldige startplekken gevonden, veld te klein?")
 
 func _generate_grid() -> void:
 	for x in range(grid_width):
@@ -137,7 +168,7 @@ func _generate_grid() -> void:
 	for gang in gangs:
 		var base_node = nodes[gang.base_position]
 		base_node.owner = gang
-		base_node.add_fresh_troops(10)
+		base_node.add_fresh_troops(start_troops)
 
 	_refresh_all_tiles()
 
@@ -427,7 +458,11 @@ func _update_tile_visual(pos: Vector2i) -> void:
 		label.text = str(node.troop_count)
 	else:
 		label.text = ""
-	label.visible = node.troop_count > 0
+	# Sterretje op een startplek: hier komen elke beurt nieuwe troepen bij
+	for g in gangs:
+		if g.base_position == pos and node.owner == g:
+			label.text = "★" + label.text
+	label.visible = label.text != ""
 
 	# Balkje onderaan: gemiddelde levenspunten van de characters op deze tegel
 	var bar: ColorRect = tile.get_node_or_null("HpBar")
@@ -458,7 +493,13 @@ func _regenerate(gang: Gang) -> void:
 	# Aan het begin van de beurt herstellen de characters van deze bende een beetje
 	for node in nodes.values():
 		if node.owner == gang:
-			node.regenerate(REGEN_PER_TURN)
+			node.regenerate(REGEN_MIN, REGEN_MAX)
+
+func _reinforce(gang: Gang) -> void:
+	# Nieuwe troepen verschijnen op de startplek, zolang de bende die nog bezit
+	var base: MapNode = nodes[gang.base_position]
+	if base.owner == gang and reinforcements > 0:
+		base.add_fresh_troops(reinforcements)
 
 func _reset_unmoved_troops() -> void:
 	for node in nodes.values():
@@ -473,8 +514,9 @@ func _start_turn() -> void:
 		current_gang_index = (current_gang_index + 1) % gangs.size()
 		tries += 1
 
-	_reset_unmoved_troops()
 	_regenerate(current_gang)
+	_reinforce(current_gang)
+	_reset_unmoved_troops()
 	_refresh_all_tiles()
 	turn_started.emit(current_gang)
 	print("=== Beurt: ", current_gang.gang_name, " ===")
