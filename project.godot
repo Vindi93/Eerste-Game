@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Stap 1"
 run/main_scene="uid://byi7ori2ygis"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]
@@ -25,5 +25,8 @@ window/stretch/aspect="expand"
 3d/physics_engine="Jolt Physics"
 
 [rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 
 rendering_device/driver.windows="d3d12"
