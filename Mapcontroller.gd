@@ -34,11 +34,22 @@ var ending_turn := false
 var game_over := false
 var start_troops := 10      # troepen waarmee elke bende begint
 var reinforcements := 2     # nieuwe troepen per beurt op de eigen startplek
+var turn_number := 0        # hoeveelste beurt van de speler dit is
+var save_id := 0            # nummer van het opgeslagen spel, 0 = nog niet opgeslagen
+var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan?
+var menu_button: Button
+var menu_ui: Control
 
 signal turn_started(gang: Gang)
 
 func _ready() -> void:
 	var tree = get_tree()
+	if tree.has_meta("load_game"):
+		var data: Dictionary = tree.get_meta("load_game")
+		tree.remove_meta("load_game")
+		_load_game(data)
+		return
+
 	if tree.has_meta("grid_width"):
 		grid_width = tree.get_meta("grid_width")
 	if tree.has_meta("grid_height"):
@@ -96,6 +107,15 @@ func _create_ui() -> void:
 	end_turn_button.pressed.connect(_on_end_turn_pressed)
 	add_child(end_turn_button)
 	end_turn_button.visible = false
+
+	menu_button = Button.new()
+	menu_button.text = "Menu"
+	menu_button.add_theme_font_size_override("font_size", 26)
+	menu_button.position = Vector2(SIDE_MARGIN, 14)
+	menu_button.size = Vector2(120, 60)
+	menu_button.pressed.connect(_on_menu_pressed)
+	add_child(menu_button)
+	menu_button.visible = false
 
 func _create_gangs(ai_count: int) -> void:
 	var player = Gang.new()
@@ -156,14 +176,7 @@ func _generate_grid() -> void:
 				map_node.bonus_value = randi_range(5, 20)
 
 			nodes[pos] = map_node
-
-			var tile = ColorRect.new()
-			tile.size = Vector2(tile_size - 2, tile_size - 2)
-			tile.position = grid_offset + Vector2(x * tile_size, y * tile_size)
-			tile.color = Color(0.15, 0.15, 0.2)
-			tile.gui_input.connect(_on_tile_input.bind(pos))
-			add_child(tile)
-			tile_nodes[pos] = tile
+			_create_tile(pos)
 
 	for gang in gangs:
 		var base_node = nodes[gang.base_position]
@@ -171,6 +184,175 @@ func _generate_grid() -> void:
 		base_node.add_fresh_troops(start_troops)
 
 	_refresh_all_tiles()
+
+func _create_tile(pos: Vector2i) -> void:
+	var tile = ColorRect.new()
+	tile.size = Vector2(tile_size - 2, tile_size - 2)
+	tile.position = grid_offset + Vector2(pos * tile_size)
+	tile.color = Color(0.15, 0.15, 0.2)
+	tile.gui_input.connect(_on_tile_input.bind(pos))
+	add_child(tile)
+	tile_nodes[pos] = tile
+
+# ---------- Opslaan en laden ----------
+
+func _to_save_data() -> Dictionary:
+	var gang_list := []
+	for g in gangs:
+		gang_list.append({
+			"name": g.gang_name,
+			"color": g.color.to_html(),
+			"is_player": g.is_player,
+			"money": g.money,
+			"base": [g.base_position.x, g.base_position.y],
+		})
+	var node_list := []
+	for pos in nodes:
+		var n: MapNode = nodes[pos]
+		node_list.append({
+			"pos": [pos.x, pos.y],
+			"owner": gangs.find(n.owner),   # -1 = van niemand
+			"troops": n.troops,
+			"unmoved": n.unmoved_count,
+			"crucial": n.is_crucial,
+			"bonus_type": n.bonus_type,
+			"bonus_value": n.bonus_value,
+		})
+	return {
+		"turn": turn_number,
+		"grid_width": grid_width,
+		"grid_height": grid_height,
+		"start_troops": start_troops,
+		"reinforcements": reinforcements,
+		"current_gang": current_gang_index,
+		"gangs": gang_list,
+		"nodes": node_list,
+	}
+
+func _load_game(data: Dictionary) -> void:
+	# JSON kent alleen kommagetallen, daarom overal int()
+	save_id = int(data.id)
+	turn_number = int(data.turn)
+	grid_width = int(data.grid_width)
+	grid_height = int(data.grid_height)
+	start_troops = int(data.start_troops)
+	reinforcements = int(data.reinforcements)
+	current_gang_index = int(data.current_gang)
+
+	for g in data.gangs:
+		var gang := Gang.new()
+		gang.gang_name = g.name
+		gang.color = Color.html(g.color)
+		gang.is_player = g.is_player
+		gang.money = int(g.money)
+		gang.base_position = Vector2i(int(g.base[0]), int(g.base[1]))
+		gangs.append(gang)
+
+	_fit_grid_to_screen()
+	_create_ui()
+	for n in data.nodes:
+		var map_node := MapNode.new()
+		map_node.position = Vector2i(int(n.pos[0]), int(n.pos[1]))
+		if int(n.owner) >= 0:
+			map_node.owner = gangs[int(n.owner)]
+		for hp in n.troops:
+			map_node.troops.append(int(hp))
+		map_node.unmoved_count = int(n.unmoved)
+		map_node.is_crucial = n.crucial
+		map_node.bonus_type = n.bonus_type
+		map_node.bonus_value = int(n.bonus_value)
+		nodes[map_node.position] = map_node
+		_create_tile(map_node.position)
+
+	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
+	_refresh_all_tiles()
+	_show_turn()
+	unsaved = false
+
+func _save_game(id: int) -> void:
+	if SaveGame.write_save(id, _to_save_data()):
+		save_id = id
+		unsaved = false
+		_show_menu("Opgeslagen als Spel %d." % id)
+	else:
+		_show_menu("Opslaan is niet gelukt.")
+
+# ---------- Menu tijdens het spel ----------
+
+func _on_menu_pressed() -> void:
+	if _player_can_act():
+		_hide_move_ui()
+		_show_menu("Beurt %d" % turn_number)
+
+func _show_menu(message: String) -> void:
+	var buttons := []
+	if save_id > 0:
+		buttons.append(["Opslaan in Spel %d" % save_id, func(): _save_game(save_id)])
+		buttons.append(["Opslaan als nieuw spel", func(): _save_game(SaveGame.next_id())])
+	else:
+		buttons.append(["Spel opslaan", func(): _save_game(SaveGame.next_id())])
+	buttons.append(["Naar hoofdmenu", _on_quit_pressed])
+	buttons.append(["Verder spelen", _hide_menu])
+	_show_menu_panel(message, buttons)
+
+func _on_quit_pressed() -> void:
+	if not unsaved:
+		_go_to_main_menu()
+		return
+	_show_menu_panel("Je hebt niet opgeslagen. Toch stoppen?", [
+		["Stoppen zonder opslaan", _go_to_main_menu],
+		["Terug", func(): _show_menu("Beurt %d" % turn_number)],
+	])
+
+func _go_to_main_menu() -> void:
+	get_tree().change_scene_to_file("res://MainMenu.tscn")
+
+func _hide_menu() -> void:
+	if menu_ui:
+		menu_ui.queue_free()
+		menu_ui = null
+
+func _show_menu_panel(message: String, buttons: Array) -> void:
+	_hide_menu()
+	# Donkere laag over het hele scherm, die ook het tikken op de kaart tegenhoudt
+	menu_ui = ColorRect.new()
+	menu_ui.color = Color(0, 0, 0, 0.6)
+	menu_ui.size = get_viewport_rect().size
+	add_child(menu_ui)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_ui.add_child(center)
+
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.24, 0.24, 0.3)
+	style.border_color = current_gang.color
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(28)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.custom_minimum_size = Vector2(460, 0)
+	vbox.add_theme_constant_override("separation", 18)
+	panel.add_child(vbox)
+
+	var label := Label.new()
+	label.text = message
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 30)
+	vbox.add_child(label)
+
+	for entry in buttons:
+		var button := Button.new()
+		button.text = entry[0]
+		button.custom_minimum_size = Vector2(0, 90)
+		button.add_theme_font_size_override("font_size", 28)
+		button.pressed.connect(entry[1])
+		vbox.add_child(button)
 
 # ---------- Invoer van de speler ----------
 
@@ -206,7 +388,7 @@ func _on_tile_input(event: InputEvent, pos: Vector2i) -> void:
 		hint_label.text = "Alleen tegels direct ernaast (boven, onder, links, rechts)."
 
 func _player_can_act() -> bool:
-	return not in_battle and not game_over and not ending_turn and current_gang != null and current_gang.is_player
+	return menu_ui == null and not in_battle and not game_over and not ending_turn and current_gang != null and current_gang.is_player
 
 func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
 	var available = nodes[from].unmoved_count   # alleen troepen die nog niet bewogen hebben
@@ -330,6 +512,8 @@ func _move_troops(from: Vector2i, to: Vector2i, amount: int) -> void:
 	if amount <= 0:
 		return
 
+	unsaved = true
+	menu_button.visible = false   # niet opslaan terwijl er nog een zet bezig is
 	# De characters vertrekken in beide gevallen van de begintegel
 	var moving: Array[int] = from_node.take_troops(amount)
 	from_node.unmoved_count -= amount
@@ -344,6 +528,7 @@ func _move_troops(from: Vector2i, to: Vector2i, amount: int) -> void:
 		print("Aanval op ", to, " met ", amount, " troepen")
 		await _run_battle(current_gang, to_node, moving)
 
+	menu_button.visible = current_gang.is_player
 	_refresh_all_tiles()
 
 func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[int]) -> void:
@@ -401,6 +586,7 @@ func _check_game_over() -> bool:
 
 func _show_game_over(text: String) -> void:
 	game_over = true
+	menu_button.visible = false
 	end_turn_button.visible = false
 	info_label.text = text
 	hint_label.text = ""
@@ -411,7 +597,7 @@ func _show_game_over(text: String) -> void:
 	again.add_theme_font_size_override("font_size", 30)
 	again.size = Vector2(min(420.0, screen.x - 40), 100)
 	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - BOTTOM_MARGIN + 30)
-	again.pressed.connect(func(): get_tree().change_scene_to_file("res://MainMenu.tscn"))
+	again.pressed.connect(_go_to_main_menu)
 	add_child(again)
 
 # ---------- Weergave ----------
@@ -520,14 +706,20 @@ func _start_turn() -> void:
 	_refresh_all_tiles()
 	turn_started.emit(current_gang)
 	print("=== Beurt: ", current_gang.gang_name, " ===")
-
-	info_label.text = "Beurt: " + current_gang.gang_name
-	info_label.add_theme_color_override("font_color", current_gang.color)
-	end_turn_button.visible = current_gang.is_player
-	_update_hint()
+	if current_gang.is_player:
+		turn_number += 1
+	unsaved = true
+	_show_turn()
 
 	if not current_gang.is_player:
 		_do_ai_turn()
+
+func _show_turn() -> void:
+	info_label.text = "Beurt: " + current_gang.gang_name
+	info_label.add_theme_color_override("font_color", current_gang.color)
+	end_turn_button.visible = current_gang.is_player
+	menu_button.visible = current_gang.is_player
+	_update_hint()
 
 func _end_turn() -> void:
 	if ending_turn:
@@ -535,6 +727,7 @@ func _end_turn() -> void:
 	ending_turn = true
 	_hide_move_ui()
 	end_turn_button.visible = false
+	menu_button.visible = false
 	if _check_game_over():
 		ending_turn = false
 		return
