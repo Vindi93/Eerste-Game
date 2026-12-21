@@ -644,11 +644,16 @@ func _update_tile_visual(pos: Vector2i) -> void:
 		label.text = str(node.troop_count)
 	else:
 		label.text = ""
-	# Sterretje op een startplek: hier komen elke beurt nieuwe troepen bij
-	for g in gangs:
-		if g.base_position == pos and node.owner == g:
-			label.text = "★" + label.text
 	label.visible = label.text != ""
+
+	# Sterretje op een startplek: hier komen elke beurt nieuwe troepen bij
+	var star: Polygon2D = tile.get_node_or_null("BaseStar")
+	if not star:
+		star = _create_star(tile_size * 0.17)
+		star.name = "BaseStar"
+		star.position = Vector2.ONE * tile_size * 0.2
+		tile.add_child(star)
+	star.visible = node.owner != null and node.owner.base_position == pos
 
 	# Balkje onderaan: gemiddelde levenspunten van de characters op deze tegel
 	var bar: ColorRect = tile.get_node_or_null("HpBar")
@@ -662,6 +667,17 @@ func _update_tile_visual(pos: Vector2i) -> void:
 	bar.position = Vector2(4, tile_size - 14)
 	bar.color = Color.RED.lerp(Color.GREEN, ratio)
 	bar.visible = node.troop_count > 0 and ratio < 1.0
+
+func _create_star(radius: float) -> Polygon2D:
+	# Zelf getekend, want het lettertype van de webversie heeft geen ster-teken
+	var points := PackedVector2Array()
+	for i in range(10):
+		var r := radius if i % 2 == 0 else radius * 0.45
+		points.append(Vector2.UP.rotated(i * PI / 5) * r)
+	var star := Polygon2D.new()
+	star.polygon = points
+	star.color = Color.WHITE
+	return star
 
 func _update_hint() -> void:
 	if game_over or current_gang == null:
