@@ -4,7 +4,7 @@ var gang: Gang
 var is_attacker: bool = true
 var health: int = 50
 var strength: int = 10
-var speed: float = 80.0
+var speed: float = 160.0
 var attack_range: float = 50.0
 var attack_cooldown: float = 0.0
 
