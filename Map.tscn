@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://caf3hd8edm7ca"]
+
+[ext_resource type="Script" uid="uid://1h75h1b5htqt" path="res://Mapcontroller.gd" id="1_gfjgm"]
+
+[node name="Map" type="Node2D" unique_id=184009208]
+script = ExtResource("1_gfjgm")

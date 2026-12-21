@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://phjhd7rng3xr"]
+
+[ext_resource type="Script" uid="uid://cn0tlwk0rx5yn" path="res://Unit.gd" id="1_btf8p"]
+
+[node name="Unit" type="Node2D" unique_id=1750605721]
+script = ExtResource("1_btf8p")
+
+[node name="ColorRect" type="ColorRect" parent="." unique_id=1703632652]
+custom_minimum_size = Vector2(40, 40)
+custom_maximum_size = Vector2(40, 40)
+offset_right = 40.0
+offset_bottom = 40.0
+color = Color(0.46666667, 0.3137255, 1, 1)
+
+[node name="Label" type="Label" parent="." unique_id=1140441106]
+offset_right = 40.0
+offset_bottom = 23.0
