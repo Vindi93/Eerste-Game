@@ -1,12 +1,9 @@
 class_name MapNode
 extends Resource
 
-const MAX_HP := 100   # elk character begint met 100 levenspunten
-
 @export var position: Vector2i
 @export var owner: Gang
-@export var troops: Array[int] = []   # levenspunten van elk character op deze tegel
-@export var unmoved_count: int = 0    # hoeveel characters deze beurt nog mogen bewegen
+@export var troops: Array[GangMember] = []   # de personages op deze tegel
 @export var is_crucial: bool = false
 @export var bonus_type: String = ""
 @export var bonus_value: int = 0
@@ -14,31 +11,41 @@ const MAX_HP := 100   # elk character begint met 100 levenspunten
 var troop_count: int:
 	get: return troops.size()
 
-## Voegt nieuwe, volledig gezonde characters toe
-func add_fresh_troops(amount: int) -> void:
-	for i in range(amount):
-		troops.append(MAX_HP)
+## Hoeveel personages deze beurt nog mogen bewegen
+var unmoved_count: int:
+	get: return troops.reduce(func(total, m): return total + int(not m.has_moved), 0)
 
-## Haalt characters van de tegel (de gezondste gaan eerst op pad)
-func take_troops(amount: int) -> Array[int]:
-	troops.sort()
-	troops.reverse()
-	var taken: Array[int] = troops.slice(0, amount)
-	troops = troops.slice(amount)
+## De personages die bij een zet van dit aantal op pad gaan: de gezondste eerst
+func next_to_move(amount: int) -> Array[GangMember]:
+	var ready := troops.filter(func(m): return not m.has_moved)
+	ready.sort_custom(func(a, b): return a.health > b.health)
+	return ready.slice(0, amount)
+
+## Haalt personages van de tegel. Zij hebben daarmee deze beurt bewogen.
+func take_troops(amount: int) -> Array[GangMember]:
+	var taken := next_to_move(amount)
+	for m in taken:
+		m.has_moved = true
+		troops.erase(m)
 	return taken
 
-func add_troops(list: Array[int]) -> void:
+func add_troops(list: Array[GangMember]) -> void:
 	troops.append_array(list)
 
-## Herstelt elk character met een willekeurig aantal levenspunten, maximaal tot MAX_HP
-func regenerate(min_amount: int, max_amount: int) -> void:
-	for i in range(troops.size()):
-		troops[i] = mini(MAX_HP, troops[i] + randi_range(min_amount, max_amount))
+func set_all_moved(moved: bool) -> void:
+	for m in troops:
+		m.has_moved = moved
 
-func average_hp() -> float:
+## Herstelt elk personage met een willekeurig aantal levenspunten
+func regenerate(min_amount: int, max_amount: int) -> void:
+	for m in troops:
+		m.heal(randi_range(min_amount, max_amount))
+
+## Hoe gezond de personages op deze tegel gemiddeld zijn, van 0 tot 1
+func average_health_ratio() -> float:
 	if troops.is_empty():
 		return 0.0
-	var total := 0
-	for hp in troops:
-		total += hp
-	return float(total) / troops.size()
+	var total := 0.0
+	for m in troops:
+		total += m.health_ratio()
+	return total / troops.size()
