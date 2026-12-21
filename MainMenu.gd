@@ -4,21 +4,22 @@ const SETTINGS_PATH := "user://settings.cfg"
 
 @onready var main_panel: VBoxContainer = $Main
 @onready var load_panel: VBoxContainer = $Load
+@onready var new_game_panel: VBoxContainer = $NewGame
 @onready var settings_panel: VBoxContainer = $Settings
 @onready var save_list: VBoxContainer = $Load/Scroll/List
 
-@onready var width_slider: HSlider = $Settings/WidthSlider
-@onready var height_slider: HSlider = $Settings/HeightSlider
-@onready var ai_slider: HSlider = $Settings/AISlider
-@onready var width_label: Label = $Settings/WidthLabel
-@onready var height_label: Label = $Settings/HeightLabel
-@onready var ai_label: Label = $Settings/AILabel
-@onready var troops_slider: HSlider = $Settings/TroopsSlider
-@onready var troops_label: Label = $Settings/TroopsLabel
-@onready var reinforce_slider: HSlider = $Settings/ReinforceSlider
-@onready var reinforce_label: Label = $Settings/ReinforceLabel
+@onready var width_slider: HSlider = $NewGame/WidthSlider
+@onready var height_slider: HSlider = $NewGame/HeightSlider
+@onready var ai_slider: HSlider = $NewGame/AISlider
+@onready var width_label: Label = $NewGame/WidthLabel
+@onready var height_label: Label = $NewGame/HeightLabel
+@onready var ai_label: Label = $NewGame/AILabel
+@onready var troops_slider: HSlider = $NewGame/TroopsSlider
+@onready var troops_label: Label = $NewGame/TroopsLabel
+@onready var reinforce_slider: HSlider = $NewGame/ReinforceSlider
+@onready var reinforce_label: Label = $NewGame/ReinforceLabel
 
-# Onder deze namen worden de instellingen bewaard en aan de kaart doorgegeven
+# Onder deze namen worden de keuzes voor een nieuw spel bewaard en aan de kaart doorgegeven
 @onready var sliders := {
 	"grid_width": width_slider,
 	"grid_height": height_slider,
@@ -35,20 +36,29 @@ func _ready() -> void:
 	_update_labels(0)
 
 func _show_panel(panel: Control) -> void:
-	for p in [main_panel, load_panel, settings_panel]:
+	for p in [main_panel, new_game_panel, load_panel, settings_panel]:
 		p.visible = p == panel
 
 func _show_main() -> void:
 	_show_panel(main_panel)
 
-# ---------- Start ----------
+func _on_settings_pressed() -> void:
+	_show_panel(settings_panel)   # de inhoud van dit scherm komt later
+
+# ---------- Nieuw spel ----------
+
+func _on_new_game_pressed() -> void:
+	_show_panel(new_game_panel)
+
+func _on_new_game_back_pressed() -> void:
+	_save_settings()
+	_show_main()
 
 func _on_start_pressed() -> void:
+	_save_settings()
 	for key in sliders:
 		get_tree().set_meta(key, int(sliders[key].value))
 	get_tree().change_scene_to_file("res://Map.tscn")
-
-# ---------- Instellingen ----------
 
 func _update_labels(_value: float) -> void:
 	width_label.text = "Breedte: " + str(int(width_slider.value))
@@ -69,13 +79,6 @@ func _save_settings() -> void:
 	for key in sliders:
 		config.set_value("game", key, int(sliders[key].value))
 	config.save(SETTINGS_PATH)
-
-func _on_settings_pressed() -> void:
-	_show_panel(settings_panel)
-
-func _on_settings_back_pressed() -> void:
-	_save_settings()
-	_show_main()
 
 # ---------- Laad spel ----------
 
