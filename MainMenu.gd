@@ -1,23 +1,54 @@
 extends Control
 
-@onready var width_slider: HSlider = $VBox/WidthSlider
-@onready var height_slider: HSlider = $VBox/HeightSlider
-@onready var ai_slider: HSlider = $VBox/AISlider
-@onready var width_label: Label = $VBox/WidthLabel
-@onready var height_label: Label = $VBox/HeightLabel
-@onready var ai_label: Label = $VBox/AILabel
-@onready var troops_slider: HSlider = $VBox/TroopsSlider
-@onready var troops_label: Label = $VBox/TroopsLabel
-@onready var reinforce_slider: HSlider = $VBox/ReinforceSlider
-@onready var reinforce_label: Label = $VBox/ReinforceLabel
+const SETTINGS_PATH := "user://settings.cfg"
+
+@onready var main_panel: VBoxContainer = $Main
+@onready var load_panel: VBoxContainer = $Load
+@onready var settings_panel: VBoxContainer = $Settings
+@onready var save_list: VBoxContainer = $Load/Scroll/List
+
+@onready var width_slider: HSlider = $Settings/WidthSlider
+@onready var height_slider: HSlider = $Settings/HeightSlider
+@onready var ai_slider: HSlider = $Settings/AISlider
+@onready var width_label: Label = $Settings/WidthLabel
+@onready var height_label: Label = $Settings/HeightLabel
+@onready var ai_label: Label = $Settings/AILabel
+@onready var troops_slider: HSlider = $Settings/TroopsSlider
+@onready var troops_label: Label = $Settings/TroopsLabel
+@onready var reinforce_slider: HSlider = $Settings/ReinforceSlider
+@onready var reinforce_label: Label = $Settings/ReinforceLabel
+
+# Onder deze namen worden de instellingen bewaard en aan de kaart doorgegeven
+@onready var sliders := {
+	"grid_width": width_slider,
+	"grid_height": height_slider,
+	"ai_count": ai_slider,
+	"start_troops": troops_slider,
+	"reinforcements": reinforce_slider,
+}
 
 func _ready() -> void:
-	width_slider.value_changed.connect(_update_labels)
-	height_slider.value_changed.connect(_update_labels)
-	ai_slider.value_changed.connect(_update_labels)
-	troops_slider.value_changed.connect(_update_labels)
-	reinforce_slider.value_changed.connect(_update_labels)
+	_load_settings()
+	for slider: HSlider in sliders.values():
+		slider.value_changed.connect(_update_labels)
+		slider.drag_ended.connect(func(_changed): _save_settings())
 	_update_labels(0)
+
+func _show_panel(panel: Control) -> void:
+	for p in [main_panel, load_panel, settings_panel]:
+		p.visible = p == panel
+
+func _show_main() -> void:
+	_show_panel(main_panel)
+
+# ---------- Start ----------
+
+func _on_start_pressed() -> void:
+	for key in sliders:
+		get_tree().set_meta(key, int(sliders[key].value))
+	get_tree().change_scene_to_file("res://Map.tscn")
+
+# ---------- Instellingen ----------
 
 func _update_labels(_value: float) -> void:
 	width_label.text = "Breedte: " + str(int(width_slider.value))
@@ -26,14 +57,88 @@ func _update_labels(_value: float) -> void:
 	troops_label.text = "Starttroepen: " + str(int(troops_slider.value))
 	reinforce_label.text = "Nieuwe troepen per beurt: " + str(int(reinforce_slider.value))
 
-func _on_start_pressed() -> void:
-	var tree = get_tree()
-	tree.set_meta("grid_width", int(width_slider.value))
-	tree.set_meta("grid_height", int(height_slider.value))
-	tree.set_meta("ai_count", int(ai_slider.value))
-	tree.set_meta("start_troops", int(troops_slider.value))
-	tree.set_meta("reinforcements", int(reinforce_slider.value))
-	
-	print("Menu waarden: ", int(width_slider.value), "x", int(height_slider.value), " AI:", int(ai_slider.value))
-	tree.change_scene_to_file("res://Map.tscn")
+func _load_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) != OK:
+		return   # nog nooit iets ingesteld: de standaardwaarden gelden
+	for key in sliders:
+		sliders[key].value = config.get_value("game", key, sliders[key].value)
 
+func _save_settings() -> void:
+	var config := ConfigFile.new()
+	for key in sliders:
+		config.set_value("game", key, int(sliders[key].value))
+	config.save(SETTINGS_PATH)
+
+func _on_settings_pressed() -> void:
+	_show_panel(settings_panel)
+
+func _on_settings_back_pressed() -> void:
+	_save_settings()
+	_show_main()
+
+# ---------- Laad spel ----------
+
+func _on_load_pressed() -> void:
+	_fill_save_list()
+	_show_panel(load_panel)
+
+func _fill_save_list() -> void:
+	for child in save_list.get_children():
+		child.queue_free()
+	var saves := SaveGame.list_saves()
+	if saves.is_empty():
+		save_list.add_child(_make_text("Je hebt nog geen opgeslagen spellen.\nTik tijdens het spelen op Menu om op te slaan."))
+	for data in saves:
+		save_list.add_child(_make_save_row(data))
+
+func _make_text(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 26)
+	return label
+
+func _make_button(text: String, font_size: int, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 130)
+	button.mouse_filter = Control.MOUSE_FILTER_PASS   # zo kun je ook op een knop beginnen met scrollen
+	button.add_theme_font_size_override("font_size", font_size)
+	button.pressed.connect(action)
+	return button
+
+func _make_save_row(data: Dictionary) -> HBoxContainer:
+	var id := int(data.id)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+
+	var text := "  Spel %d, beurt %d\n  %s\n  Veld %d x %d, %d AI" % [
+		id, int(data.turn), data.saved_text, int(data.grid_width), int(data.grid_height), data.gangs.size() - 1]
+	var load_button := _make_button(text, 26, _on_save_chosen.bind(id))
+	load_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(load_button)
+	row.add_child(_make_button(" Wissen ", 24, _ask_delete.bind(row, id)))
+	return row
+
+func _on_save_chosen(id: int) -> void:
+	var data := SaveGame.load_save(id)
+	if data.is_empty():
+		_fill_save_list()
+		return
+	get_tree().set_meta("load_game", data)
+	get_tree().change_scene_to_file("res://Map.tscn")
+
+func _ask_delete(row: HBoxContainer, id: int) -> void:
+	# De regel verandert in een vraag, zodat je niet per ongeluk een spel wist
+	for child in row.get_children():
+		child.queue_free()
+	var question := _make_text("Spel %d wissen?" % id)
+	question.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(question)
+	row.add_child(_make_button(" Ja, wissen ", 24, func():
+		SaveGame.delete_save(id)
+		_fill_save_list()))
+	row.add_child(_make_button(" Nee ", 24, _fill_save_list))
