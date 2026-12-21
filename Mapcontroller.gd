@@ -8,6 +8,7 @@ class_name MapController
 const TOP_MARGIN := 140.0      # ruimte voor de tekst bovenaan
 const BOTTOM_MARGIN := 160.0   # ruimte voor de knop onderaan
 const SIDE_MARGIN := 16.0
+const REGEN_PER_TURN := 10      # levenspunten die elk character per beurt terugkrijgt
 
 var nodes: Dictionary = {}
 var gangs: Array[Gang] = []
@@ -136,7 +137,7 @@ func _generate_grid() -> void:
 	for gang in gangs:
 		var base_node = nodes[gang.base_position]
 		base_node.owner = gang
-		base_node.troop_count = 10
+		base_node.add_fresh_troops(10)
 
 	_refresh_all_tiles()
 
@@ -184,7 +185,8 @@ func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
 	_show_move_ui(available, nodes[to].owner != null and nodes[to].owner != current_gang)
 
 func _show_move_ui(max_amount: int, is_attack: bool) -> void:
-	_hide_move_ui(false)
+	if move_ui:
+		move_ui.queue_free()
 	var screen := get_viewport_rect().size
 
 	move_ui = PanelContainer.new()
@@ -265,7 +267,7 @@ func _on_confirm_move() -> void:
 	await _move_troops(from, to, amount)
 	_check_game_over()
 
-func _hide_move_ui(reset_selection := true) -> void:
+func _hide_move_ui(reset_selection: bool = true) -> void:
 	if move_ui:
 		move_ui.queue_free()
 		move_ui = null
@@ -297,25 +299,23 @@ func _move_troops(from: Vector2i, to: Vector2i, amount: int) -> void:
 	if amount <= 0:
 		return
 
-	# De troepen vertrekken in beide gevallen van de begintegel
-	from_node.troop_count -= amount
+	# De characters vertrekken in beide gevallen van de begintegel
+	var moving: Array[int] = from_node.take_troops(amount)
 	from_node.unmoved_count -= amount
-	if from_node.troop_count <= 0:
-		from_node.troop_count = 0
 
-	# Eigen of lege tegel: gewoon verplaatsen
-	if to_node.owner == null or to_node.owner == current_gang:
+	# Eigen, lege of onbewaakte tegel: gewoon verplaatsen
+	if to_node.owner == null or to_node.owner == current_gang or to_node.troop_count == 0:
 		to_node.owner = current_gang
-		to_node.troop_count += amount
+		to_node.add_troops(moving)
 		print("Verplaatst ", amount, " troepen naar ", to)
 	# Vijandige tegel: gevecht, en wachten tot het klaar is
 	else:
 		print("Aanval op ", to, " met ", amount, " troepen")
-		await _run_battle(current_gang, to_node, amount)
+		await _run_battle(current_gang, to_node, moving)
 
 	_refresh_all_tiles()
 
-func _run_battle(attacker: Gang, target: MapNode, attacker_troops: int) -> void:
+func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[int]) -> void:
 	in_battle = true
 	var defender: Gang = target.owner
 	var battle: Battle = preload("res://Battle.tscn").instantiate()
@@ -323,23 +323,24 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: int) -> void:
 	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft
 	visible = false
 	get_parent().add_child(battle)
-	battle.start_battle(attacker, defender, attacker_troops, target.troop_count)
+	battle.start_battle(attacker, defender, attacker_troops, target.troops)
 
+	# De uitslag bevat de levenspunten van iedereen die het gevecht overleefde
 	var result = await battle.battle_finished
 	var winner: Gang = result[0]
-	var att_left: int = result[1]
-	var def_left: int = result[2]
+	var att_left: Array[int] = result[1]
+	var def_left: Array[int] = result[2]
 
-	if winner == attacker and att_left > 0:
+	if winner == attacker and not att_left.is_empty():
 		target.owner = attacker
-		target.troop_count = att_left
+		target.troops = att_left
 		target.unmoved_count = 0   # veroverde troepen mogen deze beurt niet meer bewegen
-	elif def_left > 0:
-		target.troop_count = def_left
+	elif not def_left.is_empty():
+		target.troops = def_left
 	else:
 		# Iedereen is gevallen: de tegel wordt leeg
 		target.owner = null
-		target.troop_count = 0
+		target.troops = []
 
 	visible = true
 	in_battle = false
@@ -428,6 +429,19 @@ func _update_tile_visual(pos: Vector2i) -> void:
 		label.text = ""
 	label.visible = node.troop_count > 0
 
+	# Balkje onderaan: gemiddelde levenspunten van de characters op deze tegel
+	var bar: ColorRect = tile.get_node_or_null("HpBar")
+	if not bar:
+		bar = ColorRect.new()
+		bar.name = "HpBar"
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(bar)
+	var ratio := node.average_hp() / MapNode.MAX_HP
+	bar.size = Vector2((tile_size - 10) * ratio, 6)
+	bar.position = Vector2(4, tile_size - 14)
+	bar.color = Color.RED.lerp(Color.GREEN, ratio)
+	bar.visible = node.troop_count > 0 and ratio < 1.0
+
 func _update_hint() -> void:
 	if game_over or current_gang == null:
 		return
@@ -439,6 +453,12 @@ func _update_hint() -> void:
 		hint_label.text = "Tik op een tegel ernaast om te verplaatsen of aan te vallen."
 
 # ---------- Beurten ----------
+
+func _regenerate(gang: Gang) -> void:
+	# Aan het begin van de beurt herstellen de characters van deze bende een beetje
+	for node in nodes.values():
+		if node.owner == gang:
+			node.regenerate(REGEN_PER_TURN)
 
 func _reset_unmoved_troops() -> void:
 	for node in nodes.values():
@@ -454,6 +474,7 @@ func _start_turn() -> void:
 		tries += 1
 
 	_reset_unmoved_troops()
+	_regenerate(current_gang)
 	_refresh_all_tiles()
 	turn_started.emit(current_gang)
 	print("=== Beurt: ", current_gang.gang_name, " ===")
