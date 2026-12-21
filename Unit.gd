@@ -2,7 +2,7 @@ extends Node2D
 
 var gang: Gang
 var is_attacker: bool = true
-var health: int = 50
+var health: int = 100
 var strength: int = 10
 var speed: float = 160.0
 var attack_range: float = 50.0
@@ -11,10 +11,10 @@ var attack_cooldown: float = 0.0
 @onready var visual: ColorRect = $ColorRect
 @onready var hp_label: Label = $Label
 
-func setup(g: Gang, attacker: bool) -> void:
+func setup(g: Gang, attacker: bool, hp: int) -> void:
 	gang = g
 	is_attacker = attacker
-	health = 40 + randi_range(0, 20)
+	health = hp   # begint met de levenspunten die het character nog had
 	strength = 8 + randi_range(0, 6)
 	
 	# Wacht tot de node klaar is voordat we de visual aanpassen

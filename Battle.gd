@@ -4,7 +4,8 @@ class_name Battle
 ## Gevecht tussen twee bendes. De kaart maakt dit gevecht aan, wacht op
 ## battle_finished en verwerkt dan zelf de uitslag. Het gevecht ruimt zichzelf op.
 
-signal battle_finished(winner: Gang, attacker_remaining: int, defender_remaining: int)
+## attacker_remaining en defender_remaining zijn de levenspunten van de overlevenden
+signal battle_finished(winner: Gang, attacker_remaining: Array[int], defender_remaining: Array[int])
 
 var attacker_gang: Gang
 var defender_gang: Gang
@@ -15,7 +16,7 @@ var _title: Label
 
 var unit_scene = preload("res://Unit.tscn")
 
-func start_battle(attacker: Gang, defender: Gang, attacker_count: int, defender_count: int) -> void:
+func start_battle(attacker: Gang, defender: Gang, attacker_hp: Array[int], defender_hp: Array[int]) -> void:
 	attacker_gang = attacker
 	defender_gang = defender
 
@@ -36,18 +37,18 @@ func start_battle(attacker: Gang, defender: Gang, attacker_count: int, defender_
 	_title.add_theme_font_size_override("font_size", 36)
 	add_child(_title)
 
-	_spawn_side(attacker, attacker_count, true)
-	_spawn_side(defender, defender_count, false)
+	_spawn_side(attacker, attacker_hp, true)
+	_spawn_side(defender, defender_hp, false)
 
 	print("Gevecht gestart: ", attacker.gang_name, " vs ", defender.gang_name)
 
-func _spawn_side(gang: Gang, count: int, is_attacker: bool) -> void:
+func _spawn_side(gang: Gang, hp_list: Array[int], is_attacker: bool) -> void:
 	# Eenheden in kolommen zetten, zodat ze altijd binnen het scherm passen
 	var screen := get_viewport_rect().size
 	var top := 120.0
 	var spacing := 60.0
 	var per_column := maxi(1, int((screen.y - top - 60) / spacing))
-	for i in range(count):
+	for i in range(hp_list.size()):
 		var unit = unit_scene.instantiate()
 		var column := i / per_column
 		var row := i % per_column
@@ -56,7 +57,7 @@ func _spawn_side(gang: Gang, count: int, is_attacker: bool) -> void:
 			x = screen.x - 80.0 - column * 55.0
 		unit.position = Vector2(x, top + row * spacing)
 		add_child(unit)               # eerst toevoegen
-		unit.setup(gang, is_attacker) # daarna setup
+		unit.setup(gang, is_attacker, hp_list[i]) # daarna setup, met de huidige levenspunten
 		if is_attacker:
 			attacker_units.append(unit)
 		else:
@@ -75,8 +76,12 @@ func _process(_delta: float) -> void:
 func _end_battle() -> void:
 	_finished = true   # zorgt dat het einde maar één keer gebeurt
 	var winner = attacker_gang if not attacker_units.is_empty() else defender_gang
-	var att_rem = attacker_units.size()
-	var def_rem = defender_units.size()
+	var att_rem: Array[int] = []
+	for u in attacker_units:
+		att_rem.append(u.health)
+	var def_rem: Array[int] = []
+	for u in defender_units:
+		def_rem.append(u.health)
 
 	print("Winnaar: ", winner.gang_name)
 	_title.text = "Winnaar: " + winner.gang_name
