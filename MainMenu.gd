@@ -27,6 +27,3 @@ func _on_start_pressed() -> void:
 	print("Menu waarden: ", int(width_slider.value), "x", int(height_slider.value), " AI:", int(ai_slider.value))
 	tree.change_scene_to_file("res://Map.tscn")
 
-
-func _on_start_button_pressed() -> void:
-	pass # Replace with function body.

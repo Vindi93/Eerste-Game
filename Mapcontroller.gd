@@ -3,7 +3,11 @@ class_name MapController
 
 @export var grid_width: int = 14
 @export var grid_height: int = 10
-@export var tile_size: int = 48
+@export var tile_size: int = 48   # wordt automatisch aangepast aan het scherm
+
+const TOP_MARGIN := 140.0      # ruimte voor de tekst bovenaan
+const BOTTOM_MARGIN := 160.0   # ruimte voor de knop onderaan
+const SIDE_MARGIN := 16.0
 
 var nodes: Dictionary = {}
 var gangs: Array[Gang] = []
@@ -12,78 +16,100 @@ var current_gang: Gang:
 	get: return gangs[current_gang_index] if gangs.size() > 0 else null
 
 var tile_nodes: Dictionary = {}
+var grid_offset: Vector2 = Vector2.ZERO
 var selected_pos: Vector2i = Vector2i(-1, -1)
-var moved_this_turn: Dictionary = {}   # pos -> hoeveel al verplaatst van deze tegel
 var move_ui: PanelContainer
 var amount_slider: HSlider
 var amount_label: Label
 var confirm_button: Button
 var _pending_move = {}
 var end_turn_button: Button
+var info_label: Label
+var hint_label: Label
+var in_battle := false
+var ending_turn := false
+var game_over := false
 
 signal turn_started(gang: Gang)
-signal encounter_triggered(attacker: Gang, defender: Gang, position: Vector2i)
 
 func _ready() -> void:
-	_create_end_turn_button()
-	
 	var tree = get_tree()
-	
 	if tree.has_meta("grid_width"):
 		grid_width = tree.get_meta("grid_width")
-		print("Grid width gelezen: ", grid_width)
-	else:
-		print("Geen grid_width meta gevonden, gebruik default")
-	
 	if tree.has_meta("grid_height"):
 		grid_height = tree.get_meta("grid_height")
-		print("Grid height gelezen: ", grid_height)
-	
-	_create_gangs()
+	var ai_count := 2
+	if tree.has_meta("ai_count"):
+		ai_count = tree.get_meta("ai_count")
+
+	_fit_grid_to_screen()
+	_create_ui()
+	_create_gangs(ai_count)
 	_generate_grid()
 	_start_turn()
 
-func _create_end_turn_button() -> void:
+# ---------- Opbouw ----------
+
+func _fit_grid_to_screen() -> void:
+	# Tegels zo groot mogelijk maken zodat het hele raster op het scherm past
+	var screen := get_viewport_rect().size
+	var free_w := screen.x - SIDE_MARGIN * 2
+	var free_h := screen.y - TOP_MARGIN - BOTTOM_MARGIN
+	tile_size = int(min(free_w / grid_width, free_h / grid_height))
+	tile_size = clampi(tile_size, 24, 120)
+	var grid_px := Vector2(grid_width, grid_height) * tile_size
+	grid_offset = Vector2((screen.x - grid_px.x) / 2.0, TOP_MARGIN + (free_h - grid_px.y) / 2.0)
+
+func _create_ui() -> void:
+	var screen := get_viewport_rect().size
+
+	info_label = Label.new()
+	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_label.position = Vector2(0, 24)
+	info_label.size = Vector2(screen.x, 50)
+	info_label.add_theme_font_size_override("font_size", 34)
+	add_child(info_label)
+
+	hint_label = Label.new()
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_label.position = Vector2(20, 76)
+	hint_label.size = Vector2(screen.x - 40, 60)
+	hint_label.add_theme_font_size_override("font_size", 22)
+	hint_label.modulate = Color(1, 1, 1, 0.75)
+	add_child(hint_label)
+
 	end_turn_button = Button.new()
 	end_turn_button.text = "Beurt beëindigen"
-	end_turn_button.custom_minimum_size = Vector2(200, 80)
-	end_turn_button.position = Vector2(20, 500)  # linksboven, pas aan als je wilt
+	end_turn_button.add_theme_font_size_override("font_size", 30)
+	end_turn_button.size = Vector2(min(420.0, screen.x - 40), 100)
+	end_turn_button.position = Vector2((screen.x - end_turn_button.size.x) / 2.0, screen.y - BOTTOM_MARGIN + 30)
 	end_turn_button.pressed.connect(_on_end_turn_pressed)
 	add_child(end_turn_button)
 	end_turn_button.visible = false
 
-func _reset_unmoved_troops() -> void:
-	for pos in nodes.keys():
-		var node: MapNode = nodes[pos]
-		if node.owner == current_gang:
-			node.unmoved_count = node.troop_count
-		else:
-			node.unmoved_count = 0
-
-func _on_end_turn_pressed() -> void:
-	if current_gang and current_gang.is_player:
-		print("Beurt beëindigd via knop")
-		_end_turn()
-
-func _create_gangs() -> void:
+func _create_gangs(ai_count: int) -> void:
 	var player = Gang.new()
 	player.gang_name = "Speler"
 	player.color = Color.CYAN
 	player.is_player = true
-	player.base_position = Vector2i(2, 2)
+	player.base_position = Vector2i(1, 1)
 	gangs.append(player)
 
-	var ai1 = Gang.new()
-	ai1.gang_name = "Rivalen"
-	ai1.color = Color.RED
-	ai1.base_position = Vector2i(grid_width - 3, grid_height - 3)
-	gangs.append(ai1)
-
-	var ai2 = Gang.new()
-	ai2.gang_name = "Schaduwen"
-	ai2.color = Color.PURPLE
-	ai2.base_position = Vector2i(grid_width - 3, 2)
-	gangs.append(ai2)
+	var w := grid_width
+	var h := grid_height
+	var ai_setup = [
+		["Rivalen", Color.RED, Vector2i(w - 2, h - 2)],
+		["Schaduwen", Color.PURPLE, Vector2i(w - 2, 1)],
+		["Kraaien", Color.ORANGE, Vector2i(1, h - 2)],
+		["Wolven", Color.LIME_GREEN, Vector2i(w / 2, h / 2)],
+	]
+	for i in range(clampi(ai_count, 1, ai_setup.size())):
+		var ai = Gang.new()
+		ai.gang_name = ai_setup[i][0]
+		ai.color = ai_setup[i][1]
+		ai.base_position = ai_setup[i][2]
+		gangs.append(ai)
 
 func _generate_grid() -> void:
 	for x in range(grid_width):
@@ -101,7 +127,7 @@ func _generate_grid() -> void:
 
 			var tile = ColorRect.new()
 			tile.size = Vector2(tile_size - 2, tile_size - 2)
-			tile.position = Vector2(x * tile_size, y * tile_size)
+			tile.position = grid_offset + Vector2(x * tile_size, y * tile_size)
 			tile.color = Color(0.15, 0.15, 0.2)
 			tile.gui_input.connect(_on_tile_input.bind(pos))
 			add_child(tile)
@@ -111,86 +137,120 @@ func _generate_grid() -> void:
 		var base_node = nodes[gang.base_position]
 		base_node.owner = gang
 		base_node.troop_count = 10
-		_update_tile_visual(gang.base_position)
 
+	_refresh_all_tiles()
 
+# ---------- Invoer van de speler ----------
 
 func _on_tile_input(event: InputEvent, pos: Vector2i) -> void:
+	# Werkt met muis én met aanraken (aanraken wordt als muisklik doorgegeven)
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if not current_gang or not current_gang.is_player:
+	if not _player_can_act() or move_ui:
 		return
 
 	var node = nodes[pos]
+
+	# Nogmaals op de geselecteerde tegel tikken = selectie opheffen
+	if pos == selected_pos:
+		selected_pos = Vector2i(-1, -1)
+		_clear_highlight()
+		_update_hint()
+		return
+
+	# Verplaatsen naar een buurtegel
+	if selected_pos != Vector2i(-1, -1) and _is_adjacent(selected_pos, pos):
+		_ask_and_move(selected_pos, pos)
+		return
 
 	# Selecteer eigen tegel
 	if node.owner == current_gang and node.unmoved_count > 0:
 		selected_pos = pos
 		_highlight_selection()
-		print("Geselecteerd: ", pos, " | Nog verplaatsbaar: ", node.unmoved_count)
+		_update_hint()
 		return
 
-	# Verplaatsen
-	if selected_pos != Vector2i(-1, -1) and _is_adjacent(selected_pos, pos):
-		_ask_and_move(selected_pos, pos)
-	elif selected_pos != Vector2i(-1, -1):
-		print("Alleen aanliggende tegels!")
+	if selected_pos != Vector2i(-1, -1):
+		hint_label.text = "Alleen tegels direct ernaast (boven, onder, links, rechts)."
+
+func _player_can_act() -> bool:
+	return not in_battle and not game_over and not ending_turn and current_gang != null and current_gang.is_player
 
 func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
-	var from_node = nodes[from]
-	var available = from_node.unmoved_count   # ← alleen onbewogen
+	var available = nodes[from].unmoved_count   # alleen troepen die nog niet bewogen hebben
 	if available <= 0:
 		return
-
 	_pending_move = {"from": from, "to": to, "max": available}
-	_show_move_ui(available)
+	_show_move_ui(available, nodes[to].owner != null and nodes[to].owner != current_gang)
 
-func _show_move_ui(max_amount: int) -> void:
-	# Verwijder oude UI als die er al is
-	if move_ui:
-		move_ui.queue_free()
+func _show_move_ui(max_amount: int, is_attack: bool) -> void:
+	_hide_move_ui(false)
+	var screen := get_viewport_rect().size
 
-	# Maak het paneel
 	move_ui = PanelContainer.new()
-	move_ui.set_anchors_preset(Control.PRESET_CENTER)
-	move_ui.position = Vector2(400, 300)  # pas aan naar wens
-	move_ui.custom_minimum_size = Vector2(280, 140)
+	move_ui.custom_minimum_size = Vector2(min(520.0, screen.x - 40), 0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.12, 0.12, 0.16)
+	style.border_color = current_gang.color
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(12)
+	move_ui.add_theme_stylebox_override("panel", style)
 	add_child(move_ui)
 
+	var margin = MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	move_ui.add_child(margin)
+
 	var vbox = VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.add_theme_constant_override("separation", 10)
-	move_ui.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 16)
+	margin.add_child(vbox)
 
 	var title = Label.new()
-	title.text = "Hoeveel troepen verplaatsen?"
+	title.text = "Hoeveel troepen aanvallen?" if is_attack else "Hoeveel troepen verplaatsen?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 28)
 	vbox.add_child(title)
 
 	amount_label = Label.new()
-	amount_label.text = "1"
+	amount_label.text = str(max_amount)
 	amount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	amount_label.add_theme_font_size_override("font_size", 48)
 	vbox.add_child(amount_label)
 
 	amount_slider = HSlider.new()
 	amount_slider.min_value = 1
 	amount_slider.max_value = max_amount
-	amount_slider.value = 1
 	amount_slider.step = 1
-	amount_slider.custom_minimum_size = Vector2(240, 30)
+	amount_slider.value = max_amount
+	amount_slider.custom_minimum_size = Vector2(0, 60)
 	amount_slider.value_changed.connect(_on_slider_changed)
 	vbox.add_child(amount_slider)
 
-	confirm_button = Button.new()
-	confirm_button.text = "Verplaats"
-	confirm_button.pressed.connect(_on_confirm_move)
-	vbox.add_child(confirm_button)
+	var buttons = HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 16)
+	vbox.add_child(buttons)
 
-	# Optioneel: annuleren
 	var cancel = Button.new()
 	cancel.text = "Annuleren"
+	cancel.custom_minimum_size = Vector2(0, 80)
+	cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cancel.add_theme_font_size_override("font_size", 26)
 	cancel.pressed.connect(_hide_move_ui)
-	vbox.add_child(cancel)
+	buttons.add_child(cancel)
+
+	confirm_button = Button.new()
+	confirm_button.text = "Aanvallen!" if is_attack else "Verplaats"
+	confirm_button.custom_minimum_size = Vector2(0, 80)
+	confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	confirm_button.add_theme_font_size_override("font_size", 26)
+	confirm_button.pressed.connect(_on_confirm_move)
+	buttons.add_child(confirm_button)
+
+	# Paneel midden op het scherm zetten (na één frame is de grootte bekend)
+	await get_tree().process_frame
+	if move_ui:
+		move_ui.position = (screen - move_ui.size) / 2.0
 
 func _on_slider_changed(value: float) -> void:
 	amount_label.text = str(int(value))
@@ -198,78 +258,153 @@ func _on_slider_changed(value: float) -> void:
 func _on_confirm_move() -> void:
 	if _pending_move.is_empty():
 		return
-
 	var amount = int(amount_slider.value)
-	_move_troops(_pending_move.from, _pending_move.to, amount)
+	var from: Vector2i = _pending_move.from
+	var to: Vector2i = _pending_move.to
 	_hide_move_ui()
-	selected_pos = Vector2i(-1, -1)
-	_clear_highlight()
+	await _move_troops(from, to, amount)
+	_check_game_over()
 
-func _hide_move_ui() -> void:
+func _hide_move_ui(reset_selection := true) -> void:
 	if move_ui:
 		move_ui.queue_free()
 		move_ui = null
 	_pending_move.clear()
+	if reset_selection:
+		selected_pos = Vector2i(-1, -1)
+		_clear_highlight()
+		_update_hint()
+
+func _on_end_turn_pressed() -> void:
+	if _player_can_act():
+		_end_turn()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
-		if current_gang and current_gang.is_player:
-			print("Beurt beëindigd")
+		if _player_can_act():
 			_end_turn()
+
+# ---------- Spelregels ----------
 
 func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 	return (a - b).abs().length_squared() == 1
 
 func _move_troops(from: Vector2i, to: Vector2i, amount: int) -> void:
-	var from_node = nodes[from]
-	var to_node = nodes[to]
+	var from_node: MapNode = nodes[from]
+	var to_node: MapNode = nodes[to]
 
 	amount = min(amount, from_node.unmoved_count)
 	if amount <= 0:
 		return
 
-	# Eigen of lege tegel → gewoon verplaatsen
-	if to_node.owner == null or to_node.owner == current_gang:
-		from_node.troop_count -= amount
-		from_node.unmoved_count -= amount
+	# De troepen vertrekken in beide gevallen van de begintegel
+	from_node.troop_count -= amount
+	from_node.unmoved_count -= amount
+	if from_node.troop_count <= 0:
+		from_node.troop_count = 0
 
+	# Eigen of lege tegel: gewoon verplaatsen
+	if to_node.owner == null or to_node.owner == current_gang:
 		to_node.owner = current_gang
 		to_node.troop_count += amount
-
-		_update_tile_visual(from)
-		_update_tile_visual(to)
 		print("Verplaatst ", amount, " troepen naar ", to)
-
-	# Vijandige tegel → start gevecht
+	# Vijandige tegel: gevecht, en wachten tot het klaar is
 	else:
 		print("Aanval op ", to, " met ", amount, " troepen")
-		_start_battle(current_gang, to_node.owner, amount, to_node.troop_count, to)
+		await _run_battle(current_gang, to_node, amount)
 
-func _start_battle(attacker: Gang, defender: Gang, attacker_troops: int, defender_troops: int, battle_pos: Vector2i) -> void:
-	# Sla data op voor de Battle-scene
-	get_tree().set_meta("battle_attacker", attacker)
-	get_tree().set_meta("battle_defender", defender)
-	get_tree().set_meta("battle_att_count", attacker_troops)
-	get_tree().set_meta("battle_def_count", defender_troops)
-	get_tree().set_meta("battle_position", battle_pos)
+	_refresh_all_tiles()
 
-	# Ga naar de battle scene
-	get_tree().change_scene_to_file("res://Battle.tscn")
+func _run_battle(attacker: Gang, target: MapNode, attacker_troops: int) -> void:
+	in_battle = true
+	var defender: Gang = target.owner
+	var battle: Battle = preload("res://Battle.tscn").instantiate()
+
+	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft
+	visible = false
+	get_parent().add_child(battle)
+	battle.start_battle(attacker, defender, attacker_troops, target.troop_count)
+
+	var result = await battle.battle_finished
+	var winner: Gang = result[0]
+	var att_left: int = result[1]
+	var def_left: int = result[2]
+
+	if winner == attacker and att_left > 0:
+		target.owner = attacker
+		target.troop_count = att_left
+		target.unmoved_count = 0   # veroverde troepen mogen deze beurt niet meer bewegen
+	elif def_left > 0:
+		target.troop_count = def_left
+	else:
+		# Iedereen is gevallen: de tegel wordt leeg
+		target.owner = null
+		target.troop_count = 0
+
+	visible = true
+	in_battle = false
+
+func _gang_is_alive(gang: Gang) -> bool:
+	for n in nodes.values():
+		if n.owner == gang and n.troop_count > 0:
+			return true
+	return false
+
+func _check_game_over() -> bool:
+	if in_battle:
+		return false
+	var player: Gang = gangs[0]
+	var alive_enemies := 0
+	for g in gangs:
+		if not g.is_player and _gang_is_alive(g):
+			alive_enemies += 1
+
+	if not _gang_is_alive(player):
+		_show_game_over("Je hebt verloren!")
+		return true
+	if alive_enemies == 0:
+		_show_game_over("Je hebt gewonnen!")
+		return true
+	return false
+
+func _show_game_over(text: String) -> void:
+	game_over = true
+	end_turn_button.visible = false
+	info_label.text = text
+	hint_label.text = ""
+
+	var screen := get_viewport_rect().size
+	var again = Button.new()
+	again.text = "Terug naar menu"
+	again.add_theme_font_size_override("font_size", 30)
+	again.size = Vector2(min(420.0, screen.x - 40), 100)
+	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - BOTTOM_MARGIN + 30)
+	again.pressed.connect(func(): get_tree().change_scene_to_file("res://MainMenu.tscn"))
+	add_child(again)
+
+# ---------- Weergave ----------
 
 func _highlight_selection() -> void:
 	_clear_highlight()
 	if selected_pos != Vector2i(-1, -1):
-		tile_nodes[selected_pos].modulate = Color(1.4, 1.4, 1.4)
+		tile_nodes[selected_pos].modulate = Color(1.5, 1.5, 1.5)
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if tile_nodes.has(selected_pos + d):
+				tile_nodes[selected_pos + d].modulate = Color(1.2, 1.2, 1.2)
 
 func _clear_highlight() -> void:
 	for tile in tile_nodes.values():
 		tile.modulate = Color.WHITE
 
+func _refresh_all_tiles() -> void:
+	for pos in tile_nodes.keys():
+		_update_tile_visual(pos)
+
 func _update_tile_visual(pos: Vector2i) -> void:
 	var tile: ColorRect = tile_nodes[pos]
 	var node: MapNode = nodes[pos]
 
-	tile.color = node.owner.color if node.owner else Color(0.15, 0.15, 0.2)
+	tile.color = node.owner.color.darkened(0.2) if node.owner else Color(0.15, 0.15, 0.2)
 	if node.is_crucial:
 		tile.color = tile.color.lightened(0.25)
 
@@ -280,53 +415,70 @@ func _update_tile_visual(pos: Vector2i) -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.set_anchors_preset(Control.PRESET_FULL_RECT)
+		label.add_theme_font_size_override("font_size", int(tile_size * 0.3))
+		label.add_theme_color_override("font_outline_color", Color.BLACK)
+		label.add_theme_constant_override("outline_size", 4)
 		tile.add_child(label)
 
-	if node.owner == current_gang and node.unmoved_count > 0:
-		label.text = str(node.troop_count) + " (" + str(node.unmoved_count) + ")"
+	if node.owner == current_gang and current_gang.is_player and node.unmoved_count > 0 and node.unmoved_count < node.troop_count:
+		label.text = str(node.troop_count) + "\n(" + str(node.unmoved_count) + ")"
 	elif node.troop_count > 0:
 		label.text = str(node.troop_count)
 	else:
 		label.text = ""
 	label.visible = node.troop_count > 0
 
+func _update_hint() -> void:
+	if game_over or current_gang == null:
+		return
+	if not current_gang.is_player:
+		hint_label.text = "De tegenstander is aan zet..."
+	elif selected_pos == Vector2i(-1, -1):
+		hint_label.text = "Tik op een eigen tegel met troepen."
+	else:
+		hint_label.text = "Tik op een tegel ernaast om te verplaatsen of aan te vallen."
+
+# ---------- Beurten ----------
+
+func _reset_unmoved_troops() -> void:
+	for node in nodes.values():
+		node.unmoved_count = node.troop_count if node.owner == current_gang else 0
+
 func _start_turn() -> void:
-	current_gang = gangs[current_gang_index]
-	moved_this_turn.clear()
+	if game_over:
+		return
+	# Bendes zonder tegels meer slaan we over
+	var tries := 0
+	while not _gang_is_alive(current_gang) and tries < gangs.size():
+		current_gang_index = (current_gang_index + 1) % gangs.size()
+		tries += 1
+
 	_reset_unmoved_troops()
+	_refresh_all_tiles()
 	turn_started.emit(current_gang)
 	print("=== Beurt: ", current_gang.gang_name, " ===")
 
-	# Knop alleen tonen bij speler
-	if end_turn_button:
-		end_turn_button.visible = current_gang.is_player
+	info_label.text = "Beurt: " + current_gang.gang_name
+	info_label.add_theme_color_override("font_color", current_gang.color)
+	end_turn_button.visible = current_gang.is_player
+	_update_hint()
 
 	if not current_gang.is_player:
 		_do_ai_turn()
 
 func _end_turn() -> void:
+	if ending_turn:
+		return   # voorkomt dat dubbel tikken twee beurten overslaat
+	ending_turn = true
 	_hide_move_ui()
-	selected_pos = Vector2i(-1, -1)
-	_clear_highlight()
-	if end_turn_button:
-		end_turn_button.visible = false
-
+	end_turn_button.visible = false
+	if _check_game_over():
+		ending_turn = false
+		return
 	current_gang_index = (current_gang_index + 1) % gangs.size()
 	await get_tree().create_timer(0.4).timeout
+	ending_turn = false
 	_start_turn()
-
-func _on_encounter(attacker: Gang, defender: Gang, pos: Vector2i) -> void:
-	# Voorlopig vaste aantallen (later de echte troop_count gebruiken)
-	var att_count = 5
-	var def_count = 4
-	
-	# Sla de battle data op en wissel van scene
-	get_tree().set_meta("battle_attacker", attacker)
-	get_tree().set_meta("battle_defender", defender)
-	get_tree().set_meta("battle_att_count", att_count)
-	get_tree().set_meta("battle_def_count", def_count)
-	
-	get_tree().change_scene_to_file("res://Battle.tscn")
 
 func _do_ai_turn() -> void:
 	await get_tree().create_timer(0.6).timeout
@@ -335,7 +487,7 @@ func _do_ai_turn() -> void:
 		var own_tiles: Array[Vector2i] = []
 		for pos in nodes.keys():
 			var n = nodes[pos]
-			if n.owner == current_gang and n.troop_count > 0:
+			if n.owner == current_gang and n.unmoved_count > 0:
 				own_tiles.append(pos)
 		if own_tiles.is_empty():
 			break
@@ -345,6 +497,9 @@ func _do_ai_turn() -> void:
 		for d in dirs:
 			var to = from + d
 			if nodes.has(to):
-				_move_troops(from, to, max(1, nodes[from].troop_count / 2))
+				await _move_troops(from, to, max(1, nodes[from].unmoved_count / 2))
 				break
+		if _check_game_over():
+			return
+		await get_tree().create_timer(0.4).timeout
 	_end_turn()
