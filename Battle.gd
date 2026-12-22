@@ -64,6 +64,7 @@ var _tactics_wait := 0.0
 var _shout_wait := 0.0
 var _unit_scale := 1.0
 var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
+var blood: Blood
 var room: Room = null         # het gebouw met de meubels, of null op straat
 var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
 var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
@@ -82,7 +83,9 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	var screen := get_viewport_rect().size
 
-	add_child(BattleGround.new(screen, TOP - 70, screen.y if place == "" else screen.y - STREET_HEIGHT, place))
+	var front := screen.y if place == "" else screen.y - STREET_HEIGHT
+	var ground := BattleGround.new(screen, TOP - 70, front, place)
+	add_child(ground)
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
@@ -111,13 +114,16 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
 
 	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
+	if place != "":
+		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
+	blood = Blood.new(ground.floor_rect(), _unit_scale)
+	ground.add_child(blood)
 	if place == "":
 		alarm = true   # op straat zie je elkaar aankomen
 		_spawn_side(attacker, attackers, true, _unit_scale)
 		_spawn_side(defender, defenders, false, _unit_scale)
 	else:
 		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
-		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
 		room = Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale)
 		for piece in room.furniture:
 			add_child(piece)

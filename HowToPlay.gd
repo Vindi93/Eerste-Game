@@ -146,6 +146,7 @@ func _fill() -> void:
 	box = _add_section("Your troops")
 	_add_text(box, "Every troop is a unique person with their own name, look and stats. You can see their strong points:")
 	_add_row(box, _make_figure({"max_health": 140}), "Health: how much damage they can take. A wider body means more health.")
+	_add_row(box, _make_figure({"health": 20}), "Wounds: the bloodier someone looks, the less health they have left. The wounds fade as they recover.")
 	_add_row(box, _make_figure({"strength": 16}), "Strength: how hard they hit. Thicker arms mean more strength.")
 	_add_row(box, _make_figure({"speed": 14}), "Speed: how fast they run and strike. Yellow shoes mean a speed of 12 or more.")
 	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A bulletproof vest means a defense of 12 or more.")
@@ -307,6 +308,8 @@ func _make_figure(values: Dictionary) -> Control:
 	member.look = {"skin": 1, "hair": 1, "hair_color": 1}
 	for key in values:
 		member.set(key, values[key])
+	if not values.has("health"):
+		member.health = member.max_health
 
 	var portrait := Control.new()
 	portrait.custom_minimum_size = Vector2(TILE, 112)

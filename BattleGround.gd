@@ -100,7 +100,8 @@ func _draw_entrance(style: Array) -> void:
 
 # ---------- Vloeren ----------
 
-func _floor_rect(margin := 0.0) -> Rect2:
+## Het deel waar je kunt lopen
+func floor_rect(margin := 0.0) -> Rect2:
 	return Rect2(margin, _floor_top + margin, _size.x - margin * 2, _front - _floor_top - margin * 2)
 
 func _checker(tile: float, color: Color) -> void:
@@ -127,7 +128,7 @@ func _draw_puddles() -> void:
 
 func _draw_villa_floor() -> void:
 	_checker(90, Color("ddd2c4"))
-	var carpet := _floor_rect(80)
+	var carpet := floor_rect(80)
 	_pen.draw_rect(carpet, Color("a34a52"))
 	_pen.draw_rect(carpet.grow(-12), Color("d9b45f"), false, 5)
 	_pen.draw_rect(carpet.grow(-26), Color("b05a61"))
@@ -145,7 +146,7 @@ func _draw_gym_floor() -> void:
 func _draw_court() -> void:
 	_planks(40, Color("bd8d57"))
 	var line := Color(1, 1, 1, 0.75)
-	var court := _floor_rect(28)
+	var court := floor_rect(28)
 	var middle := court.get_center()
 	_pen.draw_rect(court, line, false, 5)
 	_pen.draw_line(Vector2(middle.x, court.position.y), Vector2(middle.x, court.end.y), line, 5)
