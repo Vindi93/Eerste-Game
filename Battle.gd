@@ -52,7 +52,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_spawn_side(attacker, attackers, true, unit_scale)
 	_spawn_side(defender, defenders, false, unit_scale)
 
-	print("Gevecht gestart: ", attacker.gang_name, " vs ", defender.gang_name)
+	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
 
 func _rows(unit_scale: float) -> int:
 	return maxi(1, int((get_viewport_rect().size.y - TOP - BOTTOM) / (CELL.y * unit_scale)))
@@ -103,8 +103,8 @@ func _end_battle() -> void:
 	var def_rem := _survivors(_defenders)
 	var winner := attacker_gang if not att_rem.is_empty() else defender_gang
 
-	print("Winnaar: ", winner.gang_name)
-	_title.text = "Winnaar: " + winner.gang_name
+	print("Winner: ", winner.gang_name)
+	_title.text = "Winner: " + winner.gang_name
 
 	# Overgebleven eenheden laten stoppen met vechten
 	for u in units:
@@ -131,14 +131,14 @@ func _show_summary() -> bool:
 	add_child(box)
 	if not fallen.is_empty():
 		var names := fallen.map(func(m): return m.short_name)
-		box.add_child(_make_summary_label("Gevallen: " + ", ".join(names), Color(1, 0.6, 0.55)))
+		box.add_child(_make_summary_label("Fallen: " + ", ".join(names), Color(1, 0.6, 0.55)))
 	if not risen.is_empty():
 		var names := risen.map(func(m): return "%s (%d)" % [m.short_name, m.level])
-		box.add_child(_make_summary_label("Level omhoog: " + ", ".join(names), Color("ffd76a")))
+		box.add_child(_make_summary_label("Leveled up: " + ", ".join(names), Color("ffd76a")))
 	var enemy := defender_gang if attacker_gang.is_player else attacker_gang
 	var enemies := _defenders if attacker_gang.is_player else _attackers
 	if enemies.any(func(m): return m.is_don and m.health <= 0):
-		box.add_child(_make_summary_label("De Don van de %s is gevallen!" % enemy.gang_name, Color.WHITE))
+		box.add_child(_make_summary_label("The Don of the %s has fallen!" % enemy.gang_name, Color.WHITE))
 	return box.get_child_count() > 0
 
 func _make_summary_label(text: String, color: Color) -> Label:

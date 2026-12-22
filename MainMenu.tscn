@@ -41,19 +41,25 @@ layout_mode = 2
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_override_font_sizes/font_size = 40
-text = "Nieuw spel"
+text = "New game"
 
 [node name="LoadButton" type="Button" parent="Main"]
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_override_font_sizes/font_size = 40
-text = "Laad spel"
+text = "Load game"
+
+[node name="HowToPlayButton" type="Button" parent="Main"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+theme_override_font_sizes/font_size = 40
+text = "How to play"
 
 [node name="SettingsButton" type="Button" parent="Main"]
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_override_font_sizes/font_size = 40
-text = "Instellingen"
+text = "Settings"
 
 [node name="Load" type="VBoxContainer" parent="."]
 visible = false
@@ -74,7 +80,7 @@ theme_override_constants/separation = 20
 [node name="Title" type="Label" parent="Load"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 56
-text = "Laad spel"
+text = "Load game"
 horizontal_alignment = 1
 
 [node name="Scroll" type="ScrollContainer" parent="Load"]
@@ -92,7 +98,7 @@ theme_override_constants/separation = 16
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_override_font_sizes/font_size = 40
-text = "Terug"
+text = "Back"
 
 [node name="NewGame" type="VBoxContainer" parent="." unique_id=420071241]
 visible = false
@@ -113,13 +119,13 @@ theme_override_constants/separation = 20
 [node name="Title" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 56
-text = "Nieuw spel"
+text = "New game"
 horizontal_alignment = 1
 
 [node name="WidthLabel" type="Label" parent="NewGame" unique_id=1790032011]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Breedte: 10"
+text = "Width: 10"
 
 [node name="WidthSlider" type="HSlider" parent="NewGame" unique_id=927495334]
 layout_mode = 2
@@ -131,7 +137,7 @@ value = 10.0
 [node name="HeightLabel" type="Label" parent="NewGame" unique_id=341789016]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Hoogte: 8"
+text = "Height: 8"
 
 [node name="HeightSlider" type="HSlider" parent="NewGame" unique_id=602681922]
 layout_mode = 2
@@ -143,7 +149,7 @@ value = 8.0
 [node name="AILabel" type="Label" parent="NewGame" unique_id=1684346823]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Aantal AI: 2"
+text = "AI gangs: 2"
 
 [node name="AISlider" type="HSlider" parent="NewGame" unique_id=942377112]
 layout_mode = 2
@@ -155,7 +161,7 @@ value = 2.0
 [node name="TroopsLabel" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Starttroepen: 10"
+text = "Starting troops: 10"
 
 [node name="TroopsSlider" type="HSlider" parent="NewGame"]
 layout_mode = 2
@@ -167,7 +173,7 @@ value = 10.0
 [node name="ReinforceLabel" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Nieuwe troepen per beurt: 2"
+text = "New troops per turn: 2"
 
 [node name="ReinforceSlider" type="HSlider" parent="NewGame"]
 layout_mode = 2
@@ -184,7 +190,7 @@ custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 40
-text = "Terug"
+text = "Back"
 
 [node name="StartButton" type="Button" parent="NewGame/Buttons"]
 custom_minimum_size = Vector2(0, 110)
@@ -213,23 +219,24 @@ alignment = 1
 [node name="Title" type="Label" parent="Settings"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 56
-text = "Instellingen"
+text = "Settings"
 horizontal_alignment = 1
 
 [node name="Info" type="Label" parent="Settings"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
-text = "Dit scherm wordt later uitgewerkt."
+text = "Coming soon."
 horizontal_alignment = 1
 
 [node name="BackButton" type="Button" parent="Settings"]
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_override_font_sizes/font_size = 40
-text = "Terug"
+text = "Back"
 
 [connection signal="pressed" from="Main/NewGameButton" to="." method="_on_new_game_pressed"]
 [connection signal="pressed" from="Main/LoadButton" to="." method="_on_load_pressed"]
+[connection signal="pressed" from="Main/HowToPlayButton" to="." method="_on_how_to_play_pressed"]
 [connection signal="pressed" from="Main/SettingsButton" to="." method="_on_settings_pressed"]
 [connection signal="pressed" from="Load/BackButton" to="." method="_show_main"]
 [connection signal="pressed" from="NewGame/Buttons/BackButton" to="." method="_on_new_game_back_pressed"]

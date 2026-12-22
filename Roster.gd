@@ -5,7 +5,7 @@ extends ColorRect
 ## promotion_status(member) geeft terug wat er met de volgende rang kan:
 ## "" = nog niet, "full" = geen plek vrij, "ready" = kan nu.
 
-const STATS := [["Kracht", "strength"], ["Snelheid", "speed"], ["Verdediging", "defense"]]
+const STATS := [["Strength", "strength"], ["Speed", "speed"], ["Defense", "defense"]]
 
 static func create(title: String, members: Array[GangMember], gang_color: Color, screen: Vector2, on_close: Callable,
 		promotion_status: Callable, on_promote: Callable) -> Roster:
@@ -42,10 +42,10 @@ static func create(title: String, members: Array[GangMember], gang_color: Color,
 		var next_rank: String = GangMember.RANK_NAMES.get(member.rank + 1, "")
 		match promotion_status.call(member):
 			"full":
-				_info_of(row).add_child(_make_label("Klaar voor %s, maar er is geen plek vrij" % next_rank, 20, Color(0.7, 0.7, 0.75)))
+				_info_of(row).add_child(_make_label("Ready for %s, but there is no free spot" % next_rank, 20, Color(0.7, 0.7, 0.75)))
 			"ready":
 				var promote := Button.new()
-				promote.text = "Bevorder tot " + next_rank
+				promote.text = "Promote to " + next_rank
 				promote.custom_minimum_size = Vector2(0, 70)
 				promote.mouse_filter = Control.MOUSE_FILTER_PASS
 				promote.add_theme_font_size_override("font_size", 24)
@@ -54,7 +54,7 @@ static func create(title: String, members: Array[GangMember], gang_color: Color,
 				_info_of(row).add_child(promote)
 
 	var close := Button.new()
-	close.text = "Sluiten"
+	close.text = "Close"
 	close.custom_minimum_size = Vector2(0, 100)
 	close.add_theme_font_size_override("font_size", 30)
 	close.pressed.connect(on_close)
@@ -107,8 +107,8 @@ static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
 	heading.add_child(name_label)
 	heading.add_child(_make_label(member.rank_name, 22,
 		Figure.GOLD if member.rank > GangMember.Rank.RUNNER else Color(0.6, 0.6, 0.65)))
-	info.add_child(_make_label("Level %d, %s, ervaring %s" % [member.level, member.kills_text(), member.xp_text()], 20, Color("ffd76a")))
-	info.add_child(_make_label("Leven %d van %d" % [member.health, member.max_health], 22,
+	info.add_child(_make_label("Level %d, %s, XP %s" % [member.level, member.kills_text(), member.xp_text()], 20, Color("ffd76a")))
+	info.add_child(_make_label("Health %d of %d" % [member.health, member.max_health], 22,
 		Color.RED.lerp(Color.GREEN, member.health_ratio()).lightened(0.35)))
 
 	var stats := HBoxContainer.new()
