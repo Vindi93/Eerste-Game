@@ -22,7 +22,7 @@ const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const MIN_START_DISTANCE := 3   # minimale afstand (in stappen) tussen startplekken
 const BACKGROUND := Color("ece7dc")
-# Ook voor opgeslagen spellen, zodat die de rustigere kleuren van de plattegrond krijgen
+# De namen en kleuren in spellen van voor de gangtypes. Nieuwe spellen gebruiken GangType.
 const GANG_COLORS := {
 	"Player": Color("28b3c4"), "Rivals": Color("df4a42"), "Shadows": Color("8d5fd3"),
 	"Crows": Color("ee9a2b"), "Wolves": Color("6cb644"),
@@ -93,7 +93,7 @@ func _ready() -> void:
 	city_seed = randi()
 	_fit_grid_to_screen()
 	_create_ui()
-	_create_gangs(ai_count)
+	_create_gangs(tree.get_meta("gang_type", GangType.MAFIA), ai_count)
 	_generate_grid()
 	_start_turn()
 
@@ -193,19 +193,16 @@ func _make_button(color: Color, text_color: Color) -> Button:
 		button.add_theme_color_override(state, text_color)
 	return button
 
-func _create_gangs(ai_count: int) -> void:
-	var player = Gang.new()
-	player.gang_name = "Player"
-	player.color = GANG_COLORS[player.gang_name]
+func _create_gangs(player_type: String, ai_count: int) -> void:
+	var player := Gang.create(player_type)
 	player.is_player = true
 	gangs.append(player)
 
-	var ai_names := ["Rivals", "Shadows", "Crows", "Wolves"]
-	for i in range(clampi(ai_count, 1, ai_names.size())):
-		var ai = Gang.new()
-		ai.gang_name = ai_names[i]
-		ai.color = GANG_COLORS[ai.gang_name]
-		gangs.append(ai)
+	# De computer krijgt willekeurige andere gangs, elke gang komt hoogstens één keer voor
+	var others := GangType.INFO.keys().filter(func(type): return type != player_type)
+	others.shuffle()
+	for type in others.slice(0, maxi(1, ai_count)):
+		gangs.append(Gang.create(type))
 
 	_pick_start_positions()
 
@@ -246,8 +243,10 @@ func _generate_grid() -> void:
 	for gang in gangs:
 		var base_node = nodes[gang.base_position]
 		base_node.owner = gang
-		base_node.add_troops([GangMember.create_don()] as Array[GangMember])
-		base_node.add_troops(_recruit(gang, start_troops))
+		var don := GangMember.create_don()
+		gang.shape_member(don)
+		base_node.add_troops([don] as Array[GangMember])
+		base_node.add_troops(_recruit(gang, gang.adjusted(start_troops, "start_troops")))
 
 	_refresh_all_tiles()
 
@@ -301,6 +300,7 @@ func _to_save_data() -> Dictionary:
 	for g in gangs:
 		gang_list.append({
 			"name": g.gang_name,
+			"type": g.type,
 			"color": g.color.to_html(),
 			"is_player": g.is_player,
 			"money": g.money,
@@ -344,6 +344,7 @@ func _load_game(data: Dictionary) -> void:
 	for g in data.gangs:
 		var gang := Gang.new()
 		gang.gang_name = OLD_GANG_NAMES.get(g.name, g.name)
+		gang.type = g.get("type", "")   # spellen van voor de gangtypes hebben geen type
 		gang.color = GANG_COLORS.get(gang.gang_name, Color.html(g.color))
 		gang.is_player = g.is_player
 		gang.money = int(g.money)
@@ -436,9 +437,19 @@ func _show_menu(message: String) -> void:
 		buttons.append(["Save as new game", func(): _save_game(SaveGame.next_id())])
 	else:
 		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
+	if gangs[0].type != "":
+		buttons.append(["Gangs in this city", _show_gangs])
 	buttons.append(["Main menu", _on_quit_pressed])
 	buttons.append(["Keep playing", _hide_menu])
 	_show_menu_panel(message, buttons)
+
+func _show_gangs() -> void:
+	_hide_menu()
+	var screen := GangScreen.new("Gangs in this city", Figure.GOLD, get_viewport_rect().size, _hide_menu)
+	for gang in gangs:
+		screen.add_gang(gang.type, "This is your gang" if gang.is_player else "" if _gang_is_alive(gang) else "Defeated")
+	menu_ui = screen
+	add_child(menu_ui)
 
 func _on_quit_pressed() -> void:
 	if not unsaved:
@@ -553,7 +564,7 @@ func _show_weapons(member: GangMember) -> void:
 	var back := _reopen.bind(_on_roster_pressed, scroll_value)
 	var buttons := []
 	for type in Weapon.better_than(member.weapon):
-		var cost := _weapon_cost(member, type)
+		var cost := _weapon_cost(current_gang, member, type)
 		buttons.append(["%s for $%d\n%s" % [Weapon.title(type), cost, Weapon.bonus_text(type)], func():
 			if _buy_weapon(current_gang, member, type):
 				_after_purchase()
@@ -602,7 +613,7 @@ func _on_money_pressed() -> void:
 	if post:
 		place = "your own villa" if post.position == gang.base_position else "a villa you captured"
 	screen.add_recruiting(place, gang.money, {1: _recruit_cost(gang, 1), 5: _recruit_cost(gang, 5)}, _on_recruit_pressed)
-	screen.add_weapons(func():
+	screen.add_weapons(gang, func():
 		_hide_menu()
 		_on_roster_pressed())
 	for node in owned:
@@ -612,7 +623,7 @@ func _on_money_pressed() -> void:
 	add_child(menu_ui)
 
 func _add_building_to(screen: MoneyScreen, node: MapNode) -> void:
-	screen.add_building(node, _building_note(node), current_gang.money, current_gang.color, _on_upgrade_pressed)
+	screen.add_building(node, _building_note(node), current_gang, _on_upgrade_pressed)
 
 func _on_recruit_pressed(amount: int) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
@@ -940,7 +951,8 @@ func _notify(text: String) -> void:
 func _building_text(node: MapNode) -> String:
 	if node.building == "":
 		return ""
-	var text := Building.description(node.building, node.level)
+	# Van een gebouw zonder eigenaar zie je wat het jou zou opleveren
+	var text := Building.description(node.building, node.level, node.owner if node.owner else gangs[0])
 	var note := _building_note(node)
 	return text if note == "" else text + " " + note
 
@@ -977,7 +989,7 @@ func _use_buildings(gang: Gang) -> Dictionary:
 		var node: MapNode = nodes[pos]
 		if node.owner != gang or node.building == "":
 			continue
-		var income := Building.income(node.building, node.level)
+		var income := Building.income(node.building, node.level, gang)
 		if income > 0:
 			gang.money += income
 			news[pos] = "+$%d" % income
@@ -1011,7 +1023,7 @@ func _income_of(gang: Gang) -> int:
 	var total := 0
 	for node in nodes.values():
 		if node.owner == gang:
-			total += Building.income(node.building, node.level)
+			total += Building.income(node.building, node.level, gang)
 	return total
 
 func _show_news(news: Dictionary) -> void:
@@ -1059,7 +1071,7 @@ func _recruit_cost(gang: Gang, amount: int) -> int:
 	var members := _members_of(gang).size()
 	var total := 0
 	for i in range(amount):
-		total += RECRUIT_PRICE + RECRUIT_PRICE_PER_MEMBER * (members + i)
+		total += gang.adjusted(RECRUIT_PRICE + RECRUIT_PRICE_PER_MEMBER * (members + i), "recruit_cost")
 	return total
 
 func _buy_recruits(gang: Gang, post: MapNode, amount: int) -> bool:
@@ -1072,17 +1084,17 @@ func _buy_recruits(gang: Gang, post: MapNode, amount: int) -> bool:
 	return true
 
 ## Een oud wapen wordt ingeruild voor wat het gekost heeft
-func _weapon_cost(member: GangMember, type: String) -> int:
-	return Weapon.price(type) - Weapon.price(member.weapon)
+func _weapon_cost(gang: Gang, member: GangMember, type: String) -> int:
+	return gang.adjusted(Weapon.price(type) - Weapon.price(member.weapon), "weapon_cost")
 
 func _buy_weapon(gang: Gang, member: GangMember, type: String) -> bool:
-	if not _pay(gang, _weapon_cost(member, type)):
+	if not _pay(gang, _weapon_cost(gang, member, type)):
 		return false
 	member.weapon = type
 	return true
 
 func _buy_upgrade(gang: Gang, node: MapNode) -> bool:
-	if node.level >= Building.MAX_LEVEL or not _pay(gang, Building.upgrade_cost(node.building, node.level)):
+	if node.level >= Building.MAX_LEVEL or not _pay(gang, Building.upgrade_cost(node.building, node.level, gang)):
 		return false
 	node.level += 1
 	return true
@@ -1097,11 +1109,11 @@ func _spend_ai(gang: Gang) -> void:
 		for node in nodes.values():
 			if node.owner == gang and node.building != "" and node.level < Building.MAX_LEVEL:
 				var weight := 1.0 if Building.income(node.building, 1) > 0 else 0.5
-				options.append([weight, Building.upgrade_cost(node.building, node.level), _buy_upgrade.bind(gang, node)])
+				options.append([weight, Building.upgrade_cost(node.building, node.level, gang), _buy_upgrade.bind(gang, node)])
 		var fighter := _best_unarmed(gang)
 		if fighter:
 			var type: String = Weapon.INFO.keys().pick_random()
-			options.append([2.0, Weapon.price(type), _buy_weapon.bind(gang, fighter, type)])
+			options.append([2.0, _weapon_cost(gang, fighter, type), _buy_weapon.bind(gang, fighter, type)])
 		if options.is_empty():
 			return
 		var weights := PackedFloat32Array(options.map(func(option): return option[0]))
@@ -1325,6 +1337,7 @@ func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
 	var recruits: Array[GangMember] = []
 	for i in range(amount):
 		var recruit := GangMember.recruit(used)
+		gang.shape_member(recruit)
 		used.append(recruit.first_name)
 		recruits.append(recruit)
 	return recruits

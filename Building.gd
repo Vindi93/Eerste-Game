@@ -47,15 +47,18 @@ static func title(type: String) -> String:
 static func at_level(values: Array, level: int) -> Variant:
 	return values[level - 1]
 
-## Wat het gebouw de eigenaar per beurt oplevert
-static func income(type: String, level: int) -> int:
-	return at_level(INFO[type].income, level) if type != "" and INFO[type].has("income") else 0
+## Wat het gebouw deze bende per beurt oplevert. Zonder bende krijg je het gewone bedrag.
+static func income(type: String, level: int, gang: Gang = null) -> int:
+	if type == "" or not INFO[type].has("income"):
+		return 0
+	var amount: int = at_level(INFO[type].income, level)
+	return gang.adjusted(amount, "income") if gang else amount
 
 ## Prijs van het volgende level. Vraag dit alleen onder MAX_LEVEL.
-static func upgrade_cost(type: String, level: int) -> int:
-	return INFO[type].costs[level - 1]
+static func upgrade_cost(type: String, level: int, gang: Gang) -> int:
+	return gang.adjusted(INFO[type].costs[level - 1], "upgrade_cost")
 
-static func description(type: String, level: int) -> String:
+static func description(type: String, level: int, gang: Gang = null) -> String:
 	match type:
 		VILLA:
 			return "Whoever defends it takes %d%% less damage." % roundi(at_level(VILLA_COVER, level) * 100)
@@ -70,8 +73,8 @@ static func description(type: String, level: int) -> String:
 		NIGHTCLUB:
 			var spots: int = at_level(CLUB_SPOTS, level)
 			return "Earns its owner $%d per turn. %s here gain%s 1 aura per turn." % [
-				income(type, level), "One person" if spots == 1 else "%d people" % spots, "s" if spots == 1 else ""]
-	return "Earns its owner $%d per turn." % income(type, level)
+				income(type, level, gang), "One person" if spots == 1 else "%d people" % spots, "s" if spots == 1 else ""]
+	return "Earns its owner $%d per turn." % income(type, level, gang)
 
 static func _every(turns: int) -> String:
 	return "every turn" if turns == 1 else "every %d turns" % turns

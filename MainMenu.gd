@@ -8,6 +8,8 @@ const SETTINGS_PATH := "user://settings.cfg"
 @onready var settings_panel: VBoxContainer = $Settings
 @onready var save_list: VBoxContainer = $Load/Scroll/List
 
+@onready var gang_button: Button = $NewGame/GangButton
+@onready var gang_text: Label = $NewGame/GangText
 @onready var width_slider: HSlider = $NewGame/WidthSlider
 @onready var height_slider: HSlider = $NewGame/HeightSlider
 @onready var ai_slider: HSlider = $NewGame/AISlider
@@ -28,12 +30,16 @@ const SETTINGS_PATH := "user://settings.cfg"
 	"reinforcements": reinforce_slider,
 }
 
+var gang_screen: GangScreen
+var gang_type := GangType.MAFIA   # de gang waarmee je een nieuw spel begint
+
 func _ready() -> void:
 	_load_settings()
 	for slider: HSlider in sliders.values():
 		slider.value_changed.connect(_update_labels)
 		slider.drag_ended.connect(func(_changed): _save_settings())
 	_update_labels(0)
+	_update_gang()
 
 func _show_panel(panel: Control) -> void:
 	for p in [main_panel, new_game_panel, load_panel, settings_panel]:
@@ -66,7 +72,30 @@ func _on_start_pressed() -> void:
 	_save_settings()
 	for key in sliders:
 		get_tree().set_meta(key, int(sliders[key].value))
+	get_tree().set_meta("gang_type", gang_type)
 	get_tree().change_scene_to_file("res://Map.tscn")
+
+func _on_gang_pressed() -> void:
+	new_game_panel.hide()
+	gang_screen = GangScreen.new("Choose your gang", Figure.GOLD, get_viewport_rect().size, _close_gangs)
+	for type in GangType.INFO:
+		gang_screen.add_gang(type, "Chosen now" if type == gang_type else "", _on_gang_chosen.bind(type))
+	add_child(gang_screen)
+
+func _on_gang_chosen(type: String) -> void:
+	gang_type = type
+	_save_settings()
+	_update_gang()
+	_close_gangs()
+
+func _close_gangs() -> void:
+	gang_screen.queue_free()
+	_show_panel(new_game_panel)
+
+func _update_gang() -> void:
+	gang_button.text = "Gang: %s" % GangType.title(gang_type)
+	gang_button.add_theme_color_override("font_color", GangType.INFO[gang_type].color.lightened(0.3))
+	gang_text.text = GangType.INFO[gang_type].motto
 
 func _update_labels(_value: float) -> void:
 	width_label.text = "Width: " + str(int(width_slider.value))
@@ -81,11 +110,15 @@ func _load_settings() -> void:
 		return   # nog nooit iets ingesteld: de standaardwaarden gelden
 	for key in sliders:
 		sliders[key].value = config.get_value("game", key, sliders[key].value)
+	var saved_type: String = config.get_value("game", "gang_type", gang_type)
+	if GangType.INFO.has(saved_type):
+		gang_type = saved_type
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
 	for key in sliders:
 		config.set_value("game", key, int(sliders[key].value))
+	config.set_value("game", "gang_type", gang_type)
 	config.save(SETTINGS_PATH)
 
 # ---------- Laad spel ----------
@@ -125,8 +158,10 @@ func _make_save_row(data: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 
-	var text := "  Game %d, turn %d\n  %s\n  Map %d x %d, %d AI" % [
-		id, int(data.turn), data.saved_text, int(data.grid_width), int(data.grid_height), data.gangs.size() - 1]
+	var player: Dictionary = data.gangs[0]
+	var played_as := ", " + str(player.name) if player.get("type", "") != "" else ""
+	var text := "  Game %d, turn %d%s\n  %s\n  Map %d x %d, %d AI" % [
+		id, int(data.turn), played_as, data.saved_text, int(data.grid_width), int(data.grid_height), data.gangs.size() - 1]
 	var load_button := _make_button(text, 26, _on_save_chosen.bind(id))
 	load_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL

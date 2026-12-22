@@ -55,6 +55,14 @@ func _fill() -> void:
 	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every member of every other gang to win. If your own gang has nobody left, you lose.")
 	_add_text(box, "Defeating an enemy Don does not end the game. The rest of the gang fights on.")
 
+	box = _add_section("The gangs")
+	_add_text(box, "Choose your gang when you start a new game. Your rivals are picked at random from the other gangs. Each gang has its own strengths and weaknesses, and they count for rivals too.")
+	for type in GangType.INFO:
+		var color: Color = GangType.INFO[type].color
+		_add_row(box, _make_tile({"owner": color, "home": true, "building": Building.VILLA}), "%s. Strong: %s. Weak: %s." % [
+			GangType.title(type), _in_one_line(GangType.strengths(type)), _in_one_line(GangType.weaknesses(type))])
+	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap Menu and then Gangs in this city.")
+
 	box = _add_section("Your turn")
 	_add_text(box, "The gangs take turns. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
@@ -174,7 +182,10 @@ func _fill() -> void:
 	_add_text(box, "Saved games are stored on this device, in this browser. Clearing the browser data also deletes them.")
 
 	box = _add_section("New game options")
-	_add_text(box, "Choose the size of the map, the number of rival gangs, how many troops each gang starts with, and how many new troops arrive each turn. The troop settings are the same for every gang.")
+	_add_text(box, "Choose your gang, the size of the map, the number of rival gangs, how many troops each gang starts with, and how many new troops arrive each turn. The troop settings count for every gang, but some gangs start with a few more or fewer.")
+
+func _in_one_line(lines: Array[String]) -> String:
+	return ", ".join(lines.map(func(line): return line.left(1).to_lower() + line.substr(1)))
 
 func _add_rank(box: Control, rank: int, limit: String) -> void:
 	_add_row(box, _make_figure({"rank": rank}), "%s: from level %d. %s Bonus: %s." % [
