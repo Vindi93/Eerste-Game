@@ -21,7 +21,7 @@ const THROW_SPEED := 700.0
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
 const SPEEDS: Array[int] = [1, 2, 4]
-const SPEED_BUTTON := Vector2(96, 68)
+const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
 # aan het verloop, en schiet niemand in één keer ergens doorheen.
 const MAX_STEP := 0.02
@@ -151,7 +151,7 @@ func keep_inside(pos: Vector2) -> Vector2:
 
 func _add_speed_bar() -> void:
 	_speed_bar = HBoxContainer.new()
-	_speed_bar.add_theme_constant_override("separation", 10)
+	_speed_bar.add_theme_constant_override("separation", 6)
 	_speed_bar.z_index = 3
 	var group := ButtonGroup.new()
 	for value in SPEEDS:
@@ -162,7 +162,7 @@ func _add_speed_bar() -> void:
 		button.button_pressed = value == speed
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = SPEED_BUTTON
-		button.add_theme_font_size_override("font_size", 28)
+		button.add_theme_font_size_override("font_size", 26)
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var chosen: bool = state.ends_with("pressed")
 			var style := StyleBoxFlat.new()
@@ -177,7 +177,7 @@ func _add_speed_bar() -> void:
 	add_child(_speed_bar)
 	var screen := get_viewport_rect().size
 	var bar := _speed_bar.get_combined_minimum_size()
-	_speed_bar.position = Vector2((screen.x - bar.x) / 2, screen.y - bar.y - 14)
+	_speed_bar.position = screen - bar - Vector2(8, 10)   # in de hoek, het midden blijft vrij
 
 func _set_speed(value: int) -> void:
 	speed = value
