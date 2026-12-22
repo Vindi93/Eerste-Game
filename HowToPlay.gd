@@ -124,7 +124,7 @@ func _fill() -> void:
 	_add_text(box, "Move onto a tile with enemy troops to attack. The battle plays out by itself until one side is gone. There is no retreat, but everyone thinks for themselves:")
 	_add_point(box, "They go for enemies who are close, wounded or not yet surrounded, and help friends in trouble.")
 	_add_point(box, "Someone who is badly wounded backs off once to catch their breath, unless they are loyal enough (%d or more)." % Unit.NEVER_BACKS_OFF)
-	_add_point(box, "A gang with at most %d fighters for every 10 enemies holds the line. They gather around their Don, or whoever has the most aura, let the enemy come and take %d%% less damage." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
+	_add_point(box, "A gang with at most %d fighters for every 10 enemies sticks together. They run to a spot where they are hard to surround, like a corner or a narrow gap, with their Don in the safest place. There they fight side by side and take %d%% less damage." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
 	_add_text(box, "Tap 1x, 2x or 4x at the bottom to speed up the battle. It does not change who wins, and your choice stays on for the next battle.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
@@ -132,7 +132,8 @@ func _fill() -> void:
 	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
 
 	box = _add_section("Arenas and objects")
-	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders are spread out over the place and need a moment to notice, some longer than others. Their Don stays far from the entrance. They know their way around, so they take a little less damage: %d%% for a small group, down to %d%% for a big one." % [roundi(Battle.MAX_HOME_COVER * 100), roundi(Battle.MIN_HOME_COVER * 100)])
+	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders are spread out over the place and need a moment to notice, some longer than others. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
+	_add_text(box, "A big group of attackers cannot get through the door at once. They stumble in a few at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time.")
 	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group. On any other block you fight in the open street.")
 	_add_text(box, "Every place also has objects on the floor. A fighter who passes one picks it up. Some are thrown at an enemy from a distance, others hit harder than fists until they break. If someone falls, the object drops and anyone can take it.")
 	for place in Prop.PLACES:
@@ -149,7 +150,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"speed": 14}), "Speed: how fast they run and strike. Yellow shoes mean a speed of 12 or more.")
 	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A vest means a defense of 12 or more.")
 	_add_row(box, _make_figure({}), "Agility: how often they dodge. Every point is a %d%% chance to avoid a hit, up to %d%%." % [roundi(GangMember.DODGE_PER_AGILITY * 100), roundi(GangMember.MAX_DODGE * 100)])
-	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while holding the line. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
+	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while outnumbered. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
