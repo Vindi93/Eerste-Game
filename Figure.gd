@@ -330,6 +330,9 @@ func _draw_body(base: Transform2D) -> void:
 	elif _is_hooligan():
 		coat = _club_color()
 		pants = CLUB_PANTS[0] if _member.is_don else _pick(CLUB_PANTS, "pants")
+	elif _is_police():
+		coat = _police_sleeve()
+		pants = _police_pants()
 	var w := _half
 	var hop := absf(sin(_time * 7)) * 6 if _cheering else 0.0
 	var breath := sin(_time * 2.6) * 0.5
@@ -358,8 +361,12 @@ func _draw_body(base: Transform2D) -> void:
 		front_hand = Vector2(19, -SHOULDER - 16)
 	if _is_mafia() and _member.rank == GangMember.Rank.UNDERBOSS:
 		_stamp("coat", body, _draw_coat_tails)
+	if _is_police() and _member.rank == Police.Rank.INSPECTOR:
+		_stamp("coat", body, _draw_inspector_tails)
 	_draw_arm(body, Vector2(-w * 0.75, -SHOULDER + 3 + breath), back_hand, _shade(coat), skin, -1 if _cheering else 1)
 	_stamp("torso", body, _draw_torso.bind(coat))
+	if _is_police():
+		_stamp(["label", _facing], body, _draw_police_label)
 	var wounds := _member.wounds()
 	if wounds > 1:
 		_stamp("body wounds %d" % wounds, body, _draw_body_wounds.bind(wounds, skin))
@@ -370,13 +377,17 @@ func _draw_body(base: Transform2D) -> void:
 	if wounds > 0:
 		_stamp("face wounds %d" % wounds, head, _draw_face_wounds.bind(wounds, skin))
 	var grip := body * Transform2D(_swing_angle(), front_hand)
-	if held == "":
+	if _is_police() and held == "" and _member.weapon == "":
+		_stamp("weapon", body * Transform2D(_police_gear_angle(), front_hand), _draw_police_gear)
+	elif held == "":
 		_stamp("weapon", grip, _draw_weapon)
 	else:
 		_stamp(held, grip, func(): Prop.draw_prop(_pen, held))
 	_draw_arm(body, Vector2(w * 0.85, -SHOULDER + 3 + breath), front_hand, coat, skin, 1)
 	if _member.weapon == "knuckles" and held == "":
 		_stamp("knuckles", body * Transform2D(0, front_hand), func(): _box(Rect2(_arm * 0.3, -4, 3.5, 8), GOLD, 1.6))
+	if _is_police() and _member.rank == Police.Rank.RIOT and held == "":
+		_stamp(["shield", _facing], body * Transform2D(0, front_hand + Vector2(3, -1)), _draw_riot_shield)
 
 func _swing_angle() -> float:
 	return lerpf(lerpf(-0.7, -1.25, _guard_amount), -0.1, _punch)
@@ -428,6 +439,9 @@ func _draw_shoe() -> void:
 	if _is_hooligan():
 		_draw_trainer()
 		return
+	if _is_police():
+		_draw_police_shoe()
+		return
 	var shoe := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -5)])
 	_curve(shoe, Vector2(3, -7), Vector2(8, -2))
 	shoe.append(Vector2(8, 0))
@@ -454,12 +468,14 @@ func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Col
 		_pen.draw_line(elbow.lerp(hand, 0.3), elbow.lerp(hand, 0.46), Color.WHITE, _arm + 0.6)   # manchet
 	elif _is_hooligan():
 		_draw_shirt_arm(shoulder, elbow, hand, sleeve, skin)
+	elif _is_police():
+		_draw_police_arm(shoulder, elbow, hand, sleeve, skin)
 	elif _member.is_don:
 		_stroke(arm, sleeve, _arm)
 	else:
 		_stroke(PackedVector2Array([elbow, hand]), skin, _arm * 0.86)
 		_stroke(PackedVector2Array([shoulder, elbow, elbow.lerp(hand, 0.35)]), sleeve, _arm)
-	_stamp("fist", frame * Transform2D(0, hand), _draw_fist.bind(skin))
+	_stamp("fist", frame * Transform2D(0, hand), _draw_fist.bind(POLICE_GLOVE if _wears_armor() else skin))
 
 func _draw_fist(skin: Color) -> void:
 	var fist := _arm * 0.55 + 2
@@ -481,6 +497,9 @@ func _draw_torso(coat: Color) -> void:
 		return
 	if _is_hooligan():
 		_draw_club_shirt()
+		return
+	if _is_police():
+		_draw_uniform(coat)
 		return
 	var w := _half
 	var sh := -SHOULDER
@@ -530,6 +549,12 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	elif _is_hooligan():
 		hat = _fan_hat()
 		bare = hat == FanHat.NONE
+	elif _is_police():
+		bare = _member.rank == Police.Rank.INSPECTOR   # die draagt nooit iets op het hoofd
+		if _wears_armor():   # onder de helm is geen haar te zien
+			hair_style = 0
+		if _member.rank == Police.Rank.SWAT:
+			beard = 0
 
 	# Haar achter het hoofd
 	if hair_style == 3:      # lang
@@ -572,6 +597,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		_draw_mafia_hat()
 	elif _is_hooligan():
 		_draw_fan_hat(hat)
+	elif _is_police():
+		_draw_police_hat()
 	else:
 		_draw_hat(hat)
 	if _member.is_don:   # sigaar
@@ -1312,3 +1339,307 @@ func _draw_mafia_hat() -> void:
 		_pen.draw_line(Vector2(4, -8.2), Vector2(14, -6.8), _shade(tweed, 0.5), 1.2)
 	else:
 		_draw_fedora(_mafia_suit(), _color)
+
+# ---------- Politie ----------
+
+const POLICE_NAVY := Color("25355c")
+const POLICE_BLUE := Color("2f62b8")
+const POLICE_SHIRT := Color("9cc4ee")
+const POLICE_COAT := Color("33508f")
+const POLICE_CHECK := Color("2459b0")
+const POLICE_VEST := Color("1f2b4a")
+const POLICE_GLOVE := Color("2c2b35")
+const POLICE_BOOT := Color("1d1b22")
+const HI_VIS := Color("e4ec3c")
+const VISOR := Color("bfe6ee")
+# De letters voor op vest en schild, als lijnen in een vak van 1 bij 1. De pen kan geen tekst tekenen.
+const LETTERS := {
+	"P": [[0, 1, 0, 0, 0.9, 0, 0.9, 0.55, 0, 0.55]],
+	"O": [[0, 0, 0.9, 0, 0.9, 1, 0, 1, 0, 0]],
+	"L": [[0, 0, 0, 1, 0.8, 1]],
+	"I": [[0.45, 0, 0.45, 1]],
+	"C": [[0.9, 0, 0, 0, 0, 1, 0.9, 1]],
+	"E": [[0.9, 0, 0, 0, 0, 1, 0.9, 1], [0, 0.5, 0.7, 0.5]],
+	"S": [[0.9, 0, 0, 0, 0, 0.5, 0.9, 0.5, 0.9, 1, 0, 1]],
+	"W": [[0, 0, 0.2, 1, 0.45, 0.4, 0.7, 1, 0.9, 0]],
+	"A": [[0, 1, 0, 0, 0.9, 0, 0.9, 1], [0, 0.6, 0.9, 0.6]],
+	"T": [[0, 0, 0.9, 0], [0.45, 0, 0.45, 1]],
+}
+
+func _is_police() -> bool:
+	return _outfit == Police.TYPE
+
+## Riot politie en SWAT dragen bepantsering, een helm en handschoenen
+func _wears_armor() -> bool:
+	return _is_police() and _member.rank >= Police.Rank.RIOT
+
+func _police_sleeve() -> Color:
+	match _member.rank:
+		Police.Rank.OFFICER: return POLICE_SHIRT
+		Police.Rank.INSPECTOR: return POLICE_COAT
+		Police.Rank.RIOT: return POLICE_NAVY
+	return Color("3a4a72")
+
+func _police_pants() -> Color:
+	return Color("5b6470") if _member.rank == Police.Rank.INSPECTOR else POLICE_NAVY
+
+func _draw_uniform(coat: Color) -> void:
+	_shape(_torso, coat, LINE * 1.5)
+	match _member.rank:
+		Police.Rank.OFFICER: _draw_hi_vis_vest()
+		Police.Rank.INSPECTOR: _draw_inspector_coat()
+		Police.Rank.RIOT: _draw_riot_armor()
+		_: _draw_swat_vest()
+	for part in _torso_shade:
+		_pen.draw_colored_polygon(part, Color(_shade(coat, 1), 0.2))
+
+## Geel fluovest met een blauw-wit geblokte band, open over een blauw hemd
+func _draw_hi_vis_vest() -> void:
+	var w := _half
+	_shape(PackedVector2Array([Vector2(-1.6, -24.6), Vector2(7, -24.6), Vector2(3, -19.6)]), CLUB_WHITE, 1.1)
+	var left := PackedVector2Array([Vector2(-w * 1.4, -30), Vector2(-5.6, -30), Vector2(2.4, -16), Vector2(2.4, 5), Vector2(-w * 1.4, 5)])
+	var right := PackedVector2Array([Vector2(w * 1.4, -30), Vector2(9, -30), Vector2(3.6, -16), Vector2(3.6, 5), Vector2(w * 1.4, 5)])
+	for side: PackedVector2Array in [left, right]:
+		_on_torso(side, HI_VIS)
+		_pen.draw_line(Vector2(side[1].x, -30).lerp(side[2], 0.4), side[2], INK, 1.2)
+	_on_torso(PackedVector2Array([Vector2(-w * 1.4, -5.8), Vector2(w * 1.4, -5.8), Vector2(w * 1.4, -3.4), Vector2(-w * 1.4, -3.4)]), Color("d8dbe2"))
+	_draw_checks(-w * 1.4, -13.4, w * 2.8, 2.8, _torso)
+	_pen.draw_line(Vector2(3, -16), Vector2(3, 1), INK, 1.2)
+	_draw_badge(Vector2(w * 0.66, -17.2), 0.85)
+	_stroke(PackedVector2Array([Vector2(-w * 0.62, -20), Vector2(-w * 0.62, -25)]), INK, 1.4)   # portofoon
+	_box(Rect2(-w * 0.62 - 1.8, -21.4, 4, 6), POLICE_BOOT, 1.2)
+	_draw_police_belt()
+
+## Twee rijen blokjes, uitgeknipt op de vorm van area
+func _draw_checks(x: float, y: float, width: float, size: float, area: PackedVector2Array) -> void:
+	for row in range(2):
+		var columns := ceili(width / size)
+		for column in range(columns):
+			var corner := Vector2(x + column * size, y + row * size)
+			var check := PackedVector2Array([corner, corner + Vector2(size, 0), corner + Vector2(size, size), corner + Vector2(0, size)])
+			for part in Geometry2D.intersect_polygons(area, check):
+				_pen.draw_colored_polygon(part, CLUB_WHITE if (row + column) % 2 == 0 else POLICE_CHECK)
+	for edge: float in [y, y + size * 2]:
+		for line in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([Vector2(x, edge), Vector2(x + width, edge)]), area):
+			_pen.draw_line(line[0], line[1], INK, 0.8)
+
+func _draw_badge(center: Vector2, size: float) -> void:
+	_shape(PackedVector2Array([center + Vector2(-2.6, -3) * size, center + Vector2(2.6, -3) * size, center + Vector2(2.6, 0.8) * size,
+		center + Vector2(0, 3.6) * size, center + Vector2(-2.6, 0.8) * size]), GOLD, 1.1)
+
+func _draw_police_belt() -> void:
+	var w := _half
+	_pen.draw_line(Vector2(-w * 0.9, 0.8), Vector2(w * 0.92, 0.8), Color("15141b"), 4.6)
+	for x: float in [-w * 0.7, w * 0.5]:
+		_box(Rect2(x, -1, 3.4, 4), Color("33323c"), 0.9)
+	_box(Rect2(0.8, -0.8, 4.4, 3.4), GOLD, 0.9)
+
+## Lange blauwe jas over hemd en das, met een penning aan een koord
+func _draw_inspector_coat() -> void:
+	var w := _half
+	var sh := -SHOULDER
+	_shape(PackedVector2Array([Vector2(-5, sh - 2.5), Vector2(8, sh - 2.5), Vector2(3, -6)]), WHITE_SHIRT, 1.4)
+	_shape(PackedVector2Array([Vector2(1, sh - 2), Vector2(5, sh - 2), Vector2(6, -13), Vector2(3.2, -9), Vector2(0.6, -13)]), Color("c9443f"), 1)
+	var lapel := POLICE_COAT.lightened(0.12)
+	_shape(PackedVector2Array([Vector2(-5, sh - 2.5), Vector2(-8, -17), Vector2(-4.8, -15.4), Vector2(3, -5.4)]), lapel, 1.2)
+	_shape(PackedVector2Array([Vector2(8, sh - 2.5), Vector2(10.6, -17), Vector2(7.6, -15.4), Vector2(3, -5.4)]), lapel, 1.2)
+	_pen.draw_line(Vector2(-w * 0.9, -0.4), Vector2(w * 0.92, -0.4), INK, 5.4)
+	_pen.draw_line(Vector2(-w * 0.86, -0.4), Vector2(w * 0.88, -0.4), _shade(POLICE_COAT, 0.3), 3.2)
+	_box(Rect2(0.8, -2.4, 4.4, 4), GOLD, 1)
+	for from: Vector2 in [Vector2(-3, sh - 2), Vector2(6.6, sh - 2)]:
+		_pen.draw_line(from, Vector2(-3.6, -11), Police.COLOR.lightened(0.2), 1.4)
+	_draw_badge(Vector2(-3.6, -8.4), 1.0)
+
+## Panden van de jas, voor de benen
+func _draw_inspector_tails() -> void:
+	var w := _half
+	var tails := PackedVector2Array([Vector2(-w * 0.9, 0), Vector2(-w * 1.26, 12.4)])
+	_curve(tails, Vector2(-w * 0.4, 15), Vector2(w * 0.1, 12))
+	tails.append(Vector2(1.2, 4))
+	tails.append(Vector2(w * 0.42, 12.2))
+	_curve(tails, Vector2(w * 0.8, 14.4), Vector2(w * 1.2, 12))
+	tails.append(Vector2(w * 0.9, 0))
+	_shape(tails, _shade(POLICE_COAT, 0.1))
+
+func _draw_riot_armor() -> void:
+	var w := _half
+	var chest := PackedVector2Array([Vector2(-w * 0.94, -20.6)])
+	_curve(chest, Vector2(0, -24), Vector2(w * 0.98, -20.6))
+	chest.append(Vector2(w * 0.9, -9.6))
+	_curve(chest, Vector2(0, -7), Vector2(-w * 0.84, -9.6))
+	_shape(chest, POLICE_BLUE.lightened(0.14), 1.8)
+	var belly := PackedVector2Array([Vector2(-w * 0.84, -8)])
+	_curve(belly, Vector2(0, -5.6), Vector2(w * 0.88, -8))
+	belly.append(Vector2(w * 0.86, -3.4))
+	_curve(belly, Vector2(0, -1.4), Vector2(-w * 0.8, -3.4))
+	_shape(belly, POLICE_BLUE, 1.5)
+	_draw_police_belt()
+
+func _draw_swat_vest() -> void:
+	var w := _half
+	for x: float in [-w * 0.6, w * 0.74]:
+		_pen.draw_line(Vector2(x, -23.4), Vector2(x, -18), INK, 5.6)
+		_pen.draw_line(Vector2(x, -23.4), Vector2(x, -18), POLICE_VEST, 3.4)
+	_box(Rect2(-w * 0.86, -20, w * 1.78, 20), POLICE_VEST, 1.8)
+	for i in range(3):   # zakken voor op het vest
+		var pouch := Rect2(w * (-0.72 + i * 0.52), -9.4, w * 0.44, 7.4)
+		_box(pouch, POLICE_VEST.lightened(0.14), 1.1)
+		_pen.draw_line(Vector2(pouch.position.x, -6.8), Vector2(pouch.end.x, -6.8), INK, 0.9)
+	_draw_police_belt()
+
+## De tekst op het vest. Die staat op het deel dat niet achter de voorste arm zit.
+func _draw_police_label() -> void:
+	if not _wears_armor():
+		return
+	var swat := _member.rank == Police.Rank.SWAT
+	var label := Rect2(-_half * 0.8, -18.4, _half * 1.16, 6.2)
+	_box(label, HI_VIS if swat else CLUB_WHITE, 1.1)
+	_draw_letters("SWAT" if swat else "POLICE", label.grow(-1.3), INK if swat else Color("1b2f5c"), 1.0)
+
+## Tekst die het vak vult. Kijkt het figuurtje naar links, dan is alles gespiegeld,
+## dus worden de letters nog eens gespiegeld en blijven ze leesbaar.
+func _draw_letters(text: String, area: Rect2, color: Color, width: float) -> void:
+	var narrow := 0.5   # een I is smaller dan de rest
+	var step := area.size.x / (text.length() - text.count("I") * narrow)
+	var start := 0.0
+	for letter in text:
+		if letter == "I":
+			start -= narrow / 2
+		for stroke: Array in LETTERS[letter]:
+			var points := PackedVector2Array()
+			for p in range(0, stroke.size(), 2):
+				var x: float = (start + 0.12 + stroke[p] * 0.84) * step
+				points.append(Vector2(area.position.x + x if _facing > 0 else area.end.x - x, area.position.y + stroke[p + 1] * area.size.y))
+			for p in range(1, points.size()):
+				_pen.draw_line(points[p - 1], points[p], color, width)
+		start += 1 - narrow / 2 if letter == "I" else 1.0
+
+func _draw_police_arm(shoulder: Vector2, elbow: Vector2, hand: Vector2, sleeve: Color, skin: Color) -> void:
+	if _member.rank == Police.Rank.OFFICER:   # korte mouw
+		_stroke(PackedVector2Array([shoulder, elbow, hand]), skin, _arm * 0.9)
+		_stroke(PackedVector2Array([shoulder, shoulder.lerp(elbow, 0.72)]), sleeve, _arm)
+		return
+	_stroke(PackedVector2Array([shoulder, elbow, hand]), sleeve, _arm)
+	if _member.rank == Police.Rank.RIOT and shoulder.x > 0:   # schouderstuk op de voorste arm
+		var pad := PackedVector2Array([shoulder + Vector2(-6, 2.6)])
+		_curve(pad, shoulder + Vector2(-6.6, -6.4), shoulder + Vector2(1, -6.6))
+		_curve(pad, shoulder + Vector2(7.6, -6), shoulder + Vector2(6.6, 2.6))
+		_curve(pad, shoulder + Vector2(0, 5.6), shoulder + Vector2(-5.9, 2.7))
+		_shape(pad, POLICE_BLUE, 2.2)
+
+func _draw_police_shoe() -> void:
+	if _member.rank == Police.Rank.INSPECTOR:   # nette schoen
+		var shoe := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -5)])
+		_curve(shoe, Vector2(3, -7), Vector2(8, -2))
+		shoe.append(Vector2(8, 0))
+		_shape(shoe, Color("5a3320"))
+		return
+	var boot := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -8.5), Vector2(3.6, -8.5), Vector2(4, -5.6)])
+	_curve(boot, Vector2(9, -5), Vector2(9, -1.6))
+	boot.append(Vector2(9, 0))
+	_shape(boot, POLICE_BOOT)
+	_pen.draw_line(Vector2(-5, -0.4), Vector2(9, -0.4), Color("5b5964"), 1.5)
+	_pen.draw_line(Vector2(-4.6, -5.4), Vector2(3.7, -5.4), Color("8e8c98"), 1.2)
+
+func _draw_police_hat() -> void:
+	match _member.rank:
+		Police.Rank.OFFICER: _draw_peaked_cap()
+		Police.Rank.RIOT: _draw_riot_helmet()
+		Police.Rank.SWAT: _draw_swat_helmet()
+
+func _draw_peaked_cap() -> void:
+	var crown := PackedVector2Array([Vector2(-12.4, -8)])
+	_curve(crown, Vector2(-18.6, -15), Vector2(-9, -18.4))
+	_curve(crown, Vector2(4, -22.4), Vector2(15.6, -17))
+	_curve(crown, Vector2(19, -12), Vector2(12.4, -8))
+	_shape(crown, POLICE_NAVY)
+	var band := Rect2(-12.4, -10.6, 24.8, 5.5)
+	_box(band, CLUB_WHITE, 1.4)
+	_draw_checks(band.position.x, band.position.y, band.size.x, 2.75, PackedVector2Array([
+		band.position, Vector2(band.end.x, band.position.y), band.end, Vector2(band.position.x, band.end.y)]))
+	var peak := PackedVector2Array([Vector2(1, -6.4)])
+	_curve(peak, Vector2(13, -8.6), Vector2(19.6, -2.2))
+	_curve(peak, Vector2(11, -4.6), Vector2(2, -3))
+	_shape(peak, Color("17161d"), 1.8)
+	_draw_badge(Vector2(5.4, -13.8), 1.05)
+
+## Blauwe helm met een doorzichtig vizier voor het gezicht
+func _draw_riot_helmet() -> void:
+	var dome := PackedVector2Array([Vector2(-14.6, 8), Vector2(-15, -5)])
+	_curve(dome, Vector2(-14, -19), Vector2(0, -19))
+	_curve(dome, Vector2(14.6, -18), Vector2(14.6, -6))
+	_curve(dome, Vector2(0, -10), Vector2(-8.6, -6))
+	dome.append(Vector2(-9.4, 9))
+	_shape(dome, Color("3474d4"))
+	var stripe := PackedVector2Array([Vector2(-14.4, -8.4)])
+	_curve(stripe, Vector2(0, -14.6), Vector2(14, -9.6))
+	_pen.draw_polyline(stripe, HI_VIS, 3)
+	var visor := PackedVector2Array([Vector2(-9, -7)])
+	_curve(visor, Vector2(3, -11), Vector2(15.6, -6.6))
+	visor.append(Vector2(15.4, 9))
+	_curve(visor, Vector2(4, 14.4), Vector2(-8.6, 9.6))
+	_pen.draw_colored_polygon(visor, Color(VISOR, 0.36))
+	_pen.draw_polyline(visor + visor.slice(0, 2), INK, 1.4, true)
+	_pen.draw_line(Vector2(10.6, -5.4), Vector2(6.6, 9), Color(Color.WHITE, 0.7), 1.7)
+	_ball(Vector2(-9.6, -5), 2.2, Color("d8dbe2"), 1.2)
+
+## Bivakmuts tot onder de ogen, met een helm en een bril erop
+func _draw_swat_helmet() -> void:
+	var cloth := Color("1b2338")
+	var mask := PackedVector2Array([Vector2(-11, 1.4), Vector2(-6, 2.6)])
+	_curve(mask, Vector2(3, 4), Vector2(11, 1.8))
+	mask.append(Vector2(10, 7))
+	_curve(mask, Vector2(8, 13), Vector2(0, 13))
+	_curve(mask, Vector2(-9, 12), Vector2(-10.9, 1.5))
+	_shape(mask, cloth, 1.4)
+	_oval(Vector2(4.5, 3.8), Vector2(3.4, 2.4), cloth, 1.6)
+	var dome := PackedVector2Array([Vector2(-13.6, 3), Vector2(-14, -5)])
+	_curve(dome, Vector2(-13.4, -18.6), Vector2(0, -18.6))
+	_curve(dome, Vector2(13.6, -18), Vector2(13.6, -6.4))
+	_curve(dome, Vector2(3, -10), Vector2(-6, -7))
+	dome.append(Vector2(-7, 3.4))
+	_shape(dome, Color("2a3a63"))
+	_pen.draw_line(Vector2(-13.6, -8.4), Vector2(-2, -11.4), INK, 3.4)
+	_box(Rect2(-4, -14.6, 16.6, 6.4), Color("33323c"), 1.6)
+	_box(Rect2(-2.4, -13.2, 13.4, 3.6), HI_VIS, 0)
+	_oval(Vector2(-9.2, 1.6), Vector2(3.2, 3.8), Color("33323c"), 1.6)   # oortje
+
+## De wapenstok zwaait mee zoals andere wapens, het notitieboekje en de stormram blijven recht
+func _police_gear_angle() -> float:
+	return _swing_angle() if _member.rank == Police.Rank.OFFICER else 0.0
+
+func _draw_police_gear() -> void:
+	match _member.rank:
+		Police.Rank.OFFICER:
+			var baton := PackedVector2Array([Vector2(-5, 0), Vector2(22, 0)])
+			_stroke(baton, INK, 3.4 + LINE)
+			_stroke(baton, Color("33323c"), 3.4)
+			_pen.draw_line(Vector2(8, -0.8), Vector2(21, -0.8), Color("5b5964"), 0.9)
+		Police.Rank.INSPECTOR:   # notitieboekje
+			_box(Rect2(0, -17, 10, 14), CLUB_WHITE, 2)
+			_box(Rect2(0, -17, 10, 3), Color("3b3a45"), 1)
+			for y: float in [-11.0, -8.6, -6.2]:
+				_pen.draw_line(Vector2(2, y), Vector2(8, y), Color("8e8c98"), 0.9)
+		Police.Rank.SWAT:   # stormram
+			_box(Rect2(-7, -5, 26, 10), Color("33323c"), 2.6)
+			_box(Rect2(19, -7, 5, 14), STEEL, 2.4)
+			_pen.draw_line(Vector2(13, -5), Vector2(13, 5), GOLD, 2.4)
+
+## Doorzichtig schild, voor de voorste hand
+func _draw_riot_shield() -> void:
+	var corners := PackedVector2Array([Vector2(-11.5, -20)])
+	_curve(corners, Vector2(-11.5, -25), Vector2(-6.5, -25))
+	corners.append(Vector2(6.5, -25))
+	_curve(corners, Vector2(11.5, -25), Vector2(11.5, -20))
+	corners.append(Vector2(11.5, 12))
+	_curve(corners, Vector2(11.5, 17), Vector2(6.5, 17))
+	corners.append(Vector2(-6.5, 17))
+	_curve(corners, Vector2(-11.5, 17), Vector2(-11.5, 12))
+	_pen.draw_colored_polygon(corners, Color(Color("cfeaf5"), 0.5))
+	_pen.draw_polyline(corners + corners.slice(0, 2), INK, 2.6, true)
+	for shine: PackedVector2Array in [PackedVector2Array([Vector2(-6, -18), Vector2(-2, -21.6)]), PackedVector2Array([Vector2(-7, -11), Vector2(4, -21)])]:
+		_pen.draw_line(shine[0], shine[1], Color(Color.WHITE, 0.85), 1.8)
+	_pen.draw_rect(Rect2(-10.2, 8, 20.4, 3.4), HI_VIS)
+	var label := Rect2(-10.6, -6.4, 21.2, 8.6)
+	_box(label, POLICE_CHECK, 1.4)
+	_draw_letters("POLICE", label.grow_individual(-1.4, -2, -1.4, -2), Color.WHITE, 1.3)
