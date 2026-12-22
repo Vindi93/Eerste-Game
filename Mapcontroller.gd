@@ -5,7 +5,8 @@ class_name MapController
 @export var grid_height: int = 10
 @export var tile_size: int = 48   # wordt automatisch aangepast aan het scherm
 
-const TOP_MARGIN := 110.0      # ruimte voor de tekst bovenaan
+const GANG_BAR_TOP := 86.0     # hier begint de strook met de bendes
+const TOP_MARGIN := 186.0      # ruimte voor de tekst en de strook met de bendes bovenaan
 const BOTTOM_MARGIN := 326.0   # ruimte voor het kaartje en de knoppen onderaan
 const BUTTON_BOTTOM := 130.0    # afstand van de bovenkant van de knoppen tot de onderrand
 const SIDE_MARGIN := 16.0
@@ -52,6 +53,7 @@ var end_turn_button: Button
 var info_label: Label
 var info_card: InfoCard
 var money_label: Label
+var gang_bar: GangBar
 var in_battle := false
 var ending_turn := false
 var game_over := false
@@ -139,6 +141,11 @@ func _create_ui() -> void:
 	money_label.add_theme_font_size_override("font_size", 26)
 	money_label.add_theme_color_override("font_color", CityMap.INK)
 	add_child(money_label)
+
+	gang_bar = GangBar.new(screen.x - SIDE_MARGIN * 2)
+	gang_bar.position = Vector2(SIDE_MARGIN, GANG_BAR_TOP)
+	gang_bar.pressed.connect(_on_gang_bar_pressed)
+	add_child(gang_bar)
 
 	end_turn_button = _make_button(CityMap.INK, Color.WHITE)
 	end_turn_button.text = "End turn"
@@ -437,8 +444,7 @@ func _show_menu(message: String) -> void:
 		buttons.append(["Save as new game", func(): _save_game(SaveGame.next_id())])
 	else:
 		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
-	if gangs[0].type != "":
-		buttons.append(["Gangs in this city", _show_gangs])
+	buttons.append(["Gangs in this city", _show_gangs])
 	buttons.append(["Main menu", _on_quit_pressed])
 	buttons.append(["Keep playing", _hide_menu])
 	_show_menu_panel(message, buttons)
@@ -447,9 +453,30 @@ func _show_gangs() -> void:
 	_hide_menu()
 	var screen := GangScreen.new("Gangs in this city", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 	for gang in gangs:
-		screen.add_gang(gang.type, "This is your gang" if gang.is_player else "" if _gang_is_alive(gang) else "Defeated")
+		screen.add_standing(gang, _stats_of(gang))
 	menu_ui = screen
 	add_child(menu_ui)
+
+func _on_gang_bar_pressed() -> void:
+	if _player_can_act() and not move_ui:
+		_show_gangs()
+
+## De cijfers van een bende voor de strook boven de kaart en het scherm met gangs
+func _stats_of(gang: Gang) -> Dictionary:
+	var members := _members_of(gang)
+	var dons := members.filter(func(m): return m.is_don)
+	var owned := nodes.values().filter(func(n): return n.owner == gang)
+	return {
+		"name": gang.gang_name,
+		"color": gang.color,
+		"alive": not members.is_empty(),
+		"troops": members.size(),
+		"wounded": members.filter(func(m): return m.is_wounded).size(),
+		"income": _income_of(gang),
+		"blocks": owned.size(),
+		"buildings": owned.filter(func(n): return n.building != "").size(),
+		"don": null if dons.is_empty() else dons[0],
+	}
 
 func _on_quit_pressed() -> void:
 	if not unsaved:
@@ -1277,6 +1304,9 @@ func _refresh_all_tiles() -> void:
 	for pos in nodes:
 		_update_tile_visual(pos)
 	money_label.text = "$%d (+%d)" % [gangs[0].money, _income_of(gangs[0])]
+	var entries: Array[Dictionary] = []
+	entries.assign(gangs.map(_stats_of))
+	gang_bar.show_gangs(entries)
 
 func _update_tile_visual(pos: Vector2i) -> void:
 	var node: MapNode = nodes[pos]

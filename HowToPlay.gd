@@ -61,7 +61,7 @@ func _fill() -> void:
 		var color: Color = GangType.INFO[type].color
 		_add_row(box, _make_tile({"owner": color, "home": true, "building": Building.VILLA}), "%s. Strong: %s. Weak: %s." % [
 			GangType.title(type), _in_one_line(GangType.strengths(type)), _in_one_line(GangType.weaknesses(type))])
-	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap Menu and then Gangs in this city.")
+	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the bar above the map.")
 
 	box = _add_section("Your turn")
 	_add_text(box, "The gangs take turns. When your turn starts:")
@@ -78,6 +78,7 @@ func _fill() -> void:
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
+	_add_text(box, "The bar above the map compares the gangs: how many troops each one has, and how much money it earns per turn. Tap it to see more, like their money, buildings and Don.")
 
 	box = _add_section("Buildings")
 	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap any place on the map, and the card below the map tells you what it is, who owns it and who is there.")
