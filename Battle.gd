@@ -367,8 +367,9 @@ func _process(delta: float) -> void:
 func _step(delta: float) -> void:
 	_shout_wait -= delta
 	_tactics_wait -= delta
-	units = units.filter(func(u): return is_instance_valid(u) and u.is_alive)
-	if _survivors(_attackers).is_empty() or _survivors(_defenders).is_empty():
+	if _somebody_fell():
+		units = units.filter(func(u): return is_instance_valid(u) and u.is_alive)
+	if not _anyone_left(_attackers) or not _anyone_left(_defenders):
 		_end_battle()
 		return
 	if alarm and _tactics_wait <= 0:
@@ -376,6 +377,20 @@ func _step(delta: float) -> void:
 		_update_tactics()
 	for unit in units:
 		unit.step(delta)
+
+# Deze twee worden bij elk stapje aangeroepen, dus ze maken geen nieuwe lijsten
+
+func _somebody_fell() -> bool:
+	for u in units:
+		if not is_instance_valid(u) or not u.is_alive:
+			return true
+	return false
+
+func _anyone_left(members: Array[GangMember]) -> bool:
+	for m in members:
+		if m.health > 0:
+			return true
+	return false
 
 func _survivors(members: Array[GangMember]) -> Array[GangMember]:
 	return members.filter(func(m): return m.health > 0)

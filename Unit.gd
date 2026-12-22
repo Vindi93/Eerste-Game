@@ -146,10 +146,13 @@ func _think() -> void:
 	_alone = true
 	var best: Unit = null
 	var best_score := INF
+	var place := position
+	var size := scale.x
 	for u in battle.units:
 		if u == self or not is_instance_valid(u) or not u.is_alive or not u.inside:
 			continue
-		var dist := _distance_to(u) / scale.x
+		var away := place - u.position
+		var dist := Vector2(away.x, away.y * HEIGHT_FACTOR).length() / size
 		if dist < PERSONAL_SPACE * 2:
 			_near.append(u)
 		if u.gang == gang:
@@ -300,12 +303,15 @@ func _walk_to(goal: Vector2) -> Vector2:
 func _push() -> Vector2:
 	var push := Vector2.ZERO
 	var space := PERSONAL_SPACE * scale.x
+	var place := position
 	for u in _near:
 		if not is_instance_valid(u) or not u.is_alive:
 			continue
-		var dist := _distance_to(u)
+		# Hetzelfde als _distance_to(), maar dit wordt het vaakst van alles uitgerekend
+		var away := place - u.position
+		var dist := Vector2(away.x, away.y * HEIGHT_FACTOR).length()
 		if dist < space:
-			var dir := (position - u.position).normalized() if dist > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)
+			var dir := away.normalized() if dist > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)
 			push += dir * (1.0 - dist / space)
 	return push.limit_length(1.0) * PUSH_SPEED
 

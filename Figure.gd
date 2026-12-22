@@ -51,6 +51,9 @@ var _torso: PackedVector2Array
 var _torso_shade: Array[PackedVector2Array]
 var _face: PackedVector2Array
 var _face_shade: Array[PackedVector2Array]
+var _pen := Pen.new()
+var _parts := {}        # naam -> onderdeel dat niet van vorm verandert, één keer getekend met een eigen Pen
+var _parts_look := []   # wat er aan het uiterlijk kan veranderen toen _parts werd getekend
 
 # Stand van de animatie
 var _time := randf() * 10.0
@@ -83,6 +86,7 @@ func show_member(member: GangMember, gang_color: Color) -> void:
 	_half = remap(clampi(member.max_health, 70, 140), 70, 140, 7.5, 14.0)
 	_arm = remap(clampi(member.strength, 5, 16), 5, 16, 3.5, 9.0) * 0.85 + 1.5
 	_build_shapes()
+	_forget_parts()
 	queue_redraw()
 
 func _set_animated(value: bool) -> void:
@@ -165,23 +169,38 @@ func _shade(color: Color, amount := 0.24) -> Color:
 func _pick(options: Array, key: String) -> Color:
 	return options[_member.look.get(key, 0) % options.size()]
 
+func _forget_parts() -> void:
+	_parts.clear()
+	_pen = Pen.new()
+
+## Zet een vast onderdeel neer. draw tekent het, maar wordt alleen de eerste keer aangeroepen.
+func _stamp(part: Variant, place: Transform2D, draw_part: Callable) -> void:
+	if not _parts.has(part):
+		var pen := _pen
+		_pen = Pen.new()
+		draw_part.call()
+		_parts[part] = _pen
+		_pen = pen
+	_pen.draw_set_transform_matrix(place)
+	_pen.stamp(_parts[part])
+
 func _shape(points: PackedVector2Array, color: Color, line := LINE) -> void:
 	if line > 0:
 		var edge := points.duplicate()
 		edge.append(points[0])
 		edge.append(points[1])
-		draw_polyline(edge, INK, line, true)
-	draw_colored_polygon(points, color)
+		_pen.draw_polyline(edge, INK, line, true)
+	_pen.draw_colored_polygon(points, color)
 
 func _box(rect: Rect2, color: Color, line := LINE) -> void:
 	if line > 0:
-		draw_rect(rect.grow(line / 2), INK)
-	draw_rect(rect, color)
+		_pen.draw_rect(rect.grow(line / 2), INK)
+	_pen.draw_rect(rect, color)
 
 func _ball(center: Vector2, radius: float, color: Color, line := LINE) -> void:
 	if line > 0:
-		draw_circle(center, radius + line / 2, INK, true, -1, true)
-	draw_circle(center, radius, color, true, -1, true)
+		_pen.draw_circle(center, radius + line / 2, INK, true)
+	_pen.draw_circle(center, radius, color, true)
 
 func _oval(center: Vector2, size: Vector2, color: Color, line := LINE) -> void:
 	for pass_nr in [0, 1]:
@@ -191,14 +210,11 @@ func _oval(center: Vector2, size: Vector2, color: Color, line := LINE) -> void:
 		var points := PackedVector2Array()
 		for i in range(16):
 			points.append(center + Vector2.from_angle(TAU * i / 16) * r)
-		draw_colored_polygon(points, INK if pass_nr == 0 else color)
+		_pen.draw_colored_polygon(points, INK if pass_nr == 0 else color)
 
 ## Lijn met ronde uiteinden en hoeken
 func _stroke(points: PackedVector2Array, color: Color, width: float) -> void:
-	draw_polyline(points, color, width, true)
-	if width > 2:
-		for p in points:
-			draw_circle(p, width / 2, color, true, -1, true)
+	_pen.draw_round_line(points, color, width)
 
 ## Plek van de knie of elleboog tussen twee punten
 func _joint(a: Vector2, b: Vector2, length_a: float, length_b: float, side: float) -> Vector2:
@@ -213,6 +229,12 @@ func _joint(a: Vector2, b: Vector2, length_a: float, length_b: float, side: floa
 func _draw() -> void:
 	if _member == null:
 		return
+	# In een gevecht kan iemand een level stijgen of aanzien krijgen
+	var look := [_member.is_don, _member.rank, _member.reputation, _member.weapon, _member.speed >= 12, _member.defense >= 12]
+	if look != _parts_look:
+		_parts_look = look
+		_forget_parts()
+	_pen.clear()
 	_walk = 1.0 if walking else 0.0
 	_punch = _pulse(_punch_time, PUNCH_TIME)
 	_hit = _pulse(_hit_time, HIT_TIME)
@@ -221,18 +243,17 @@ func _draw() -> void:
 
 	var ground := Transform2D(0, Vector2(_facing, 1) * DRAW_SCALE, 0, Vector2(0, FEET))
 	if _fall == 0:
-		# Schaduw in de bendekleur
-		draw_set_transform_matrix(ground)
-		_oval(Vector2(0, 1), Vector2(_half + 11, 4.5), Color(_shade(_color, 0.35), 0.6), 0)
-		# Een gouden ring voor elke trede van aanzien
-		if _member.reputation > 0:
-			draw_set_transform_matrix(ground * Transform2D(0, Vector2(1, 0.34), 0, Vector2(0, 1)))
-			for i in range(_member.reputation):
-				draw_arc(Vector2.ZERO, _half + 14 + i * 6, 0, TAU, 20, GOLD, 3)
-	var base := ground * Transform2D(-1.5 * _fall, Vector2(-8, -6) * _fall)
-	draw_set_transform_matrix(base)
-	_draw_body(base)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
+		_stamp("ground", ground, _draw_ground)
+	_draw_body(ground * Transform2D(-1.5 * _fall, Vector2(-8, -6) * _fall))
+	_pen.flush(self)
+
+func _draw_ground() -> void:
+	# Schaduw in de bendekleur
+	_oval(Vector2(0, 1), Vector2(_half + 11, 4.5), Color(_shade(_color, 0.35), 0.6), 0)
+	# Een gouden ring voor elke trede van aanzien
+	_pen.draw_set_transform_matrix(Transform2D(0, Vector2(1, 0.34), 0, Vector2(0, 1)))
+	for i in range(_member.reputation):
+		_pen.draw_arc(Vector2.ZERO, _half + 14 + i * 6, 0, TAU, 20, GOLD, 3)
 
 ## Snel omhoog en langzamer terug, van 0 naar 1 naar 0
 func _pulse(time: float, duration: float) -> float:
@@ -255,13 +276,12 @@ func _draw_body(base: Transform2D) -> void:
 	var stand := (5 + w * 0.15) * (1 - _walk)
 	var back_foot := _foot(_step) + Vector2(-stand, -hop)
 	var front_foot := _foot(_step + PI) + Vector2(stand, -hop)
-	_draw_leg(hip + Vector2(-w * 0.4, 0), back_foot, _shade(pants))
-	_draw_leg(hip + Vector2(w * 0.4, 0), front_foot, pants)
+	_draw_leg(base, hip + Vector2(-w * 0.4, 0), back_foot, _shade(pants))
+	_draw_leg(base, hip + Vector2(w * 0.4, 0), front_foot, pants)
 
 	# Bovenlijf, leunt mee met een klap
 	var lean := _punch * 0.24 - _hit * 0.32 - _dodge * 0.55 + _walk * 0.1
 	var body := base * Transform2D(lean, hip)
-	draw_set_transform_matrix(body)
 	var back_hand := Vector2(-w - 3 + swing, -SHOULDER + 23.5).lerp(Vector2(2, -SHOULDER + 6), _guard_amount)
 	var front_hand := Vector2(w + 3 - swing, -SHOULDER + 23.5).lerp(Vector2(15, -SHOULDER + 7), _guard_amount)
 	front_hand += Vector2(17, -7) * _punch
@@ -270,104 +290,111 @@ func _draw_body(base: Transform2D) -> void:
 	if _cheering:
 		back_hand = Vector2(-18, -SHOULDER - 15)
 		front_hand = Vector2(19, -SHOULDER - 16)
-	_draw_arm(Vector2(-w * 0.75, -SHOULDER + 3 + breath), back_hand, _shade(coat), skin, -1 if _cheering else 1)
-	_draw_torso(coat)
-	draw_set_transform_matrix(body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath)))
-	_draw_head(skin)
-	draw_set_transform_matrix(body)
+	_draw_arm(body, Vector2(-w * 0.75, -SHOULDER + 3 + breath), back_hand, _shade(coat), skin, -1 if _cheering else 1)
+	_stamp("torso", body, _draw_torso.bind(coat))
+	var hurt := _hit > 0.3 or _fall > 0
+	var open_mouth := hurt or _punch > 0.2 or _cheering
+	_stamp([hurt, open_mouth], body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath)),
+		_draw_head.bind(skin, hurt, open_mouth))
+	var grip := body * Transform2D(_swing_angle(), front_hand)
 	if held == "":
-		_draw_weapon(front_hand)
+		_stamp("weapon", grip, _draw_weapon)
 	else:
-		draw_set_transform_matrix(body * Transform2D(_swing_angle(), front_hand))
-		Prop.draw_prop(self, held)
-		draw_set_transform_matrix(body)
-	_draw_arm(Vector2(w * 0.85, -SHOULDER + 3 + breath), front_hand, coat, skin, 1)
+		_stamp(held, grip, func(): Prop.draw_prop(_pen, held))
+	_draw_arm(body, Vector2(w * 0.85, -SHOULDER + 3 + breath), front_hand, coat, skin, 1)
 	if _member.weapon == "knuckles" and held == "":
-		_box(Rect2(front_hand + Vector2(_arm * 0.3, -4), Vector2(3.5, 8)), GOLD, 1.6)
+		_stamp("knuckles", body * Transform2D(0, front_hand), func(): _box(Rect2(_arm * 0.3, -4, 3.5, 8), GOLD, 1.6))
 
 func _swing_angle() -> float:
 	return lerpf(lerpf(-0.7, -1.25, _guard_amount), -0.1, _punch)
 
-## Het wapen steekt uit de voorste vuist en zwaait naar voren bij een klap
-func _draw_weapon(hand: Vector2) -> void:
-	var forward := Vector2.from_angle(_swing_angle())
+## Het wapen steekt uit de voorste vuist en zwaait naar voren bij een klap. De hand zit op (0, 0)
+## en het wapen steekt naar rechts uit, net als bij Prop.draw_prop().
+func _draw_weapon() -> void:
 	match _member.weapon:
 		"knife":
-			_draw_blade(hand, forward, 15, 4)
+			_draw_blade(15, 4)
 		"machete":
-			_draw_blade(hand, forward, 25, 6)
+			_draw_blade(25, 6)
 		"bat":
-			var line := PackedVector2Array([hand - forward * 5, hand + forward * 12])
-			var thick := PackedVector2Array([hand + forward * 12, hand + forward * 25])
+			var line := PackedVector2Array([Vector2(-5, 0), Vector2(12, 0)])
+			var thick := PackedVector2Array([Vector2(12, 0), Vector2(25, 0)])
 			_stroke(line, INK, 3.5 + LINE)
 			_stroke(thick, INK, 6.5 + LINE)
 			_stroke(line, Color("c98f4e"), 3.5)
 			_stroke(thick, Color("c98f4e"), 6.5)
 
-func _draw_blade(hand: Vector2, forward: Vector2, length: float, width: float) -> void:
-	var side := forward.orthogonal() * width / 2
-	_shape(PackedVector2Array([hand - side, hand + side, hand + side + forward * length,
-		hand - side + forward * (length - width)]), Color("dfe5ec"), 2)
+func _draw_blade(length: float, width: float) -> void:
+	var side := Vector2.RIGHT.orthogonal() * width / 2
+	_shape(PackedVector2Array([-side, side, side + Vector2(length, 0), Vector2(length - width, 0) - side]), Color("dfe5ec"), 2)
 
 func _foot(step: float) -> Vector2:
 	return Vector2(sin(step) * 9, -maxf(0, cos(step)) * 6) * _walk
 
-func _draw_leg(hip: Vector2, foot: Vector2, color: Color) -> void:
+func _draw_leg(frame: Transform2D, hip: Vector2, foot: Vector2, color: Color) -> void:
 	var knee := _joint(hip, foot + Vector2(0, -3), 9.6, 9.2, -1)
 	var leg := PackedVector2Array([hip, knee, foot + Vector2(0, -4)])
 	var width := _half * 0.62 + 1
+	_pen.draw_set_transform_matrix(frame)
 	_stroke(leg, INK, width + LINE)
 	_stroke(leg, color, width)
-	var shoe := PackedVector2Array([foot + Vector2(-5, 0), foot + Vector2(-5, -5)])
-	_curve(shoe, foot + Vector2(3, -7), foot + Vector2(8, -2))
-	shoe.append(foot + Vector2(8, 0))
+	_stamp("shoe", frame * Transform2D(0, foot), _draw_shoe)
+
+func _draw_shoe() -> void:
+	var shoe := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -5)])
+	_curve(shoe, Vector2(3, -7), Vector2(8, -2))
+	shoe.append(Vector2(8, 0))
 	var fast := _member.speed >= 12
 	_shape(shoe, Color("15141b") if _member.is_don else Color("ffd92e") if fast else Color("f4f1ea"))
 
-func _draw_arm(shoulder: Vector2, hand: Vector2, sleeve: Color, skin: Color, side: float) -> void:
+func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Color, skin: Color, side: float) -> void:
 	var elbow := _joint(shoulder, hand, 11, 11, side)
 	var arm := PackedVector2Array([shoulder, elbow, hand])
+	_pen.draw_set_transform_matrix(frame)
 	_stroke(arm, INK, _arm + LINE)
 	if _member.is_don:
 		_stroke(arm, sleeve, _arm)
 	else:
 		_stroke(PackedVector2Array([elbow, hand]), skin, _arm * 0.86)
 		_stroke(PackedVector2Array([shoulder, elbow, elbow.lerp(hand, 0.35)]), sleeve, _arm)
+	_stamp("fist", frame * Transform2D(0, hand), _draw_fist.bind(skin))
+
+func _draw_fist(skin: Color) -> void:
 	var fist := _arm * 0.55 + 2
-	_ball(hand, fist, skin)
-	draw_line(hand + Vector2(-1, -1), hand + Vector2(fist * 0.6, -1), _shade(skin, 0.45), 1)
+	_ball(Vector2.ZERO, fist, skin)
+	_pen.draw_line(Vector2(-1, -1), Vector2(fist * 0.6, -1), _shade(skin, 0.45), 1)
 
 func _draw_torso(coat: Color) -> void:
 	var w := _half
 	var sh := -SHOULDER
 	_shape(_torso, coat, LINE * 1.5)
 	for part in _torso_shade:
-		draw_colored_polygon(part, _shade(coat))
+		_pen.draw_colored_polygon(part, _shade(coat))
 	if _member.is_don:
 		_shape(PackedVector2Array([Vector2(-5, sh - 2.5), Vector2(8, sh - 2.5), Vector2(3, -7)]), Color.WHITE, 1.4)
 		_shape(PackedVector2Array([Vector2(1, sh - 2), Vector2(5, sh - 2), Vector2(6, -13), Vector2(3.2, -9), Vector2(0.6, -13)]), _color, 1)
-		draw_circle(Vector2(3, -3), 1.4, GOLD)
+		_pen.draw_circle(Vector2(3, -3), 1.4, GOLD)
 	else:
 		if _member.defense >= 12:   # kogelvrij vest
 			_box(Rect2(-w * 0.7, sh, w * 1.45, 19), Color("353b47"), 1.6)
-			draw_line(Vector2(w * 0.05, sh), Vector2(w * 0.05, -3), Color("6b7688"), 1.6)
+			_pen.draw_line(Vector2(w * 0.05, sh), Vector2(w * 0.05, -3), Color("6b7688"), 1.6)
 			_box(Rect2(-w * 0.55, -11, w * 0.45, 6), Color("525c6d"), 1)
 			_box(Rect2(w * 0.2, -11, w * 0.45, 6), Color("525c6d"), 1)
 		else:
-			draw_line(Vector2(w * 0.15, sh - 2), Vector2(w * 0.15, 2), _shade(coat, 0.4), 1.3)
-		draw_line(Vector2(-w * 0.82, 1.5), Vector2(w * 0.85, 1.5), INK, 3)
+			_pen.draw_line(Vector2(w * 0.15, sh - 2), Vector2(w * 0.15, 2), _shade(coat, 0.4), 1.3)
+		_pen.draw_line(Vector2(-w * 0.82, 1.5), Vector2(w * 0.85, 1.5), INK, 3)
 		_draw_rank_mark()
 
 ## Gouden strepen op de borst: één voor een soldaat, drie voor de onderbaas
 func _draw_rank_mark() -> void:
 	for i in range(_member.rank - 1):
 		var y := -4.0 - i * 4.6
-		draw_line(Vector2(-6.5, y), Vector2(6.5, y), INK, 4.4)
-		draw_line(Vector2(-5.5, y), Vector2(5.5, y), GOLD, 2.4)
+		_pen.draw_line(Vector2(-6.5, y), Vector2(6.5, y), INK, 4.4)
+		_pen.draw_line(Vector2(-5.5, y), Vector2(5.5, y), GOLD, 2.4)
 
 # Het hoofd ligt rond (0, 0) en is ongeveer 22 breed
 
-func _draw_head(skin: Color) -> void:
+func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	var hair := _pick(HAIR_COLORS, "hair_color")
 	var hair_style: int = _member.look.get("hair", 0)
 	var beard: int = _member.look.get("beard", 0)
@@ -384,7 +411,7 @@ func _draw_head(skin: Color) -> void:
 
 	_shape(_face, skin)
 	for part in _face_shade:
-		draw_colored_polygon(part, _shade(skin, 0.2))
+		_pen.draw_colored_polygon(part, _shade(skin, 0.2))
 
 	if beard == 2:   # volle baard
 		var points := PackedVector2Array([Vector2(-11, 1)])
@@ -392,7 +419,7 @@ func _draw_head(skin: Color) -> void:
 		_curve(points, Vector2(11, 13), Vector2(11, 1))
 		_curve(points, Vector2(3, 6), Vector2(-10.9, 1.1))
 		_shape(points, hair, 1.9)
-	_draw_face(skin, hair)
+	_draw_face(skin, hair, hurt, open_mouth)
 	if beard == 1:   # snor
 		_box(Rect2(-2, 5, 10, 2.7), hair, 0)
 
@@ -404,32 +431,31 @@ func _draw_head(skin: Color) -> void:
 	_draw_hat(hat)
 	if _member.is_don:   # sigaar
 		_stroke(PackedVector2Array([Vector2(6, 8), Vector2(15, 7)]), INK, 3.8)
-		draw_line(Vector2(6, 8), Vector2(13, 7.2), Color("8a5a2b"), 2)
-		draw_circle(Vector2(15, 7), 1.6, Color("ff8a3a"))
+		_pen.draw_line(Vector2(6, 8), Vector2(13, 7.2), Color("8a5a2b"), 2)
+		_pen.draw_circle(Vector2(15, 7), 1.6, Color("ff8a3a"))
 
-func _draw_face(skin: Color, hair: Color) -> void:
-	var hurt := _hit > 0.3 or _fall > 0
+func _draw_face(skin: Color, hair: Color, hurt: bool, open_mouth: bool) -> void:
 	if _member.look.get("glasses", 0) == 1:   # zonnebril
-		draw_rect(Rect2(-5, -3.5, 7, 5.5), INK)
-		draw_rect(Rect2(4, -3.5, 7, 5.5), INK)
-		draw_line(Vector2(-10, -3), Vector2(10, -3), INK, 1.6)
+		_pen.draw_rect(Rect2(-5, -3.5, 7, 5.5), INK)
+		_pen.draw_rect(Rect2(4, -3.5, 7, 5.5), INK)
+		_pen.draw_line(Vector2(-10, -3), Vector2(10, -3), INK, 1.6)
 	elif hurt:   # kruisjes
 		for x in [-1.0, 7.0]:
-			draw_line(Vector2(x - 1.8, -2.8), Vector2(x + 1.8, 0.8), INK, 1.6)
-			draw_line(Vector2(x - 1.8, 0.8), Vector2(x + 1.8, -2.8), INK, 1.6)
+			_pen.draw_line(Vector2(x - 1.8, -2.8), Vector2(x + 1.8, 0.8), INK, 1.6)
+			_pen.draw_line(Vector2(x - 1.8, 0.8), Vector2(x + 1.8, -2.8), INK, 1.6)
 	else:
 		var brow := HAIR_COLORS[2] if _member.look.get("hair_color", 0) == 3 else hair
 		for x in [-1.0, 7.0]:
 			_oval(Vector2(x, -1.6), Vector2(2.9, 3.3), Color.WHITE, 1.4)
-			draw_circle(Vector2(x + 1, -1.2), 1.5, INK)
-		draw_line(Vector2(-4.5, -6.4), Vector2(1.5, -5), brow, 2.3)
-		draw_line(Vector2(4.5, -5), Vector2(10, -6.4), brow, 2.3)
+			_pen.draw_circle(Vector2(x + 1, -1.2), 1.5, INK)
+		_pen.draw_line(Vector2(-4.5, -6.4), Vector2(1.5, -5), brow, 2.3)
+		_pen.draw_line(Vector2(4.5, -5), Vector2(10, -6.4), brow, 2.3)
 	_oval(Vector2(4.5, 3), Vector2(3.4, 2.4), _shade(skin, 0.1), 1.6)
-	if hurt or _punch > 0.2 or _cheering:   # open mond
+	if open_mouth:
 		_oval(Vector2(3, 8), Vector2(3.6, 2.4), Color("5a1418"), 1.6)
-		draw_rect(Rect2(0.6, 6.2, 4.8, 1.3), Color.WHITE)
+		_pen.draw_rect(Rect2(0.6, 6.2, 4.8, 1.3), Color.WHITE)
 	else:
-		draw_line(Vector2(0, 8), Vector2(6, 7.4), INK, 1.3)
+		_pen.draw_line(Vector2(0, 8), Vector2(6, 7.4), INK, 1.3)
 
 ## Haar of muts dat de bovenkant van het hoofd bedekt
 func _cap(radius: float, color: Color, y := -2.5) -> void:
@@ -454,7 +480,7 @@ func _draw_hat(hat: int) -> void:
 			_curve(crown, Vector2(5, -22), Vector2(9, -18))
 			crown.append(Vector2(10, -8))
 			_shape(crown, color)
-			draw_rect(Rect2(-9.6, -12, 19.2, 3.8), _color)
+			_pen.draw_rect(Rect2(-9.6, -12, 19.2, 3.8), _color)
 			_oval(Vector2(0, -7), Vector2(18, 3.6), color)
 		4:   # bandana
 			_shape(PackedVector2Array([Vector2(-11, -7), Vector2(-20, -9), Vector2(-18, -3)]), color)
