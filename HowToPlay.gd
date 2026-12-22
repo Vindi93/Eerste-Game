@@ -154,6 +154,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
+	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, or who is armed, unarmed, wounded or ready to upgrade. The labels below a name show what that person needs.")
 
 	var rookie := GangMember.new()
 	var talker := GangMember.new()
@@ -195,7 +196,7 @@ func _fill() -> void:
 	_add_rank(box, GangMember.Rank.SOLDIER, "No limit on how many you have.")
 	_add_rank(box, GangMember.Rank.CAPO, "One for every %d gang members, and always at least one." % MapController.MEMBERS_PER_CAPO)
 	_add_rank(box, GangMember.Rank.UNDERBOSS, "Only one per gang.")
-	_add_text(box, "When someone is ready, the Troops button turns gold. Open it and tap Promote. If all spots are taken, they have to wait. Rival gangs promote their people too.")
+	_add_text(box, "When someone is ready, the Troops button turns gold. Open it, choose the tab Ready to upgrade and tap Promote. If all spots are taken, they have to wait. Rival gangs promote their people too.")
 	_add_text(box, "At the start of the game, every gang has one Don, one Capo for every %d members (at least one) and %d Soldiers for every Capo. The rest are Runners." % [
 		MapController.START_MEMBERS_PER_CAPO, MapController.START_SOLDIERS_PER_CAPO])
 

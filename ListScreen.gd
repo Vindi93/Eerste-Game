@@ -41,6 +41,11 @@ func _init(title: String, title_color: Color, screen: Vector2, on_close: Callabl
 	close.pressed.connect(on_close)
 	vbox.add_child(close)
 
+## Zet iets tussen de titel en de lijst, dat blijft staan tijdens het scrollen
+func add_header(header: Control) -> void:
+	scroll.add_sibling(header)
+	scroll.get_parent().move_child(header, scroll.get_index())
+
 ## Zet de lijst terug op een eerdere plek, bijvoorbeeld na een aankoop
 func scroll_to(value: int) -> void:
 	# Pas na twee frames is bekend hoe lang de lijst is
