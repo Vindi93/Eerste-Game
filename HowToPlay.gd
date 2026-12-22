@@ -228,7 +228,7 @@ func _make_figure(values: Dictionary) -> Control:
 	portrait.add_child(backdrop)
 	var figure := Figure.new()
 	figure.position = Vector2(TILE / 2, 58)
-	figure.scale = Vector2.ONE * (1.8 if member.is_don else 1.5)
+	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
 	figure.show_member(member, PLAYER_COLOR)
 	portrait.add_child(figure)
 	return portrait
