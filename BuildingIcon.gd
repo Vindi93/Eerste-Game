@@ -54,6 +54,14 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_colored_polygon(raven, color)
 			canvas.draw_circle(Vector2(1.8, -3), 1.1, hole, true, -1, true)
 			canvas.draw_line(Vector2(4.6, -2.2), Vector2(8.6, -1.7), hole, 0.7)
+		GangType.SKINHEADS:   # hoge veterboot
+			canvas.draw_colored_polygon([Vector2(-6, -8), Vector2(2.4, -8), Vector2(2.8, -1), Vector2(5.6, 0.4),
+				Vector2(8.4, 1.6), Vector2(9, 5), Vector2(-6, 5)], color)
+			canvas.draw_rect(Rect2(-6.8, -10, 10, 2.6), color)
+			canvas.draw_line(Vector2(-6, -7), Vector2(2.6, -7), hole, 0.9)
+			canvas.draw_rect(Rect2(-6.6, 5.8, 16, 2.6), color)
+			for y: float in [-5, -2.8, -0.6]:
+				canvas.draw_line(Vector2(-0.8, y), Vector2(3, y), hole, 1.1)
 		_:   # gewone huizen
 			canvas.draw_rect(Rect2(-7, -3, 6, 11), color)
 			canvas.draw_rect(Rect2(1, -8, 6, 16), color)
