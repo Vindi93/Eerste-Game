@@ -1014,7 +1014,7 @@ func _building_text(node: MapNode) -> String:
 ## Wat er in dit spel of op dit moment voor dit gebouw geldt, of ""
 func _building_note(node: MapNode) -> String:
 	if node.building == Building.VILLA and villa_troops > 0:
-		return "Gives its owner %s per turn." % _new_troops_text(villa_troops)
+		return "Brings %s per turn." % _new_troops_text(villa_troops)
 	if node.owner == null:
 		return ""
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
@@ -1079,10 +1079,10 @@ func _use_buildings(gang: Gang) -> Dictionary:
 					node.add_troops(recruits)
 					news[pos] = "%s joins!" % recruits[0].first_name
 			Building.VILLA:
-				# Ook een veroverde villa maakt troepen, voor wie haar nu bezit
+				# Ook een veroverde villa levert geld en troepen op, voor wie haar nu bezit
 				if villa_troops > 0:
 					node.add_troops(_recruit(gang, villa_troops))
-					news[pos] = "+%s" % _new_troops_text(villa_troops)
+					news[pos] += "\n+%s" % _new_troops_text(villa_troops)
 	return news
 
 func _income_of(gang: Gang) -> int:

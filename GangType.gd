@@ -45,7 +45,7 @@ const INFO := {
 
 # Per factor: de uitleg bij meer en bij minder, en of meer gunstig is
 const FACTORS := {
-	"income": ["Businesses earn %d%% more", "Businesses earn %d%% less", true],
+	"income": ["Buildings earn %d%% more", "Buildings earn %d%% less", true],
 	"recruit_cost": ["Recruits cost %d%% more", "Recruits cost %d%% less", false],
 	"weapon_cost": ["Weapons cost %d%% more", "Weapons cost %d%% less", false],
 	"upgrade_cost": ["Building upgrades cost %d%% more", "Building upgrades cost %d%% less", false],

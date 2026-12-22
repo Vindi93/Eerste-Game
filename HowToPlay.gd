@@ -66,7 +66,7 @@ func _fill() -> void:
 	box = _add_section("Your turn")
 	_add_text(box, "The gangs take turns. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
-	_add_point(box, "Every villa you own brings you new troops, also a villa you captured.")
+	_add_point(box, "Every villa you own brings you money and new troops, also a villa you captured.")
 	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")
 	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn. Tap End turn when you are done.")
 
@@ -74,7 +74,7 @@ func _fill() -> void:
 	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A beige or green block has no owner yet.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The number is how many troops stand there.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark circle is a gang's own villa, where it started. If another gang takes it, the circle turns white and its new troops go to that gang.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark circle is a gang's own villa, where it started. If another gang takes it, the circle turns white and its money and new troops go to that gang.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
@@ -85,7 +85,7 @@ func _fill() -> void:
 	_add_text(box, "A white circle with a picture is a building:")
 	for type in Building.INFO:
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
-	_add_text(box, "Every gang starts with one villa. Each villa brings its owner new troops every turn: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy villa and you get its troops as well as your own, while your enemy gets none.")
+	_add_text(box, "Every gang starts with one villa. Each villa earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy villa and you get its money and troops as well as your own, while your enemy gets none.")
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed, defense or agility, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
 	_add_text(box, "At the nightclub, people get noticed. Whoever arrived first gains 1 aura per turn, or 2 with a charisma of %d or more. An upgrade makes room for more people and raises the limit: %d, %d or %d aura. More than that must be earned in battle." % ([GangMember.HIGH_CHARISMA] + Building.CLUB_MAX_AURA))
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
