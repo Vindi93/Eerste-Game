@@ -38,6 +38,15 @@ const SHIRTS := [Color("e9e4d6"), Color("3b3a45"), Color("8b8a93")]
 enum BikerHat { NONE, CAP, BEANIE, BANDANA }
 const BIKER_HATS := [BikerHat.NONE, BikerHat.CAP, BikerHat.BEANIE, BikerHat.BANDANA, BikerHat.BANDANA, BikerHat.NONE]   # per hat uit look
 
+# Kleding van de Yakuza
+const KIMONO_BLACK := Color("2a2932")
+const LINEN := Color("f4f1ea")
+const WOOD := Color("8a5a2b")
+const TATTOO_INKS := [Color("34688c"), Color("34688c"), Color("3a4a86")]
+const TATTOO_RED := Color("ee6a5c")
+const TATTOO_FOAM := Color("dfeaf0")
+enum YakuzaCoat { RED_JACKET, BLACK_JACKET, KIMONO, DON }
+
 const FEET := 29.0   # afstand van het midden tot de grond
 
 
@@ -299,6 +308,9 @@ func _draw_body(base: Transform2D) -> void:
 	elif _is_skinhead():
 		coat = _bomber_color()
 		pants = _skinhead_jeans()
+	elif _is_yakuza():
+		coat = _yakuza_color()
+		pants = KIMONO_BLACK
 	var w := _half
 	var hop := absf(sin(_time * 7)) * 6 if _cheering else 0.0
 	var breath := sin(_time * 2.6) * 0.5
@@ -311,6 +323,8 @@ func _draw_body(base: Transform2D) -> void:
 	var front_foot := _foot(_step + PI) + Vector2(stand, -hop)
 	_draw_leg(base, hip + Vector2(-w * 0.4, 0), back_foot, _shade(pants))
 	_draw_leg(base, hip + Vector2(w * 0.4, 0), front_foot, pants)
+	if _is_yakuza() and _yakuza_coat() >= YakuzaCoat.KIMONO:
+		_draw_kimono_skirt(base, hip, back_foot, front_foot)
 
 	# Bovenlijf, leunt mee met een klap
 	var lean := _punch * 0.24 - _hit * 0.32 - _dodge * 0.55 + _walk * 0.1
@@ -347,6 +361,8 @@ func _draw_weapon() -> void:
 	match _member.weapon:
 		"knife":
 			_draw_blade(15, 4)
+		"machete" when _is_yakuza():
+			_draw_katana()
 		"machete":
 			_draw_blade(25, 6)
 		"bat":
@@ -380,6 +396,9 @@ func _draw_shoe() -> void:
 	if _is_skinhead():
 		_draw_high_boot()
 		return
+	if _is_yakuza():
+		_draw_sandal()
+		return
 	var shoe := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -5)])
 	_curve(shoe, Vector2(3, -7), Vector2(8, -2))
 	shoe.append(Vector2(8, 0))
@@ -395,6 +414,8 @@ func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Col
 		_draw_bare_arm(shoulder, elbow, hand, skin)
 	elif _is_skinhead():
 		_draw_bomber_sleeve(arm, sleeve)
+	elif _is_yakuza():
+		_draw_yakuza_arm(frame, shoulder, elbow, hand, sleeve, skin)
 	elif _member.is_don:
 		_stroke(arm, sleeve, _arm)
 	else:
@@ -413,6 +434,9 @@ func _draw_torso(coat: Color) -> void:
 		return
 	if _is_skinhead():
 		_draw_bomber(coat)
+		return
+	if _is_yakuza():
+		_draw_yakuza_torso()
 		return
 	var w := _half
 	var sh := -SHOULDER
@@ -455,6 +479,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	elif _is_skinhead():
 		hair_style = 0   # het geschoren haar komt uit _draw_shaved_hair
 		hat = 2 if hat == 2 else 0   # hooguit een muts
+	elif _is_yakuza():
+		bare = true
 
 	# Haar achter het hoofd
 	if hair_style == 3:      # lang
@@ -491,6 +517,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 			Vector2(5, -16), Vector2(9, -17), Vector2(6, -9)]), hair)
 	if _is_biker():
 		_draw_biker_hat(hat)
+	elif _is_yakuza():
+		_draw_headband()
 	else:
 		_draw_hat(hat)
 	if _member.is_don:   # sigaar
@@ -776,6 +804,189 @@ func _draw_biker_hat(hat: BikerHat) -> void:
 			_cap(12.4, color, -4)
 			for dot: Vector2 in [Vector2(-6, -9.6), Vector2(0, -12.6), Vector2(6, -10.2), Vector2(2.6, -8.4)]:
 				_pen.draw_circle(dot, 1, CREAM)
+
+# ---------- Yakuza ----------
+
+func _is_yakuza() -> bool:
+	return _outfit == GangType.YAKUZA
+
+## De Don draagt een rode jas over een zwarte kimono, de anderen een open jas of een kimono
+func _yakuza_coat() -> YakuzaCoat:
+	return YakuzaCoat.DON if _member.is_don else (_member.look.get("pants", 0) % 3) as YakuzaCoat
+
+func _yakuza_color() -> Color:
+	return _color if _yakuza_coat() in [YakuzaCoat.RED_JACKET, YakuzaCoat.DON] else KIMONO_BLACK
+
+func _yakuza_trim() -> Color:
+	return LINEN if _yakuza_color() == _color else _color
+
+func _tattoo_ink() -> Color:
+	return _pick(TATTOO_INKS, "hat_color")
+
+func _draw_yakuza_torso() -> void:
+	var w := _half
+	var top := -SHOULDER - 6
+	var skin := _pick(SKINS, "skin")
+	var style := _yakuza_coat()
+	var coat := _yakuza_color()
+	var trim := _yakuza_trim()
+	_shape(_torso, skin, LINE * 1.5)
+
+	# Tattoo op de borst, in het midden blijft een strook vrij
+	if style != YakuzaCoat.DON:
+		_on_torso(PackedVector2Array([Vector2(-w * 1.4, top), Vector2(-3, top), Vector2(1.5, 5), Vector2(-w * 1.4, 5)]), _tattoo_ink())
+		_on_torso(PackedVector2Array([Vector2(8, top), Vector2(w * 1.4, top), Vector2(w * 1.4, 5), Vector2(4, 5)]), _tattoo_ink())
+		_draw_wave(Vector2(w * 0.62, -11), w * 0.3)
+		_pen.draw_set_transform(Vector2(w * 0.62, -16.5))
+		_draw_flower(3.2)
+		_pen.draw_set_transform(Vector2.ZERO)
+
+	if _member.defense >= 12:   # kogelvrij vest onder de jas
+		_box(Rect2(-w * 0.6, -SHOULDER, w * 1.3, 21), Color("4b5466"), 1.2)
+		_pen.draw_line(Vector2(w * 0.05, -SHOULDER), Vector2(w * 0.05, -3), Color("8a96aa"), 1.6)
+		_box(Rect2(-w * 0.34, -10, w * 0.32, 6), Color("6b7688"), 1)
+		_box(Rect2(w * 0.12, -10, w * 0.32, 6), Color("6b7688"), 1)
+	elif style < YakuzaCoat.KIMONO:   # buikwindsel
+		_on_torso(PackedVector2Array([Vector2(-w * 1.4, -8.5), Vector2(w * 1.4, -8.5), Vector2(w * 1.4, 5), Vector2(-w * 1.4, 5)]), LINEN)
+		for y: float in [-8.5, -5.6, -2.8]:
+			_pen.draw_line(Vector2(-w * 0.8, y), Vector2(w * 0.85, y - 0.6), INK if y == -8.5 else Color("bdb7a8"), 1)
+
+	match style:
+		YakuzaCoat.RED_JACKET, YakuzaCoat.BLACK_JACKET:
+			_coat_panel([Vector2(-w * 1.4, top), Vector2(-w * 0.5, top), Vector2(-w * 0.34, 5), Vector2(-w * 1.4, 5)], coat, trim)
+			_coat_panel([Vector2(w * 1.4, top), Vector2(w * 0.8, top), Vector2(w * 0.6, 5), Vector2(w * 1.4, 5)], coat, trim)
+		YakuzaCoat.KIMONO:   # de voorste schouder is bloot
+			_coat_panel([Vector2(w * 1.4, -9), Vector2(w * 0.5, -7), Vector2(w * 0.2, 5), Vector2(w * 1.4, 5)], coat, coat)
+			_coat_panel([Vector2(-w * 1.4, top), Vector2(-w * 0.5, top), Vector2(w * 0.55, -5), Vector2(w * 0.55, 5), Vector2(-w * 1.4, 5)], coat, trim)
+			_draw_sash()
+		YakuzaCoat.DON:
+			var open := w * 0.12 if _member.defense >= 12 else 0.0   # dan is het vest in de hals te zien
+			_coat_panel([Vector2(w * 1.4, top), Vector2(w * 0.65 + open, top), Vector2(w * 0.18 + open, -5), Vector2(w * 0.18, 5), Vector2(w * 1.4, 5)], KIMONO_BLACK, LINEN)
+			_coat_panel([Vector2(-w * 1.4, top), Vector2(-w * 0.4 - open, top), Vector2(w * 0.4 - open, -5), Vector2(w * 0.4, 5), Vector2(-w * 1.4, 5)], KIMONO_BLACK, LINEN)
+			_draw_sash()
+			_coat_panel([Vector2(-w * 1.4, top), Vector2(-w * 0.62, top), Vector2(-w * 0.44, 5), Vector2(-w * 1.4, 5)], coat, GOLD)
+			_coat_panel([Vector2(w * 1.4, top), Vector2(w * 0.92, top), Vector2(w * 0.7, 5), Vector2(w * 1.4, 5)], coat, GOLD)
+	for part in _torso_shade:
+		_pen.draw_colored_polygon(part, Color(_shade(coat, 1.0), 0.2))
+	if style < YakuzaCoat.KIMONO:
+		_pen.draw_line(Vector2(-w * 0.84, 2), Vector2(w * 0.86, 2), INK, 2)
+
+	# Gouden familietekens voor de rang, net zoveel als de strepen bij andere gangs
+	for i in range(1 if _member.is_don else _member.rank - 1):
+		var place := Vector2(-w * 0.72, -17 + i * 5.4)
+		_pen.draw_circle(place, 2.8, INK, true)
+		_pen.draw_circle(place, 2.1, GOLD, true)
+		_pen.draw_circle(place, 0.7, INK, true)
+
+## Kleurt het deel van de romp dat binnen de vorm valt
+func _on_torso(shape: PackedVector2Array, color: Color) -> void:
+	for part in Geometry2D.intersect_polygons(_torso, shape):
+		_pen.draw_colored_polygon(part, color)
+
+## Eén kant van een jas. De bies loopt van het tweede punt langs de open rand tot het een na laatste punt.
+func _coat_panel(points: Array[Vector2], color: Color, trim: Color) -> void:
+	_on_torso(PackedVector2Array(points), color)
+	for i in range(1, points.size() - 2):
+		var from := points[i]
+		var to := points[i + 1]
+		if from.y < -SHOULDER - 2:   # niet boven de schouder uitsteken
+			from = from.lerp(to, (-SHOULDER - 2 - from.y) / (to.y - from.y))
+		to = to.lerp(from, clampf((to.y - 2) / (to.y - from.y), 0, 1))
+		_pen.draw_line(from, to, INK, 4)
+		_pen.draw_line(from, to, trim, 2.4)
+
+func _draw_sash() -> void:
+	var w := _half
+	var color := _color
+	_pen.draw_line(Vector2(-w * 0.94, -1.4), Vector2(w * 0.96, -1.4), INK, 7.4)
+	_pen.draw_line(Vector2(-w * 0.86, -1.4), Vector2(w * 0.88, -1.4), color, 5)
+	_pen.draw_line(Vector2(-w * 0.86, -1.4), Vector2(w * 0.88, -1.4), GOLD, 1.2)
+
+## Onderkant van een kimono. De zoom beweegt mee met de voeten.
+func _draw_kimono_skirt(frame: Transform2D, hip: Vector2, back_foot: Vector2, front_foot: Vector2) -> void:
+	var w := _half
+	var left := minf(back_foot.x, front_foot.x) * 0.6 - w * 0.5
+	var right := maxf(back_foot.x, front_foot.x) * 0.6 + w * 0.5
+	var hem := hip.y + HIP - 8.5
+	_pen.draw_set_transform_matrix(frame)
+	_shape(PackedVector2Array([hip + Vector2(-w * 0.82, -1), hip + Vector2(w * 0.84, -1), Vector2(right, hem), Vector2(left, hem)]), KIMONO_BLACK)
+	_pen.draw_line(Vector2(left, hem - 1.2), Vector2(right, hem - 1.2), LINEN if _member.is_don else _color, 2)
+	_pen.draw_line(hip + Vector2(w * 0.25, 0), Vector2(lerpf(left, right, 0.6), hem), INK, 1.4)
+
+## Wijde mouw over een arm met tattoos. Bij een kimono is de voorste arm bloot.
+func _draw_yakuza_arm(frame: Transform2D, shoulder: Vector2, elbow: Vector2, hand: Vector2, sleeve: Color, skin: Color) -> void:
+	var front := shoulder.x > 0
+	var style := _yakuza_coat()
+	var ink := _tattoo_ink() if front else _shade(_tattoo_ink(), 0.16)
+	_stroke(PackedVector2Array([shoulder, elbow, hand]), skin, _arm * 0.94)
+	_stroke(PackedVector2Array([shoulder, elbow, elbow.lerp(hand, 0.55)]), ink, _arm * 0.94)
+	var bare := style == YakuzaCoat.KIMONO and front
+	var long := style == YakuzaCoat.DON or style == YakuzaCoat.KIMONO and not front
+	var flowers: Array[Vector2] = []
+	if bare:
+		flowers.append(shoulder.lerp(elbow, 0.25))
+		_draw_arm_wave(shoulder.lerp(elbow, 0.72), elbow - shoulder)
+	if not long:
+		_draw_arm_wave(elbow.lerp(hand, 0.5), hand - elbow)
+		flowers.append(elbow.lerp(hand, 0.12))
+	if not bare:
+		var end := elbow.lerp(hand, 0.4) if long else shoulder.lerp(elbow, 0.8)
+		var line := PackedVector2Array([shoulder, elbow, end]) if long else PackedVector2Array([shoulder, end])
+		var before := elbow if long else shoulder
+		var width := _arm * 1.15
+		_stroke(line, INK, width + LINE)
+		_stroke(line, sleeve, width)
+		var side := (end - before).orthogonal().normalized() * width * 0.46
+		_pen.draw_line(end - side, end + side, GOLD if style == YakuzaCoat.DON else _yakuza_trim(), 2.2)
+	for place in flowers:
+		_stamp("flower", frame * Transform2D(0, place), _draw_flower.bind(_arm * 0.3))
+
+## Bloem met vijf blaadjes rond (0, 0)
+func _draw_flower(size: float) -> void:
+	for i in range(5):
+		_pen.draw_circle(Vector2.from_angle(TAU * i / 5 - PI / 2) * size * 0.75, size * 0.62, TATTOO_RED)
+	_pen.draw_circle(Vector2.ZERO, size * 0.42, GOLD)
+
+func _draw_wave(center: Vector2, size: float) -> void:
+	var points := PackedVector2Array([center + Vector2(-size, 0)])
+	_curve(points, center + Vector2(-size / 2, -size), center)
+	_curve(points, center + Vector2(size / 2, -size), center + Vector2(size, 0))
+	_pen.draw_polyline(points, TATTOO_FOAM, 1.3)
+
+## Golf dwars over de arm
+func _draw_arm_wave(place: Vector2, along: Vector2) -> void:
+	var side := along.orthogonal().normalized() * _arm * 0.42
+	var bump := along.normalized() * _arm * 0.3
+	_pen.draw_polyline(PackedVector2Array([place - side, place - side * 0.5 - bump, place, place + side * 0.5 - bump, place + side]), TATTOO_FOAM, 1.3)
+
+## Houten slipper met een sok, geel bij wie snel is
+func _draw_sandal() -> void:
+	var sock := PackedVector2Array([Vector2(-4.4, -2), Vector2(-4.4, -6)])
+	_curve(sock, Vector2(3, -7.4), Vector2(7.4, -2))
+	_shape(sock, Color("ffd92e") if _member.speed >= 12 else LINEN, 2.4)
+	_box(Rect2(-6, -2.2, 14.5, 2.2), WOOD, 2)
+
+## Witte hoofdband met een rode stip, bij ongeveer de helft
+func _draw_headband() -> void:
+	if _member.is_don or _member.look.get("hat", 0) % 2 == 0:
+		return
+	_shape(PackedVector2Array([Vector2(-10, -8), Vector2(-19, -12), Vector2(-18, -6), Vector2(-21, -2), Vector2(-10, -4.6)]), LINEN, 2)
+	var band := PackedVector2Array([Vector2(-11.8, -9.6)])
+	_curve(band, Vector2(0, -13), Vector2(11.6, -10))
+	band.append(Vector2(11.8, -5.6))
+	_curve(band, Vector2(0, -8.6), Vector2(-11.8, -4.8))
+	_shape(band, LINEN, 2.2)
+	_pen.draw_circle(Vector2(3.6, -9), 2.1, _color, true)
+
+func _draw_katana() -> void:
+	_pen.draw_line(Vector2(-9, 0), Vector2(2, 0), INK, 5.2)
+	_pen.draw_line(Vector2(-8, 0), Vector2(1, 0), Color("7d2020"), 2.8)
+	var blade := PackedVector2Array([Vector2(3, -1.8)])
+	_curve(blade, Vector2(18, -3.4), Vector2(31, -0.8))
+	blade.append(Vector2(28.5, 1.4))
+	_curve(blade, Vector2(16, 0.4), Vector2(3, 1.6))
+	_shape(blade, Color("e8edf4"), 2)
+	_box(Rect2(1.2, -4, 2.2, 8), GOLD, 1.4)
 
 # ---------- Klappen ----------
 

@@ -62,6 +62,16 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_rect(Rect2(-6.6, 5.8, 16, 2.6), color)
 			for y: float in [-5, -2.8, -0.6]:
 				canvas.draw_line(Vector2(-0.8, y), Vector2(3, y), hole, 1.1)
+		GangType.YAKUZA:   # koi boven een golf
+			var koi := PackedVector2Array([Vector2(9.4, -4.4), Vector2(6.4, -8), Vector2(2, -8.4), Vector2(0.4, -10.4),
+				Vector2(-2.4, -8), Vector2(-4.6, -3.4), Vector2(-5.4, 0), Vector2(-10, -0.6), Vector2(-8, 2.4), Vector2(-9, 6.4),
+				Vector2(-3.6, 3.2), Vector2(0.6, 2.6), Vector2(2.4, 5.4), Vector2(4, 1), Vector2(7.6, -1.4)])
+			canvas.draw_colored_polygon(koi, color)
+			canvas.draw_circle(Vector2(6.2, -5), 1, hole, true, -1, true)
+			canvas.draw_polyline([Vector2(3.4, -7.6), Vector2(2.4, -4), Vector2(4, -0.4)], hole, 1.1, true)
+			canvas.draw_polyline([Vector2(-1.4, -5), Vector2(-0.4, -3), Vector2(-1.4, -1)], hole, 1, true)
+			canvas.draw_polyline([Vector2(-10, 9.4), Vector2(-7.5, 7.4), Vector2(-5, 9.4), Vector2(-2.5, 7.4), Vector2(0, 9.4),
+				Vector2(2.5, 7.4), Vector2(5, 9.4), Vector2(7.5, 7.4), Vector2(10, 9.4)], color, 1.7, true)
 		_:   # gewone huizen
 			canvas.draw_rect(Rect2(-7, -3, 6, 11), color)
 			canvas.draw_rect(Rect2(1, -8, 6, 16), color)
