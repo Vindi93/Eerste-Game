@@ -4,11 +4,15 @@ extends Resource
 ## Eén personage uit een bende, met een eigen naam, uiterlijk en waarden.
 ## Een personage staat altijd op precies één tegel. Sterft het, dan is het voorgoed weg.
 
-const FIRST_NAMES := [
+const MEN_NAMES := [
 	"Vito", "Rico", "Sal", "Enzo", "Dante", "Marco", "Nico", "Tony", "Luca", "Bruno",
 	"Carlo", "Gino", "Franco", "Aldo", "Milo", "Otto", "Boris", "Ivan", "Dimitri", "Viktor",
 	"Jamal", "Tyrone", "Malik", "Andre", "Diego", "Pablo", "Hector", "Javier", "Ramon", "Mateo",
 	"Karim", "Samir", "Yusuf", "Omar", "Kenji", "Hiro", "Chen", "Kees", "Joop", "Sjaak",
+	"Pietro", "Fabio", "Silvio", "Rocco", "Stefan", "Igor", "Sergei", "Pavel", "Darnell", "Marcus",
+	"Carlos", "Miguel", "Rafael", "Hassan", "Bilal", "Emre", "Takeshi", "Ryu", "Wei", "Henk",
+]
+const WOMEN_NAMES := [
 	"Rosa", "Carmen", "Bianca", "Gina", "Sofia", "Lola", "Nina", "Vera", "Olga", "Tanya",
 	"Keisha", "Jada", "Yara", "Leila", "Mei", "Yuki", "Roxy", "Ruby", "Greet", "Mira",
 ]
@@ -23,6 +27,13 @@ const LAST_NAMES := [
 const LOOK_OPTIONS := {
 	"skin": 6, "hair": 6, "hair_color": 7, "hat": 6, "hat_color": 6, "pants": 5, "glasses": 4, "beard": 4,
 }
+
+# Aan het haar en de baard zie je of iemand een man of een vrouw is
+const LONG_HAIR := [3, 5]       # lang haar en een knotje
+const FULL_BEARD := 2           # mannen met lang haar hebben altijd een volle baard
+
+# Hoogstens 1 op de MEMBERS_PER_WOMAN leden van een bende is een vrouw
+const MEMBERS_PER_WOMAN := 10
 
 const MAX_LEVEL := 20
 
@@ -90,11 +101,20 @@ const MAX_DODGE := 0.5
 var first_name: String:
 	get: return name.get_slice(" ", 0)
 
+var is_woman: bool:
+	get: return first_name in WOMEN_NAMES
+
+## Of het volgende lid van een bende een vrouw wordt. Dat kan alleen als er daarna nog steeds
+## hoogstens 1 op de MEMBERS_PER_WOMAN een vrouw is, en ook dan is het toeval.
+static func next_is_woman(members: int, women: int) -> bool:
+	return (women + 1) * MEMBERS_PER_WOMAN <= members + 1 and randi() % MEMBERS_PER_WOMAN == 0
+
 ## Maakt een nieuw, gezond personage. Voornamen uit used_names worden vermeden zolang dat kan.
-static func recruit(used_names: Array[String] = []) -> GangMember:
+static func recruit(used_names: Array[String] = [], woman := false) -> GangMember:
 	var m := GangMember.new()
-	var free := FIRST_NAMES.filter(func(n): return n not in used_names)
-	m.name = (FIRST_NAMES if free.is_empty() else free).pick_random() + " " + LAST_NAMES.pick_random()
+	var names := WOMEN_NAMES if woman else MEN_NAMES
+	var free := names.filter(func(n): return n not in used_names)
+	m.name = (names if free.is_empty() else free).pick_random() + " " + LAST_NAMES.pick_random()
 
 	# De meesten zitten rond het gemiddelde, uitschieters zijn zeldzaam
 	m.max_health = roundi(randfn(100, 8))
@@ -115,6 +135,11 @@ static func recruit(used_names: Array[String] = []) -> GangMember:
 
 	for key in LOOK_OPTIONS:
 		m.look[key] = randi() % LOOK_OPTIONS[key]
+	if woman:
+		m.look.hair = LONG_HAIR.pick_random()
+		m.look.beard = 0
+	elif m.look.hair in LONG_HAIR:
+		m.look.beard = FULL_BEARD
 	return m
 
 func _roll_character() -> void:

@@ -1531,9 +1531,13 @@ func _regenerate(gang: Gang) -> void:
 func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
 	# Nieuwe personages, zoveel mogelijk met een voornaam die de bende nog niet heeft
 	var used := _used_names(gang)
+	var members := _members_of(gang)
+	var women := members.filter(func(m): return m.is_woman).size()
 	var recruits: Array[GangMember] = []
 	for i in range(amount):
-		var recruit := GangMember.recruit(used)
+		var recruit := GangMember.recruit(used, GangMember.next_is_woman(members.size() + i, women))
+		if recruit.is_woman:
+			women += 1
 		gang.shape_member(recruit)
 		used.append(recruit.first_name)
 		recruits.append(recruit)
