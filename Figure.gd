@@ -284,6 +284,9 @@ func _draw_body(base: Transform2D) -> void:
 	if _is_biker():
 		coat = LEATHER
 		pants = _pick(JEANS, "pants")
+	elif _is_mafia():
+		coat = _mafia_sleeve()
+		pants = _mafia_suit()
 	var w := _half
 	var hop := absf(sin(_time * 7)) * 6 if _cheering else 0.0
 	var breath := sin(_time * 2.6) * 0.5
@@ -308,6 +311,8 @@ func _draw_body(base: Transform2D) -> void:
 	if _cheering:
 		back_hand = Vector2(-18, -SHOULDER - 15)
 		front_hand = Vector2(19, -SHOULDER - 16)
+	if _is_mafia() and _member.rank == GangMember.Rank.UNDERBOSS:
+		_stamp("coat", body, _draw_coat_tails)
 	_draw_arm(body, Vector2(-w * 0.75, -SHOULDER + 3 + breath), back_hand, _shade(coat), skin, -1 if _cheering else 1)
 	_stamp("torso", body, _draw_torso.bind(coat))
 	var hurt := _hit > 0.3 or _fall > 0
@@ -366,6 +371,10 @@ func _draw_shoe() -> void:
 	_curve(shoe, Vector2(3, -7), Vector2(8, -2))
 	shoe.append(Vector2(8, 0))
 	var fast := _member.speed >= 12
+	if _is_mafia():
+		_shape(shoe, Color("ffd92e") if fast else Color("15141b"))
+		_draw_spat()
+		return
 	_shape(shoe, Color("15141b") if _member.is_don else Color("ffd92e") if fast else Color("f4f1ea"))
 
 func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Color, skin: Color, side: float) -> void:
@@ -375,6 +384,9 @@ func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Col
 	_stroke(arm, INK, _arm + LINE)
 	if _is_biker():
 		_draw_bare_arm(shoulder, elbow, hand, skin)
+	elif _is_mafia() and _member.rank > GangMember.Rank.RUNNER:
+		_stroke(arm, sleeve, _arm)
+		_pen.draw_line(elbow.lerp(hand, 0.3), elbow.lerp(hand, 0.46), Color.WHITE, _arm + 0.6)   # manchet
 	elif _member.is_don:
 		_stroke(arm, sleeve, _arm)
 	else:
@@ -390,6 +402,9 @@ func _draw_fist(skin: Color) -> void:
 func _draw_torso(coat: Color) -> void:
 	if _is_biker():
 		_draw_leather_vest()
+		return
+	if _is_mafia():
+		_draw_suit()
 		return
 	var w := _half
 	var sh := -SHOULDER
@@ -429,6 +444,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	if _is_biker():
 		hat = _biker_hat()
 		bare = hat == BikerHat.NONE
+	elif _is_mafia():
+		bare = not _wears_mafia_hat()
 
 	# Haar achter het hoofd
 	if hair_style == 3:      # lang
@@ -463,6 +480,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 			Vector2(5, -16), Vector2(9, -17), Vector2(6, -9)]), hair)
 	if _is_biker():
 		_draw_biker_hat(hat)
+	elif _is_mafia():
+		_draw_mafia_hat()
 	else:
 		_draw_hat(hat)
 	if _member.is_don:   # sigaar
@@ -511,16 +530,19 @@ func _draw_hat(hat: int) -> void:
 			_cap(13, color, -3)
 			_box(Rect2(-13.5, -8, 27, 5), _shade(color, 0.15))
 		3:   # gleufhoed
-			var crown := PackedVector2Array([Vector2(-10, -8), Vector2(-9, -19)])
-			_curve(crown, Vector2(-4, -22), Vector2(0, -18))
-			_curve(crown, Vector2(5, -22), Vector2(9, -18))
-			crown.append(Vector2(10, -8))
-			_shape(crown, color)
-			_pen.draw_rect(Rect2(-9.6, -12, 19.2, 3.8), _color)
-			_oval(Vector2(0, -7), Vector2(18, 3.6), color)
+			_draw_fedora(color, _color)
 		4:   # bandana
 			_shape(PackedVector2Array([Vector2(-11, -7), Vector2(-20, -9), Vector2(-18, -3)]), color)
 			_box(Rect2(-12, -9, 24, 5), color)
+
+func _draw_fedora(color: Color, band: Color) -> void:
+	var crown := PackedVector2Array([Vector2(-10, -8), Vector2(-9, -19)])
+	_curve(crown, Vector2(-4, -22), Vector2(0, -18))
+	_curve(crown, Vector2(5, -22), Vector2(9, -18))
+	crown.append(Vector2(10, -8))
+	_shape(crown, color)
+	_pen.draw_rect(Rect2(-9.2, -15, 18.4, 3.8), band)   # net boven de rand
+	_oval(Vector2(0, -7), Vector2(18, 3.6), color)
 
 # ---------- Bikers ----------
 
@@ -667,3 +689,104 @@ func _draw_burst() -> void:
 		var font := ThemeDB.fallback_font
 		_burst.draw_string(font, Vector2(-25, 5), _word, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, INK)
 		_burst.draw_string(font, Vector2(-25.6, 4.4), _word, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, Color("e2392e"))
+
+# ---------- Mafia ----------
+
+const SUITS := [Color("33323f"), Color("3d3b4c"), Color("2b2a35"), Color("2e3448"), Color("454250")]
+const WHITE_SHIRT := Color("f4f1ea")
+const OVERCOAT := Color("222129")
+const ROSE := Color("d8362f")
+
+func _is_mafia() -> bool:
+	return _outfit == GangType.MAFIA
+
+## Alleen de Don draagt een pak in de bendekleur
+func _mafia_suit() -> Color:
+	return _color if _member.is_don else _pick(SUITS, "pants")
+
+## Een Runner loopt in hemdsmouwen, een Underboss draagt een lange jas over zijn pak
+func _mafia_sleeve() -> Color:
+	match _member.rank:
+		GangMember.Rank.RUNNER: return WHITE_SHIRT
+		GangMember.Rank.UNDERBOSS: return OVERCOAT
+	return _mafia_suit()
+
+## Pak met das. De rang zie je aan de kleding: gilet, pak, krijtstreep, lange jas, paars pak.
+## Bij een goede verdediging hangt het jasje open over een kogelvrij vest.
+func _draw_suit() -> void:
+	var w := _half
+	var sh := -SHOULDER
+	var rank := _member.rank
+	var suit := _mafia_suit()
+	var runner := rank == GangMember.Rank.RUNNER
+	_shape(_torso, suit, LINE * 1.5)
+	if rank >= GangMember.Rank.CAPO:
+		var x := -w * 1.1
+		while x < w * 1.1:
+			for line in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([Vector2(x, sh - 6), Vector2(x, 4)]), _torso):
+				_pen.draw_line(line[0], line[1], suit.lightened(0.35), 0.7)
+			x += 2.8
+	for part in _torso_shade:
+		_pen.draw_colored_polygon(part, Color(_shade(suit, 1), 0.24))
+
+	# Overhemd met das: de meesten dragen een paarse das, sommigen een paars hemd
+	var purple_shirt: bool = not runner and _member.look.get("hat_color", 0) % 3 == 0
+	var shirt := INK.lightened(0.08) if _member.is_don else _color if purple_shirt else WHITE_SHIRT
+	var tie := WHITE_SHIRT if _member.is_don else OVERCOAT if purple_shirt else _color
+	if _member.defense >= 12:
+		_box(Rect2(-w * 0.42, sh + 1, w * 1.05, 19.4), Color("4b5466"), 1.4)
+		_pen.draw_line(Vector2(w * 0.1, sh + 8), Vector2(w * 0.1, -2), Color("8a96aa"), 1.4)
+		_box(Rect2(-w * 0.3, -9, w * 0.32, 5.4), Color("6b7688"), 1)
+		_box(Rect2(w * 0.2, -9, w * 0.32, 5.4), Color("6b7688"), 1)
+		_shape(PackedVector2Array([Vector2(-4, sh - 2.5), Vector2(8, sh - 2.5), Vector2(3, sh + 7)]), shirt, 1.2)
+		_shape(PackedVector2Array([Vector2(1, sh - 2), Vector2(5, sh - 2), Vector2(3.4, sh + 5)]), tie, 0.8)
+	else:
+		_shape(PackedVector2Array([Vector2(-5, sh - 2.5), Vector2(8, sh - 2.5), Vector2(3, -6)]), shirt, 1.4)
+		_shape(PackedVector2Array([Vector2(1, sh - 2), Vector2(5, sh - 2), Vector2(6, -13), Vector2(3.2, -9), Vector2(0.6, -13)]), tie, 1)
+		if not runner:
+			var lapel := _color if rank == GangMember.Rank.UNDERBOSS else suit.lightened(0.14)
+			_shape(PackedVector2Array([Vector2(-5, sh - 2.5), Vector2(-8, -17), Vector2(-4.8, -15.4), Vector2(3, -5.4)]), lapel, 1.2)
+			_shape(PackedVector2Array([Vector2(8, sh - 2.5), Vector2(10.6, -17), Vector2(7.6, -15.4), Vector2(3, -5.4)]), lapel, 1.2)
+		for y: float in ([-4.4, -1.0] if runner else [-2.4]):
+			_ball(Vector2(3, y), 1.1, INK if runner else GOLD, 0.6)
+	_pen.draw_line(Vector2(-w * 0.82, 2), Vector2(w * 0.85, 2), INK, 2)
+
+	if _member.is_don:   # roos in het knoopsgat
+		_ball(Vector2(-w * 0.62, -15.5), 2.7, ROSE, 1.2)
+		_pen.draw_arc(Vector2(-w * 0.62, -15.5), 1.2, 0, PI * 1.4, 8, ROSE.lightened(0.6), 0.8)
+	else:   # gouden speldjes, evenveel als de strepen bij andere gangs
+		for i in range(rank - 1):
+			_box(Rect2(-w * 0.88, -15.4 + i * 4.4, w * 0.34, 2.4), GOLD, 1.2)
+
+## Panden van de lange jas, achter het bovenlijf en voor de benen
+func _draw_coat_tails() -> void:
+	var w := _half
+	_shape(PackedVector2Array([Vector2(-w * 0.9, -4), Vector2(-w * 1.22, 13), Vector2(-w * 0.05, 14), Vector2(w * 0.2, 0)]), OVERCOAT)
+	_shape(PackedVector2Array([Vector2(w * 0.9, -4), Vector2(w * 1.2, 13), Vector2(w * 0.55, 14), Vector2(w * 0.35, 0)]), OVERCOAT)
+
+## Witte slobkous over de schoen, vanaf Soldier
+func _draw_spat() -> void:
+	if _member.rank == GangMember.Rank.RUNNER:
+		return
+	_shape(PackedVector2Array([Vector2(-5, -2.8), Vector2(-4.8, -7), Vector2(3.2, -6.8), Vector2(4.4, -3.2)]), WHITE_SHIRT, 1.6)
+
+## Wie van zichzelf niets op het hoofd draagt, doet dat ook hier niet. De Don draagt altijd een hoed.
+func _wears_mafia_hat() -> bool:
+	return _member.is_don or _member.look.get("hat", 0) in [1, 2, 3, 4]
+
+func _draw_mafia_hat() -> void:
+	if not _wears_mafia_hat():
+		return
+	if _member.is_don:
+		_draw_fedora(WHITE_SHIRT, _color)
+	elif _member.rank == GangMember.Rank.RUNNER:   # platte pet
+		var tweed := _mafia_suit().lightened(0.2)
+		var cap := PackedVector2Array([Vector2(-13, -5)])
+		_curve(cap, Vector2(-14, -14), Vector2(-2, -16))
+		_curve(cap, Vector2(12, -16.4), Vector2(17, -7))
+		_curve(cap, Vector2(17, -4.6), Vector2(13, -5))
+		_curve(cap, Vector2(0, -8.6), Vector2(-12.9, -5.1))
+		_shape(cap, tweed)
+		_pen.draw_line(Vector2(4, -8.2), Vector2(14, -6.8), _shade(tweed, 0.5), 1.2)
+	else:
+		_draw_fedora(_mafia_suit(), _color)
