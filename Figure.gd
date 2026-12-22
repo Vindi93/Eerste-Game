@@ -362,7 +362,7 @@ func _draw_body(base: Transform2D) -> void:
 	_stamp("torso", body, _draw_torso.bind(coat))
 	var wounds := _member.wounds()
 	if wounds > 1:
-		_stamp("body wounds %d" % wounds, body, _draw_body_wounds.bind(wounds))
+		_stamp("body wounds %d" % wounds, body, _draw_body_wounds.bind(wounds, skin))
 	var hurt := _hit > 0.3 or _fall > 0
 	var open_mouth := hurt or _punch > 0.2 or _cheering
 	var head := body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath))
@@ -1149,18 +1149,19 @@ func _draw_fan_hat(hat: FanHat) -> void:
 # ---------- Verwondingen ----------
 
 const BRUISE := Color("7a3f78")
+const SCRATCH := Color("a8433f")
+const PLASTER := Color("f3dcc0")
 
 ## Bij de een zit een verwonding links, bij de ander rechts. Dat blijft bij het personage zo.
 func _wound_side() -> bool:
 	return (_member.look.get("hair", 0) + _member.look.get("skin", 0) + _member.look.get("hair_color", 0)) % 2 == 0
 
-## Licht: bloedneus en schrammen. Gewoon: ook een blauw oog en een snee. Zwaar: het gezicht zit onder het bloed.
+## Licht: schrammen. Gewoon: ook een blauw oog. Zwaar: ook een pleister en een bloedneus.
 func _draw_face_wounds(wounds: int, skin: Color) -> void:
 	var left := _wound_side()
 	var eye := Vector2(-1, -1.4) if left else Vector2(7, -1.4)
-	var cut := 7.0 if left else -3.0   # de snee zit boven het andere oog
 	for i in range(2):   # schrammen op de wang
-		_pen.draw_line(Vector2(-8.5 + i * 2.6, 2.5), Vector2(-6.5 + i * 2.6, 6.5), Blood.DRIED, 1.4)
+		_pen.draw_line(Vector2(-8.5 + i * 2.6, 3.5), Vector2(-7 + i * 2.6, 6.5), SCRATCH, 1.2)
 	if wounds > 1:
 		if _member.look.get("glasses", 0) == 1:   # barst in de zonnebril
 			_pen.draw_line(eye + Vector2(-2.5, -2), eye + Vector2(1, 0.5), Color.WHITE, 0.9)
@@ -1170,43 +1171,26 @@ func _draw_face_wounds(wounds: int, skin: Color) -> void:
 			_oval(eye, Vector2(4.2, 4), BRUISE, 1)
 			_oval(eye + Vector2(0, -0.8), Vector2(3, 2), skin.lerp(BRUISE, 0.45), 0)
 			_pen.draw_line(eye + Vector2(-3, 0.9), eye + Vector2(3, 0.9), INK, 1.6)
-		_pen.draw_line(Vector2(cut - 2.6, -5.2), Vector2(cut + 2.6, -3.2), Blood.DRIED, 2.4)
-		_blood_drip(Vector2(cut, -4), 5.0 if wounds == 2 else 12.0, 2.2)
 	if wounds > 2:
-		_blood_drip(Vector2(-7.5, -3), 8, 2.6)
-		_blood_drip(Vector2(1.5, 9), 5, 2.4)
-		_blood_drip(Vector2(4.5, 9), 3, 2)
-	# Bloedneus
-	_blood_drip(Vector2(5.6, 4.6), 3.0 if wounds == 1 else 5.0, 2.4)
+		# Pleister over de neus
+		_pen.draw_line(Vector2(0, 1.6), Vector2(9, 3), INK, 4)
+		_pen.draw_line(Vector2(0.7, 1.7), Vector2(8.3, 2.9), PLASTER, 2.6)
+		_pen.draw_line(Vector2(5.4, 4.8), Vector2(5.4, 7), Blood.FRESH, 1.6)   # bloedneus
 
-## Straaltje bloed naar beneden met een druppel aan het eind
-func _blood_drip(from: Vector2, length: float, width: float) -> void:
-	var to := from + Vector2(0, length)
-	_pen.draw_line(from, to, Blood.FRESH, width)
-	_pen.draw_circle(to, width * 0.72, Blood.FRESH, true)
-
-## Een snee in de kleren met bloed eromheen, bij zware verwondingen ook een grote vlek op de buik
-func _draw_body_wounds(wounds: int) -> void:
+## Een scheur in de kleren, bij zware verwondingen een tweede met een beetje bloed
+func _draw_body_wounds(wounds: int, skin: Color) -> void:
 	var w := _half
+	_torso_tear(Vector2(-w * 0.45, -14), skin)
 	if wounds > 2:
-		_torso_stain(Vector2(w * 0.2, -6), Vector2(w * 0.72, 6.5))
-		_torso_slash(Vector2(w * 0.2, -7.5))
-	_torso_stain(Vector2(-w * 0.45, -15), Vector2(w * 0.4, 3.8))
-	_torso_slash(Vector2(-w * 0.45, -16))
+		_torso_tear(Vector2(w * 0.1, -6), skin)
+		_pen.draw_line(Vector2(w * 0.1 - 2.6, -5), Vector2(w * 0.1 + 2.6, -7), Blood.DRIED, 1.5)
 
-## Bloedvlek die aan de onderkant uitloopt
-func _torso_stain(center: Vector2, size: Vector2) -> void:
-	for layer in [[1.0, Blood.DRIED], [0.78, Blood.FRESH]]:
-		var points := PackedVector2Array()
-		for i in range(18):
-			var angle := TAU * i / 18
-			points.append(center + Vector2.from_angle(angle) * size * layer[0] * (1 + 0.1 * sin(angle * 3 + 1)))
-		_on_torso(points, layer[1])
-	var from := center + Vector2(size.x * 0.35, size.y * 0.5)
-	_pen.draw_line(from, Vector2(from.x, minf(from.y + size.y * 1.3, 0.5)), Blood.FRESH, 1.8)
-
-func _torso_slash(center: Vector2) -> void:
-	_pen.draw_line(center - Vector2(4.6, -3), center + Vector2(4.6, -3), Color("4a0a10"), 1.4)
+## Gerafeld gat waar de huid doorheen komt
+func _torso_tear(center: Vector2, skin: Color) -> void:
+	var edge := PackedVector2Array([Vector2(-5, 2.4), Vector2(-2, -0.8), Vector2(0, -0.4), Vector2(5, -3.2),
+		Vector2(2.6, 0.6), Vector2(0.6, 0.8), Vector2(-1, 2.6)])
+	_on_torso(Transform2D(0, Vector2.ONE * 1.35, 0, center) * edge, INK)
+	_on_torso(Transform2D(0, center) * edge, skin)
 
 # ---------- Klappen ----------
 

@@ -1,7 +1,8 @@
 class_name Blood
 extends Node2D
 
-## Bloed in een gevecht: druppels die rondvliegen, spetters op de vloer en een plas onder wie valt.
+## Bloed in een gevecht: een paar druppels bij een harde klap en een plasje onder wie valt.
+## Bewust weinig, de schade zie je vooral aan de strijders zelf.
 ## Hangt aan de BattleGround, zodat iedereen en alle meubels eroverheen staan.
 ##
 ## Alles wat op de vloer ligt wordt één keer getekend en blijft dan staan. Alleen druppels in de
@@ -13,9 +14,10 @@ const DRIED := Color("8a1019")
 const SHINE := Color("f0747a")
 
 const MAX_DROPS := 90          # tegelijk in de lucht
-const STAINS_PER_LAYER := 30
-const MAX_LAYERS := 10         # daarna verdwijnen de oudste spetters
-const STAIN_CHANCE := 0.45     # niet elke druppel laat een spetter achter
+const HARD_HIT := 0.2          # vanaf dit deel van iemands gezondheid in één klap
+const STAINS_PER_LAYER := 15
+const MAX_LAYERS := 3          # daarna verdwijnen de oudste spetters
+const STAIN_CHANCE := 0.3      # niet elke druppel laat een spetter achter
 const GRAVITY := 700.0
 const FLATTEN := 0.42          # de vloer zie je schuin van boven
 const POOL_TIME := 1.3
@@ -38,9 +40,12 @@ func _init(floor_rect: Rect2, unit_scale: float) -> void:
 	add_child(_wet)
 	add_child(_air)
 
-## Druppels die wegvliegen van een klap. feet is de plek op de vloer, amount loopt van 0 tot 1.
-func splash(feet: Vector2, direction: Vector2, amount: float) -> void:
-	for i in range(roundi(lerpf(2, 9, clampf(amount, 0, 1)))):
+## Druppels die wegvliegen van een klap. feet is de plek op de vloer, damage is het deel van de
+## gezondheid dat de klap kost. Bij een gewone klap vloeit er geen bloed.
+func splash(feet: Vector2, direction: Vector2, damage: float) -> void:
+	if damage < HARD_HIT:
+		return
+	for i in range(_random.randi_range(2, 3)):
 		if _drops.size() >= MAX_DROPS:
 			return
 		var drop := Drop.new()
@@ -49,19 +54,14 @@ func splash(feet: Vector2, direction: Vector2, amount: float) -> void:
 		drop.speed.y *= FLATTEN
 		drop.height = _random.randf_range(28, 46) * _unit_scale
 		drop.rise = _random.randf_range(20, 170) * _unit_scale
-		drop.size = _random.randf_range(1.6, 3.4) * _unit_scale
+		drop.size = _random.randf_range(1.4, 2.4) * _unit_scale
 		_drops.append(drop)
-
-## Eén druppel op de vloer, van iemand die zwaar gewond rondloopt
-func drip(feet: Vector2) -> void:
-	_add_stain(feet + Vector2(_random.randf_range(-7, 7), _random.randf_range(-3, 3)) * _unit_scale,
-		_random.randf_range(2.2, 4) * _unit_scale)
 
 ## Een plas die langzaam groter wordt
 func pool(place: Vector2) -> void:
 	var made := Pool.new()
 	made.place = place.clamp(_floor.position, _floor.end)
-	made.size = _random.randf_range(27, 35) * _unit_scale
+	made.size = _random.randf_range(11, 15) * _unit_scale
 	made.shape = _blob_shape(32, 0.28)
 	_growing.append(made)
 
@@ -82,7 +82,7 @@ func _move_drops(delta: float) -> void:
 			flying.append(drop)
 			_air.add_drop(drop.place - Vector2(0, drop.height), drop.speed - Vector2(0, drop.rise), drop.size)
 		elif _random.randf() < STAIN_CHANCE:
-			_add_stain(drop.place, drop.size * _random.randf_range(1.4, 2.6))
+			_add_stain(drop.place, drop.size * _random.randf_range(1.2, 1.8))
 	_drops = flying
 	_air.queue_redraw()
 

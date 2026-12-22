@@ -46,7 +46,6 @@ const DODGE_STEP := 110.0         # zo'n stap zet iemand om aan een groep vijand
 const POST_RANGE := 120.0         # verder van zijn staplek gaat iemand eerst terug
 const AT_POST := 16.0             # zo dichtbij staat iemand op zijn plek
 const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
-const DRIP_TIME := 0.7            # zo vaak laat iemand die zwaar gewond is een druppel achter
 const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
 
 var member: GangMember
@@ -78,7 +77,6 @@ var _escape_goal := Vector2.INF   # waar hij heen stapt om niet omsingeld te rak
 var _route_goal := Vector2.INF    # waar de huidige route naartoe gaat
 var _route_point := Vector2.ZERO  # het eerste punt op die route
 var _route_wait := 0.0
-var _drip_wait := DRIP_TIME
 
 var is_alive: bool:
 	get: return member.health > 0
@@ -131,11 +129,6 @@ func step(delta: float) -> void:
 		figure.look_towards(target.position.x - position.x)
 		move = _choose_move()
 	figure.walking = move.length() > _walk_speed() * 0.5
-	if figure.walking and member.wounds() == GangMember.MAX_WOUNDS:
-		_drip_wait -= delta
-		if _drip_wait <= 0:
-			_drip_wait = DRIP_TIME
-			battle.blood.drip(feet())
 	if _fall_back_left > 0:
 		figure.look_towards(move.x)
 	position = battle.step(position, position + (move + _push() + _knock) * delta)
@@ -621,9 +614,9 @@ func dodge(from: Vector2) -> void:
 	figure.dodge()
 	_knock += (position - from).normalized().orthogonal() * _circle * 90 * scale.x
 
-## Bloed vliegt van de klap weg, bij een zware klap meer
+## Bij een harde klap vliegen er een paar druppels bloed weg
 func bleed(from: Vector2, damage: int) -> void:
-	battle.blood.splash(feet(), (position - from).normalized(), damage * 2.5 / member.max_health)
+	battle.blood.splash(feet(), (position - from).normalized(), float(damage) / member.max_health)
 
 ## Een harde klap duwt iemand een stukje weg
 func knock_back(from: Vector2, power: int) -> void:
