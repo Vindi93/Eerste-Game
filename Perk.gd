@@ -13,6 +13,7 @@ const SLIPPERY := "slippery"
 const DIE_HARD := "die_hard"
 const LONE_WOLF := "lone_wolf"
 const SHOWMAN := "showman"
+const SMOOTH_TALKER := "smooth_talker"
 
 const START_CHANCE := 0.5     # kans dat een nieuw personage meteen een perk heeft
 const LEVEL := 5              # op dit level krijgt iedereen er een bij
@@ -26,7 +27,7 @@ const DIE_HARD_TAKEN := 0.7   # ...krijgt een Die hard nog maar dit deel van de 
 
 # excludes = gaat niet samen met deze perk
 const INFO := {
-	RECKLESS: {"name": "Reckless", "text": "Hits 30% harder but takes 20% more damage. Always charges and never backs off."},
+	RECKLESS: {"name": "Reckless", "text": "Hits 30% harder but takes 20% more damage. Always charges, never backs off and is not impressed by a reputation."},
 	LOYAL_DOG: {"name": "Loyal like a dog", "text": "Rushes to protect the Don and friends in trouble. Hits their attackers 25% harder.",
 		"stats": {"loyalty": 5}, "excludes": LONE_WOLF},
 	GIANT: {"name": "Giant", "text": "Big and strong, but slow and easy to hit. Cannot be knocked back.",
@@ -37,6 +38,7 @@ const INFO := {
 	LONE_WOLF: {"name": "Lone wolf", "text": "Hits 35% harder with no friends close by, but gets nothing from their aura.",
 		"excludes": LOYAL_DOG},
 	SHOWMAN: {"name": "Showman", "text": "Earns double aura in fights.", "stats": {"aura": 3}},
+	SMOOTH_TALKER: {"name": "Smooth talker", "text": "Everyone wants to be their friend.", "stats": {"charisma": 5}},
 }
 
 static func title(type: String) -> String:

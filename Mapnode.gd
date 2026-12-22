@@ -48,9 +48,16 @@ func regenerate(min_amount: int, max_amount: int) -> void:
 func trainees() -> Array[GangMember]:
 	return troops.filter(func(m): return m.can_train()).slice(0, Building.at_level(Building.GYM_SPOTS, level))
 
+var club_max_aura: int:
+	get: return Building.at_level(Building.CLUB_MAX_AURA, level)
+
 ## Wie hier in de nachtclub opvalt: wie er het langst staat, gaat voor
 func party_people() -> Array[GangMember]:
-	return troops.filter(func(m): return m.aura < Building.CLUB_MAX_AURA).slice(0, Building.at_level(Building.CLUB_SPOTS, level))
+	return troops.filter(func(m): return m.aura < club_max_aura).slice(0, Building.at_level(Building.CLUB_SPOTS, level))
+
+## De beste prater op deze tegel, of null als er niemand staat
+func best_talker() -> GangMember:
+	return troops.reduce(func(best, m): return m if best == null or m.charisma > best.charisma else best, null)
 
 ## Bedden waar nog iemand naartoe gestuurd kan worden
 var free_beds: int:

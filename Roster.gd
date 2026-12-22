@@ -9,7 +9,8 @@ extends ListScreen
 # Naam, waarde, en vanaf en tot welke waarde die opvallend goed of zwak is
 const STATS := [
 	["Strength", "strength", 12, 8], ["Speed", "speed", 12, 8], ["Defense", "defense", 12, 8],
-	["Agility", "agility", 13, 7], ["Loyalty", "loyalty", 13, 7], ["Aura", "aura", Figure.STRONG_AURA, -1],
+	["Agility", "agility", 13, 7], ["Loyalty", "loyalty", 13, 7], ["Aura", "aura", GangMember.REPUTATIONS[0].aura, -1],
+	["Charisma", "charisma", GangMember.HIGH_CHARISMA, 7],
 ]
 
 const PERK_COLOR := Color("d3a6ff")
@@ -83,6 +84,8 @@ static func make_row(member: GangMember, gang_color: Color, name_perks := false)
 	heading.add_child(make_label(member.rank_name, 22,
 		Figure.GOLD if member.rank > GangMember.Rank.RUNNER else Color(0.6, 0.6, 0.65)))
 	info.add_child(make_label("Level %d, %s, XP %s" % [member.level, member.kills_text(), member.xp_text()], 20, Color("ffd76a")))
+	if member.reputation > 0:
+		info.add_child(make_label("%s: enemies hit %d%% softer" % [member.reputation_title, roundi(member.intimidation() * 100)], 20, Figure.GOLD))
 	info.add_child(make_label("Health %d of %d" % [member.health, member.max_health], 22,
 		Color.RED.lerp(Color.GREEN, member.health_ratio()).lightened(0.35)))
 	if member.training > 0 or member.trained > 0:

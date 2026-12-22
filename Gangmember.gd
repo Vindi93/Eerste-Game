@@ -45,6 +45,20 @@ const MAX_AURA := 40
 const AURA_PER_RANK := 2        # aura voor elke rang die een verslagen vijand hoger stond
 const KILLS_PER_STREAK := 3     # elke zoveelste kill in één gevecht levert ook aura op
 const STREAK_AURA := 1
+const KILLS_PER_FAME := 5       # elke zoveelste kill in een heel leven ook
+const FAME_AURA := 1
+# Hoe anderen iemand zien. softer = zoveel zachter durven vijanden te slaan
+const REPUTATIONS := [
+	{"aura": 10, "title": "Respected", "softer": 0.05},
+	{"aura": 20, "title": "Feared", "softer": 0.12},
+	{"aura": 30, "title": "Legend", "softer": 0.2},
+]
+const AVERAGE_CHARISMA := 10
+const HIGH_CHARISMA := 13       # vanaf hier valt iemand in de nachtclub dubbel zo snel op
+const REACH_BASE := 50.0        # zo ver reikt aura in een gevecht...
+const REACH_PER_CHARISMA := 12.0 # ...plus dit per punt charisma
+const RECRUIT_DISCOUNT := 0.03  # korting op rekruten per punt charisma boven het gemiddelde
+const MAX_RECRUIT_DISCOUNT := 0.3
 const DODGE_PER_AGILITY := 0.02
 const MAX_DODGE := 0.5
 
@@ -61,6 +75,7 @@ const MAX_DODGE := 0.5
 @export var agility: int = 10     # hoe vaak het een klap ontwijkt
 @export var loyalty: int = 10     # hoe goed het vrienden helpt en standhoudt in de minderheid
 @export var aura: int = 3         # hoeveel harder vrienden in de buurt slaan, groeit door opvallende kills
+@export var charisma: int = AVERAGE_CHARISMA   # aangeboren: hoe ver de aura reikt en hoe goed het nieuwe leden overhaalt
 @export var perks: Array[String] = []   # zie Perk
 @export var weapon: String = ""   # zie Weapon, leeg = blote vuisten
 @export var look: Dictionary = {}
@@ -105,8 +120,12 @@ func _roll_character() -> void:
 	agility = clampi(roundi(randfn(10, 2)), 4, 16)
 	loyalty = clampi(roundi(randfn(10, 2.5)), 4, 16)
 	aura = clampi(roundi(randfn(3, 2)), 0, 8)
+	_roll_charisma()
 	if randf() < Perk.START_CHANCE:
 		_gain_perk()
+
+func _roll_charisma() -> void:
+	charisma = clampi(roundi(randfn(AVERAGE_CHARISMA, 2.5)), 4, 16)
 
 ## Geeft een willekeurige perk die bij de andere past
 func _gain_perk() -> void:
@@ -182,6 +201,38 @@ func set_rank(new_rank: int) -> void:
 	aura = mini(MAX_AURA, aura + RANK_AURA[new_rank] - RANK_AURA[old_rank])
 	loyalty += RANK_LOYALTY[new_rank] - RANK_LOYALTY[old_rank]
 
+# ---------- Aanzien ----------
+
+## Hoeveel treden van REPUTATIONS iemand heeft bereikt, 0 = nog onbekend
+var reputation: int:
+	get: return REPUTATIONS.filter(func(r): return aura >= r.aura).size()
+
+## "Respected", "Feared" of "Legend", of "" voor wie nog niemand kent
+var reputation_title: String:
+	get: return REPUTATIONS[reputation - 1].title if reputation > 0 else ""
+
+## Zoveel zachter slaan vijanden, uit ontzag (0.05 = 5% minder schade)
+func intimidation() -> float:
+	return REPUTATIONS[reputation - 1].softer if reputation > 0 else 0.0
+
+## Geeft aura, en geeft de nieuwe titel terug als iemand daardoor meer aanzien krijgt (anders "")
+func gain_aura(amount: int) -> String:
+	var before := reputation
+	aura = mini(MAX_AURA, aura + amount)
+	return reputation_title if reputation > before else ""
+
+## Tot hoe ver vrienden in een gevecht iets aan deze aura hebben
+func aura_reach() -> float:
+	return REACH_BASE + charisma * REACH_PER_CHARISMA
+
+## Aura per beurt in de nachtclub
+func club_aura() -> int:
+	return 2 if charisma >= HIGH_CHARISMA else 1
+
+## Korting op nieuwe troepen als dit personage ze verwelkomt
+func recruit_discount() -> float:
+	return clampf((charisma - AVERAGE_CHARISMA) * RECRUIT_DISCOUNT, 0, MAX_RECRUIT_DISCOUNT)
+
 # ---------- Ervaring en levels ----------
 
 func xp_for_next_level() -> int:
@@ -191,18 +242,21 @@ func xp_for_next_level() -> int:
 func xp_reward() -> int:
 	return 40 + 20 * level + 20 * (rank - 1)
 
-## Aura voor het verslaan van deze vijand, als hoeveelste kill in dit gevecht
+## Aura voor het verslaan van deze vijand, als hoeveelste kill in dit gevecht.
+## Roep dit aan nadat de kill is meegeteld.
 func aura_reward(enemy: GangMember, streak: int) -> int:
 	var reward := maxi(0, enemy.rank - rank) * AURA_PER_RANK
 	if streak % KILLS_PER_STREAK == 0:
 		reward += STREAK_AURA
+	if kills % KILLS_PER_FAME == 0:
+		reward += FAME_AURA
 	return reward * (2 if has_perk(Perk.SHOWMAN) else 1)
 
 ## Verwerkt een verslagen vijand, de hoeveelste in dit gevecht staat in streak.
 ## Geeft terug hoeveel levels het personage steeg.
 func register_kill(enemy: GangMember, streak := 1) -> int:
 	kills += 1
-	aura = mini(MAX_AURA, aura + aura_reward(enemy, streak))
+	gain_aura(aura_reward(enemy, streak))
 	if level >= MAX_LEVEL:
 		return 0
 	xp += enemy.xp_reward()
@@ -277,6 +331,7 @@ func to_save_data() -> Dictionary:
 		"agility": agility,
 		"loyalty": loyalty,
 		"aura": aura,
+		"charisma": charisma,
 		"perks": perks,
 		"training": training,
 		"trained": trained,
@@ -304,6 +359,10 @@ static func from_save_data(data: Dictionary) -> GangMember:
 		m.loyalty = int(data.loyalty)
 		m.aura = int(data.aura)
 		m.perks.assign(data.perks)
+		if data.has("charisma"):
+			m.charisma = int(data.charisma)
+		else:
+			m._roll_charisma()   # spellen van voor charisma
 	else:
 		m._add_missing_character()
 	m.training = int(data.get("training", 0))
