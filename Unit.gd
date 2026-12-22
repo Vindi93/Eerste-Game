@@ -26,6 +26,8 @@ const PROP_RANGE_HOLDING := 80.0  # of als hij de linie vasthoudt
 const PICK_UP_RANGE := 22.0
 const THROW_RANGE := 260.0
 const GIANT_SCALE := 1.25
+const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
+const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
 
 var member: GangMember
 var gang: Gang
@@ -33,6 +35,7 @@ var battle: Battle
 var attack_cooldown := 0.0
 var target: Unit = null
 var pursuers := 0                 # hoeveel vijanden op deze eenheid afgaan
+var inside := true                # nog buiten voor de deur doet iemand niet mee
 
 var _think_wait := 0.0
 var _near: Array[Unit] = []       # wie er zo dichtbij staan dat ze kunnen duwen
@@ -46,6 +49,10 @@ var _has_shouted := false
 var _held: Prop = null            # voorwerp in de hand
 var _wanted: Prop = null          # voorwerp waar deze eenheid naartoe loopt
 var _streak := 0                  # kills in dit gevecht
+var _surprise := 0.0              # zo lang duurt het na het alarm nog voor deze eenheid meedoet
+var _route_goal := Vector2.INF    # waar de huidige route naartoe gaat
+var _route_point := Vector2.ZERO  # het eerste punt op die route
+var _route_wait := 0.0
 
 var is_alive: bool:
 	get: return member.health > 0
@@ -75,10 +82,20 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 func _process(delta: float) -> void:
 	if not is_alive:
 		return
+	if not inside:
+		_enter(delta)
+		return
+	if _surprise > 0:
+		if battle.alarm:
+			_surprise -= delta
+			figure.guard = _surprise <= 0
+		return
 	attack_cooldown = maxf(0, attack_cooldown - delta)
+	_route_wait -= delta
 	_fall_back_left = maxf(0, _fall_back_left - delta)
 	_think_wait -= delta
-	if _think_wait <= 0 or target == null or not is_instance_valid(target) or not target.is_alive:
+	var lost_target := target != null and (not is_instance_valid(target) or not target.is_alive)
+	if _think_wait <= 0 or lost_target:
 		_think()
 		_think_wait = THINK_TIME
 
@@ -89,8 +106,31 @@ func _process(delta: float) -> void:
 	figure.walking = move.length() > _walk_speed() * 0.5
 	if _fall_back_left > 0:
 		figure.look_towards(move.x)
-	position = battle.keep_inside(position + (move + _push() + _knock) * delta)
+	position = battle.step(position, position + (move + _push() + _knock) * delta)
 	_knock = _knock.move_toward(Vector2.ZERO, KNOCK_BRAKE * delta)
+
+## De plek op de vloer waar deze eenheid staat
+func feet() -> Vector2:
+	return position + Vector2(0, Figure.FEET * scale.y)
+
+# ---------- Begin in een gebouw ----------
+
+## Een verdediger die nog niets doorheeft, en na het alarm zo lang nodig heeft om te reageren
+func relax(surprise: float) -> void:
+	_surprise = surprise
+	figure.guard = false
+	figure.look_towards([-100.0, 100.0].pick_random())
+
+## Een aanvaller die nog door de ingang naar binnen moet
+func wait_outside() -> void:
+	inside = false
+	figure.walking = true
+
+func _enter(delta: float) -> void:
+	position.y -= ENTER_SPEED * delta
+	if feet().y < battle.room.door.y:
+		inside = true
+		battle.raise_alarm(self)
 
 # ---------- Nadenken ----------
 
@@ -106,7 +146,7 @@ func _think() -> void:
 	var best: Unit = null
 	var best_score := INF
 	for u in battle.units:
-		if u == self or not is_instance_valid(u) or not u.is_alive:
+		if u == self or not is_instance_valid(u) or not u.is_alive or not u.inside:
 			continue
 		var dist := _distance_to(u) / scale.x
 		if dist < PERSONAL_SPACE * 2:
@@ -167,7 +207,7 @@ func _look_for_prop() -> void:
 	var best: Prop = null
 	var best_dist := minf(PROP_RANGE_HOLDING if _holds_line() else PROP_RANGE, _distance_to(target) / scale.x)
 	for prop in battle.props:
-		var dist := position.distance_to(prop.position) / scale.x
+		var dist := feet().distance_to(prop.position) / scale.x
 		if dist >= best_dist or not _is_useful(prop.type):
 			continue
 		if not is_instance_valid(prop.claimed_by) or not prop.claimed_by.is_alive:
@@ -220,15 +260,14 @@ func _choose_move() -> Vector2:
 	var to_target := target.position - position
 	var in_range := _distance_to(target) <= ATTACK_RANGE * scale.x
 	if _wanted != null and not in_range and _fall_back_left <= 0:
-		var to_prop := _wanted.position - position
-		if to_prop.length() > PICK_UP_RANGE * scale.x:
-			return to_prop.normalized() * _walk_speed()
+		if feet().distance_to(_wanted.position) > PICK_UP_RANGE * scale.x:
+			return _walk_to(_wanted.position)
 		_pick_up()
 	if _held != null and Prop.is_throwable(_held.type) and attack_cooldown <= 0 and _fall_back_left <= 0 and _distance_to(target) < THROW_RANGE * scale.x:
 		_throw()
 	if _fall_back_left > 0:
 		# Weg van de vijand en richting de eigen kant
-		return (Vector2(battle.home_direction(gang), 0) - to_target.normalized() * 0.6).normalized() * _walk_speed()
+		return (battle.home_direction(gang) - to_target.normalized() * 0.6).normalized() * _walk_speed()
 	if in_range:
 		if attack_cooldown <= 0:
 			_attack(target)
@@ -239,10 +278,22 @@ func _choose_move() -> Vector2:
 		return to_target.normalized().orthogonal() * _circle * member.agility * CIRCLE_SPEED
 	if _holds_line():
 		var rally := battle.rally_point()
-		if _distance_to(target) > ATTACK_RANGE * scale.x * 1.8 or target.position.distance_to(rally) > battle.line_radius() * 1.6:
-			var back := rally - position
-			return back.normalized() * _walk_speed() if back.length() > battle.line_radius() else Vector2.ZERO
-	return to_target.normalized() * _walk_speed()
+		if _distance_to(target) > ATTACK_RANGE * scale.x * 1.8 or target.feet().distance_to(rally) > battle.line_radius() * 1.6:
+			return _walk_to(rally) if feet().distance_to(rally) > battle.line_radius() else Vector2.ZERO
+	return _walk_to(target.feet())
+
+## Loopt naar een plek op de vloer, zo nodig om de meubels heen
+func _walk_to(goal: Vector2) -> Vector2:
+	var from := feet()
+	if battle.room == null:
+		return (goal - from).normalized() * _walk_speed()
+	if _route_wait <= 0 or goal.distance_to(_route_goal) > 60 * scale.x or from.distance_to(_route_point) < 8 * scale.x:
+		var point := battle.room.next_point(from, goal)
+		if point != Vector2.INF:   # anders volgend beeld nog eens proberen
+			_route_point = point
+			_route_goal = goal
+			_route_wait = ROUTE_TIME
+	return (_route_point - from).normalized() * _walk_speed()
 
 ## Afstand houden van iedereen die te dichtbij staat
 func _push() -> Vector2:
@@ -383,6 +434,9 @@ func _update_name() -> void:
 
 func take_damage(amount: int) -> void:
 	member.health = maxi(0, member.health - amount)
+	if _surprise > 0:   # wie geraakt wordt, is meteen wakker
+		_surprise = 0
+		figure.guard = true
 	_update_hp()
 	if not is_alive:
 		_set_target(null)

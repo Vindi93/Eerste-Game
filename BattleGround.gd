@@ -2,7 +2,8 @@ class_name BattleGround
 extends Node2D
 
 ## Tekent de arena: een vloer en bovenaan een muur waar de titel op staat. Hoe die eruitzien
-## hangt af van het gebouw waar gevochten wordt. Alles is plat, dus niets staat in de weg.
+## hangt af van het gebouw waar gevochten wordt. In een gebouw is er onderaan een muur met de
+## ingang. Alles hier is plat, de meubels die in de weg staan komen uit Room en Furniture.
 ## Een nieuwe plek toevoegen: zet de kleuren in STYLES en teken de inrichting in _draw().
 
 const STREET := Color("8f89ab")
@@ -54,6 +55,9 @@ func _draw() -> void:
 	draw_rect(Rect2(0, _wall_height - 4, _size.x, 5), Figure.INK)
 	draw_rect(Rect2(0, _wall_height + 20, _size.x, 4), Figure.INK)
 
+	if _place != "":
+		_draw_entrance(style)
+
 	# De inrichting staat links en rechts tegen de muur, zodat de titel leesbaar blijft
 	for side in [-1.0, 1.0]:
 		var x: float = _size.x / 2 + side * (_size.x / 2 - 62)
@@ -68,6 +72,22 @@ func _draw() -> void:
 			Building.NIGHTCLUB: _draw_speaker()
 			_: _draw_street_lamp()
 	draw_set_transform(Vector2.ZERO)
+
+## De muur aan de voorkant, met een open deur in het midden
+func _draw_entrance(style: Array) -> void:
+	var top := _size.y - Room.FRONT_WALL
+	var half := Room.door_width_for(_size.x) / 2
+	var middle := _size.x / 2
+	draw_rect(Rect2(middle - half, top - 8, half * 2, Room.FRONT_WALL + 8), STREET)
+	_box(Rect2(middle - half * 0.7, top - 30, half * 1.4, 30), Color("6e5a4a"))   # deurmat
+	draw_rect(Rect2(middle - half * 0.7, top - 30, half * 1.4, 30).grow(-5), Color("8a7360"), false, 2)
+	for side in [-1.0, 1.0]:
+		var from: float = 0.0 if side < 0 else middle + half
+		draw_rect(Rect2(from, top, middle - half, Room.FRONT_WALL), style[0])
+		draw_rect(Rect2(from, top, middle - half, 12), style[2])
+		draw_rect(Rect2(from, top - 3, middle - half, 3), Figure.INK)
+		draw_rect(Rect2(from, top + 12, middle - half, 3), Figure.INK)
+		_box(Rect2(middle + side * half - 6, top - 14, 12, Room.FRONT_WALL + 14), style[2])   # deurpost
 
 # ---------- Vloeren ----------
 

@@ -1,0 +1,241 @@
+class_name Room
+extends RefCounted
+
+## De binnenkant van een gebouw waar gevochten wordt: waar de meubels staan, waar je kunt lopen
+## en hoe je ergens komt. Elk gevecht krijgt een andere inrichting. Alle plekken zijn plekken op
+## de vloer, dus waar iemands voeten staan. Een straat ("") heeft geen Room.
+##
+## Een nieuw soort gebouw inrichten: zet in LAYOUTS wat er achterin staat ("back") en welke
+## groepjes meubels er in de zaak kunnen staan ("groups"). Maten zijn in de schaal van de
+## figuurtjes, die ongeveer 44 breed en 64 hoog zijn.
+
+const FRONT_WALL := 52.0       # hoogte van de muur onderaan, met de ingang erin
+const SLOT := Vector2(168, 142)   # ruimte per groepje, inclusief gangpad
+const BACK_SPACE := 128.0      # ruimte voor wat er achterin staat
+const DOOR_SPACE := 105.0      # bij de ingang staat niets
+const BODY := Vector2(12, 8)   # zoveel afstand houdt iemand van een meubel
+const CELL := 20.0
+const EMPTY_CHANCE := 0.12     # kans dat een plek leeg blijft
+const ROUTES_PER_FRAME := 4    # meer routes zoeken per beeld wordt te zwaar voor een telefoon
+
+# Een groepje is een lijst van [meubel, plek ten opzichte van het midden]
+const TABLE_SET := [["round_table", Vector2.ZERO], ["chair_right", Vector2(-44, 2)], ["chair_left", Vector2(44, 2)]]
+const LONG_TABLE_SET := [["table", Vector2.ZERO], ["stool", Vector2(-24, -30)], ["stool", Vector2(24, -30)],
+	["stool", Vector2(-24, 32)], ["stool", Vector2(24, 32)]]
+const LOUNGE := [["sofa", Vector2(0, -20)], ["coffee_table", Vector2(0, 20)]]
+const PLANTS := [["plant", Vector2.ZERO]]
+
+const LAYOUTS := {
+	Building.VILLA: {"back": "dining_table", "seats": "chair_back", "groups": [
+		LOUNGE, [["piano", Vector2.ZERO], ["stool", Vector2(0, 38)]], TABLE_SET, PLANTS, [["pool_table", Vector2.ZERO]]]},
+	Building.GYM: {"back": "dumbbells", "groups": [
+		[["bench_press", Vector2.ZERO]], [["treadmill", Vector2(-28, 0)], ["treadmill", Vector2(28, 0)]],
+		[["punching_bag", Vector2.ZERO]], [["bench_press", Vector2.ZERO]], [["weight_stack", Vector2(-24, 0)], ["weight_stack", Vector2(24, 0)]]]},
+	Building.HOSPITAL: {"back": "reception", "groups": [
+		[["bed", Vector2(-10, 0)], ["cabinet", Vector2(38, -12)]], [["bed", Vector2(10, 0)], ["cabinet", Vector2(-38, -12)]],
+		[["screen", Vector2(0, -26)], ["bed", Vector2(0, 14)]], [["waiting_chairs", Vector2.ZERO]]]},
+	Building.YOUTH_CENTER: {"back": "arcade", "groups": [
+		[["pool_table", Vector2.ZERO]], [["ping_pong", Vector2.ZERO]], [["foosball", Vector2.ZERO]],
+		[["beanbag", Vector2(-34, 8)], ["beanbag", Vector2(34, 8)], ["coffee_table", Vector2(0, -20)]], LOUNGE]},
+	Building.CAFE: {"back": "bar", "seats": "stool", "groups": [
+		TABLE_SET, LONG_TABLE_SET, TABLE_SET, PLANTS, TABLE_SET]},
+	Building.SHOP: {"back": "checkout", "groups": [
+		[["shelf", Vector2.ZERO]], [["shelf", Vector2.ZERO]], [["freezer", Vector2.ZERO]], [["shelf", Vector2.ZERO]],
+		[["crates", Vector2(-24, 0)], ["crates", Vector2(20, 10)]]]},
+	Building.NIGHTCLUB: {"back": "dj_booth", "open_center": true, "groups": [
+		[["high_table", Vector2.ZERO], ["stool", Vector2(-32, 6)], ["stool", Vector2(32, 6)]], LOUNGE,
+		[["speaker", Vector2.ZERO]], [["high_table", Vector2.ZERO], ["stool", Vector2(-32, 6)], ["stool", Vector2(32, 6)]]]},
+}
+
+var floor_rect: Rect2
+var door: Vector2             # midden van de ingang
+var door_width: float
+var furniture: Array[Furniture] = []
+
+var _scale: float
+var _cell: float
+var _grid := AStarGrid2D.new()
+var _spots: Array[Vector2] = []   # alle plekken waar je kunt staan en komen
+var _routes_left := ROUTES_PER_FRAME
+
+func _init(place: String, screen: Vector2, top: float, unit_scale: float) -> void:
+	_scale = unit_scale
+	floor_rect = Rect2(24, top, screen.x - 48, screen.y - FRONT_WALL - 8 - top)
+	door = Vector2(screen.x / 2, floor_rect.end.y)
+	door_width = door_width_for(screen.x)
+	_furnish(LAYOUTS[place])
+	_build_grid()
+
+static func door_width_for(screen_width: float) -> float:
+	return clampf(screen_width * 0.36, 220, 420)
+
+# ---------- Inrichten ----------
+
+func _put(type: String, place: Vector2, width := 0.0) -> void:
+	furniture.append(Furniture.new(type, place, _scale, width))
+
+func _furnish(layout: Dictionary) -> void:
+	_furnish_back(layout)
+	var area := floor_rect
+	area.position.y += BACK_SPACE * _scale
+	area.size.y -= (BACK_SPACE + DOOR_SPACE) * _scale
+	var columns := maxi(2, int(area.size.x / (SLOT.x * _scale)))
+	var rows := maxi(1, int(area.size.y / (SLOT.y * _scale)))
+	var slot := area.size / Vector2(columns, rows)
+	var spare := (slot - SLOT * _scale).max(Vector2.ZERO) / 2 + Vector2(6, 6) * _scale
+	var groups: Array = layout.groups
+	var next := randi()
+	for y in range(rows):
+		for x in range(columns):
+			next += 1
+			if randf() < EMPTY_CHANCE or (layout.has("open_center") and _is_center(x, columns) and _is_center(y, rows)):
+				continue
+			var middle := area.position + slot * Vector2(x + 0.5, y + 0.5)
+			middle += Vector2(randf_range(-spare.x, spare.x), randf_range(-spare.y, spare.y))
+			for piece in groups[next % groups.size()]:
+				_put(piece[0], middle + piece[1] * _scale)
+		next += randi() % 2   # anders staan er in elke kolom dezelfde meubels
+
+func _is_center(index: int, count: int) -> bool:
+	return absf(index + 0.5 - count / 2.0) <= count / 5.0
+
+## Achterin staat iets breeds waar je omheen kunt, zoals de bar met krukken ervoor
+func _furnish_back(layout: Dictionary) -> void:
+	var width := maxf(200, floor_rect.size.x / _scale * 0.52)
+	var middle := Vector2(floor_rect.get_center().x, floor_rect.position.y + 52 * _scale)
+	middle.x += randf_range(-0.1, 0.1) * floor_rect.size.x
+	_put(layout.back, middle, width)
+	if layout.has("seats"):
+		var seats := int(width / 46)
+		for i in range(seats):
+			if randf() < 0.85:
+				_put(layout.seats, middle + Vector2((i + 0.5 - seats / 2.0) * width / seats, 32) * _scale)
+
+# ---------- Lopen ----------
+
+func _build_grid() -> void:
+	_cell = CELL * _scale
+	var size := Vector2i((floor_rect.size / _cell).ceil())
+	_grid.region = Rect2i(Vector2i.ZERO, size)
+	_grid.cell_size = Vector2(_cell, _cell)
+	_grid.offset = floor_rect.position + Vector2(_cell, _cell) / 2
+	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_grid.update()
+	for piece in furniture:
+		var blocked := piece.footprint.grow_individual(BODY.x * _scale, BODY.y * _scale, BODY.x * _scale, BODY.y * _scale)
+		var from := _cell_at(blocked.position)
+		var to := _cell_at(blocked.end)
+		for y in range(from.y, to.y + 1):
+			for x in range(from.x, to.x + 1):
+				if blocked.has_point(_grid.get_point_position(Vector2i(x, y))):
+					_grid.set_point_solid(Vector2i(x, y))
+	_close_off_corners(size)
+
+## Zoekt vanaf de ingang waar je kunt komen. Hoekjes waar niemand bij kan, gaan dicht.
+func _close_off_corners(size: Vector2i) -> void:
+	var start := _cell_at(door)
+	var seen := {start: true}
+	var todo: Array[Vector2i] = [start]
+	while not todo.is_empty():
+		var cell: Vector2i = todo.pop_back()
+		_spots.append(_grid.get_point_position(cell).min(floor_rect.end))
+		for step in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next: Vector2i = cell + step
+			if _grid.is_in_boundsv(next) and not seen.has(next) and not _grid.is_point_solid(next):
+				seen[next] = true
+				todo.append(next)
+	for y in range(size.y):
+		for x in range(size.x):
+			if not seen.has(Vector2i(x, y)):
+				_grid.set_point_solid(Vector2i(x, y))
+
+func _cell_at(place: Vector2) -> Vector2i:
+	return Vector2i((place - floor_rect.position) / _cell).clamp(Vector2i.ZERO, _grid.region.size - Vector2i.ONE)
+
+func is_free(place: Vector2) -> bool:
+	return not _grid.is_point_solid(_cell_at(place))
+
+## Waar iemand uitkomt die deze stap zet. Langs een meubel glijdt hij opzij.
+func step(from: Vector2, to: Vector2) -> Vector2:
+	to = to.clamp(floor_rect.position, floor_rect.end)
+	for place in [to, Vector2(to.x, from.y), Vector2(from.x, to.y)]:
+		if is_free(place):
+			return place
+	return from
+
+func nearest_free(place: Vector2) -> Vector2:
+	if is_free(place):
+		return place
+	var best := _spots[0]
+	for spot in _spots:
+		if spot.distance_squared_to(place) < best.distance_squared_to(place):
+			best = spot
+	return best
+
+## Of je in een rechte lijn van de ene naar de andere plek kunt lopen
+func is_clear(from: Vector2, to: Vector2) -> bool:
+	var steps := ceili(from.distance_to(to) / (_cell * 0.7))
+	for i in range(1, steps + 1):
+		if not is_free(from.lerp(to, float(i) / steps)):
+			return false
+	return true
+
+func new_frame() -> void:
+	_routes_left = ROUTES_PER_FRAME
+
+## Het verste punt op de route naar dit doel waar je rechtdoor heen kunt lopen.
+## Geeft Vector2.INF als er dit beeld al genoeg routes zijn gezocht.
+func next_point(from: Vector2, goal: Vector2) -> Vector2:
+	if is_clear(from, goal):
+		return goal
+	if _routes_left <= 0:
+		return Vector2.INF
+	_routes_left -= 1
+	var route := _grid.get_point_path(_cell_at(from), _cell_at(goal), true)
+	if route.size() < 2:
+		return goal
+	var best := route[1]
+	for i in range(3, route.size(), 2):
+		if not is_clear(from, route[i]):
+			break
+		best = route[i]
+	return best
+
+# ---------- Beginplekken ----------
+
+## Willekeurige plek op de vloer, niet vlak bij de ingang
+func random_spot() -> Vector2:
+	var best: Vector2 = _spots.pick_random()
+	for i in range(8):
+		if best.distance_to(door) > floor_rect.size.y * 0.3:
+			break
+		best = _spots.pick_random()
+	return best
+
+## Plekken verspreid over de hele zaak. De eerste ligt het verst van de ingang.
+func spread_out(count: int) -> Array[Vector2]:
+	var places: Array[Vector2] = []
+	for i in range(count):
+		var best := Vector2.ZERO
+		var best_room := -1.0
+		for attempt in range(10):
+			var spot := random_spot()
+			var space := INF
+			for other in places:
+				space = minf(space, spot.distance_squared_to(other))
+			if space > best_room:
+				best_room = space
+				best = spot
+		places.append(best)
+	places.sort_custom(func(a, b): return a.distance_squared_to(door) > b.distance_squared_to(door))
+	return places
+
+## Plekken buiten voor de deur, in rijen. De eerste staat vooraan.
+func queue_outside(count: int) -> Array[Vector2]:
+	var per_row := maxi(1, int(door_width / (46 * _scale)))
+	var places: Array[Vector2] = []
+	for i in range(count):
+		var in_row := mini(per_row, count - i / per_row * per_row)
+		var x := (i % per_row + 0.5 - in_row / 2.0) * door_width / per_row
+		places.append(door + Vector2(x, FRONT_WALL + (100 + i / per_row * 50) * _scale))
+	return places
