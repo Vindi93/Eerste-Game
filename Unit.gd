@@ -14,7 +14,6 @@ const DON_SCALE := 1.4
 
 # Gedrag
 const THINK_TIME := 0.25          # zo vaak kijkt iemand opnieuw om zich heen
-const AURA_RANGE := 170.0         # zo ver reikt de aura van een ander
 const ALONE_RANGE := 75.0          # zonder vriend binnen deze afstand staat iemand er alleen voor
 const AURA_DAMAGE := 0.01         # extra schade per punt aura van de sterkste vriend in de buurt
 const GUARD_TAKEN := 0.65         # deel van de schade dat aankomt bij wie de linie vasthoudt
@@ -113,7 +112,7 @@ func _think() -> void:
 		if dist < PERSONAL_SPACE * 2:
 			_near.append(u)
 		if u.gang == gang:
-			if dist < AURA_RANGE:
+			if dist < u.member.aura_reach():
 				_aura = maxi(_aura, u.member.aura)
 			if dist < ALONE_RANGE:
 				_alone = false
@@ -289,6 +288,8 @@ func _damage_dealt(enemy: Unit) -> float:
 		factor += _aura * AURA_DAMAGE
 	if member.has_perk(Perk.RECKLESS):
 		factor *= Perk.RECKLESS_DAMAGE
+	else:
+		factor *= 1.0 - enemy.member.intimidation()
 	if member.has_perk(Perk.LOYAL_DOG) and _is_distracted(enemy) and enemy.target != null:
 		factor *= Perk.LOYAL_DAMAGE
 	if member.has_perk(Perk.OPPORTUNIST) and (_is_distracted(enemy) or enemy.member.health_ratio() < 0.5):
@@ -334,6 +335,7 @@ func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 func _register_kill(enemy: Unit) -> void:
 	_streak += 1
 	var aura := member.aura
+	var reputation := member.reputation
 	var levels := member.register_kill(enemy.member, _streak)
 	var news: Array[String] = []
 	if levels > 0:
@@ -342,6 +344,8 @@ func _register_kill(enemy: Unit) -> void:
 		_update_hp()
 	if member.aura > aura:
 		news.append("+%d aura" % (member.aura - aura))
+	if member.reputation > reputation:
+		news.append("%s!" % member.reputation_title)
 	if not news.is_empty():
 		_float_text("\n".join(news), Color("ffd76a"), 20)
 
@@ -357,10 +361,10 @@ func _float_text(text: String, color: Color, font_size: int) -> void:
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	label.size = Vector2(160, 50)
+	label.size = Vector2(160, 75)
 	var edge := 80.0 + 4 / scale.x   # aan de zijkant van het scherm schuift de tekst naar binnen
 	var middle := clampf(0, edge - position.x / scale.x, (get_viewport_rect().size.x - position.x) / scale.x - edge)
-	label.position = Vector2(middle - 80, -88)
+	label.position = Vector2(middle - 80, -113)
 	label.z_index = 2
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_constant_override("line_spacing", -4)
@@ -369,7 +373,7 @@ func _float_text(text: String, color: Color, font_size: int) -> void:
 	label.add_theme_constant_override("outline_size", 6)
 	add_child(label)
 	var tween := label.create_tween()
-	tween.tween_property(label, "position:y", -116.0, 1.4)
+	tween.tween_property(label, "position:y", -141.0, 1.4)
 	tween.tween_callback(label.queue_free)
 
 func _update_name() -> void:

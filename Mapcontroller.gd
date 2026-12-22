@@ -612,7 +612,8 @@ func _on_money_pressed() -> void:
 	var place := ""
 	if post:
 		place = "your own villa" if post.position == gang.base_position else "a villa you captured"
-	screen.add_recruiting(place, gang.money, {1: _recruit_cost(gang, 1), 5: _recruit_cost(gang, 5)}, _on_recruit_pressed)
+	screen.add_recruiting(place, gang.money, {1: _recruit_cost(gang, post, 1), 5: _recruit_cost(gang, post, 5)},
+		post.best_talker() if post else null, _on_recruit_pressed)
 	screen.add_weapons(gang, func():
 		_hide_menu()
 		_on_roster_pressed())
@@ -996,8 +997,11 @@ func _use_buildings(gang: Gang) -> Dictionary:
 		match node.building:
 			Building.NIGHTCLUB:
 				for member in node.party_people():
-					member.aura += 1
-					news[pos] += "\n%s +1 aura" % member.first_name
+					var gain := mini(member.club_aura(), node.club_max_aura - member.aura)
+					var new_title := member.gain_aura(gain)
+					news[pos] += "\n%s +%d aura" % [member.first_name, gain]
+					if new_title != "":
+						news[pos] += "\n%s!" % new_title
 			Building.GYM:
 				var lines: Array[String] = []
 				for member in node.trainees():
@@ -1066,16 +1070,20 @@ func _recruit_post(gang: Gang, preferred := Vector2i(-1, -1)) -> MapNode:
 			return nodes[pos]
 	return null
 
-## Hoe groter de bende, hoe duurder elke volgende troep
-func _recruit_cost(gang: Gang, amount: int) -> int:
+## Hoe groter de bende, hoe duurder elke volgende troep. De beste prater in de villa waar ze
+## aankomen geeft korting.
+func _recruit_cost(gang: Gang, post: MapNode, amount: int) -> int:
+	var talker := post.best_talker() if post else null
+	var discount := talker.recruit_discount() if talker else 0.0
 	var members := _members_of(gang).size()
 	var total := 0
 	for i in range(amount):
-		total += gang.adjusted(RECRUIT_PRICE + RECRUIT_PRICE_PER_MEMBER * (members + i), "recruit_cost")
+		var price := gang.adjusted(RECRUIT_PRICE + RECRUIT_PRICE_PER_MEMBER * (members + i), "recruit_cost")
+		total += roundi(price * (1.0 - discount))
 	return total
 
 func _buy_recruits(gang: Gang, post: MapNode, amount: int) -> bool:
-	if post == null or not _pay(gang, _recruit_cost(gang, amount)):
+	if post == null or not _pay(gang, _recruit_cost(gang, post, amount)):
 		return false
 	var recruits := _recruit(gang, amount)
 	for m in recruits:
@@ -1105,7 +1113,7 @@ func _spend_ai(gang: Gang) -> void:
 		var options := []   # [gewicht, prijs, actie]
 		var post := _recruit_post(gang)
 		if post:
-			options.append([6.0 if _is_outnumbered(gang) else 3.0, _recruit_cost(gang, 1), _buy_recruits.bind(gang, post, 1)])
+			options.append([6.0 if _is_outnumbered(gang) else 3.0, _recruit_cost(gang, post, 1), _buy_recruits.bind(gang, post, 1)])
 		for node in nodes.values():
 			if node.owner == gang and node.building != "" and node.level < Building.MAX_LEVEL:
 				var weight := 1.0 if Building.income(node.building, 1) > 0 else 0.5
@@ -1202,13 +1210,13 @@ func _promote_ai(gang: Gang) -> void:
 			member.set_rank(member.rank + 1)
 
 func _appoint_new_don(gang: Gang) -> void:
-	# Is de Don gevallen, dan volgt de hoogste in rang hem op (bij gelijke rang het hoogste level)
+	# Is de Don gevallen, dan volgt de hoogste in rang hem op (bij gelijke rang wie de meeste aura heeft, en dan het hoogste level)
 	var members := _members_of(gang)
 	if members.is_empty() or members.any(func(m): return m.is_don):
 		return
 	var heir: GangMember = members[0]
 	for m in members:
-		if m.rank > heir.rank or (m.rank == heir.rank and m.level > heir.level):
+		if [m.rank, m.aura, m.level] > [heir.rank, heir.aura, heir.level]:
 			heir = m
 	heir.set_rank(GangMember.Rank.DON)
 	print("New Don of ", gang.gang_name, ": ", heir.name)
@@ -1498,16 +1506,18 @@ func _fighting_power(members: Array[GangMember]) -> float:
 	var aura := 0
 	for m in members:
 		aura = maxi(aura, m.aura)
-		health += m.health * (1.0 + m.defense * 0.05) / (1.0 - m.dodge_chance())
+		health += m.health * (1.0 + m.defense * 0.05) / (1.0 - m.dodge_chance()) / (1.0 - m.intimidation())
 		damage += m.hit_strength / (1.4 - minf(m.hit_speed, 25) * 0.04)
 	return health * damage * (1.0 + aura * Unit.AURA_DAMAGE)
 
 ## Wie de computer mag verplaatsen. De Don blijft waar hij is, en in het ziekenhuis en de
-## gym blijven gewonden en een paar trainende leden staan.
+## gym blijven gewonden en een paar trainende leden staan. Wie in de nachtclub opvalt, blijft ook.
 func _ai_movable(node: MapNode) -> Array[GangMember]:
 	var staying: Array[GangMember] = []
 	if node.building == Building.GYM:
 		staying = node.trainees().slice(0, AI_TRAINEES)
 	elif node.building == Building.HOSPITAL:
 		staying = node.troops.filter(func(m): return m.health_ratio() < 0.9)
+	elif node.building == Building.NIGHTCLUB:
+		staying = node.party_people()
 	return node.movable_troops().filter(func(m): return not m.is_don and m not in staying)

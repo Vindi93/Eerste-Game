@@ -20,7 +20,6 @@ const INK := Color("14121a")
 const SUIT := Color("33323f")
 const FEET := 29.0   # afstand van het midden tot de grond
 
-const STRONG_AURA := 10   # vanaf hier staat iemand in een gouden ring
 
 const DRAW_SCALE := 0.88
 const LINE := 3.2             # dikte van de inktlijn, de helft valt buiten de vorm
@@ -225,9 +224,11 @@ func _draw() -> void:
 		# Schaduw in de bendekleur
 		draw_set_transform_matrix(ground)
 		_oval(Vector2(0, 1), Vector2(_half + 11, 4.5), Color(_shade(_color, 0.35), 0.6), 0)
-		if _member.aura >= STRONG_AURA:
+		# Een gouden ring voor elke trede van aanzien
+		if _member.reputation > 0:
 			draw_set_transform_matrix(ground * Transform2D(0, Vector2(1, 0.34), 0, Vector2(0, 1)))
-			draw_arc(Vector2.ZERO, _half + 14, 0, TAU, 20, GOLD, 3)
+			for i in range(_member.reputation):
+				draw_arc(Vector2.ZERO, _half + 14 + i * 6, 0, TAU, 20, GOLD, 3)
 	var base := ground * Transform2D(-1.5 * _fall, Vector2(-8, -6) * _fall)
 	draw_set_transform_matrix(base)
 	_draw_body(base)

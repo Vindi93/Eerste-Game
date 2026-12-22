@@ -85,7 +85,7 @@ func _fill() -> void:
 	for type in Building.INFO:
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed, defense or agility, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
-	_add_text(box, "At the nightclub, people get noticed and gain aura, up to %d. More than that must be earned in battle." % Building.CLUB_MAX_AURA)
+	_add_text(box, "At the nightclub, people get noticed. Whoever arrived first gains 1 aura per turn, or 2 with a charisma of %d or more. An upgrade makes room for more people and raises the limit: %d, %d or %d aura. More than that must be earned in battle." % ([GangMember.HIGH_CHARISMA] + Building.CLUB_MAX_AURA))
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
 
 	box = _add_section("Upgrading buildings")
@@ -145,12 +145,31 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A vest means a defense of 12 or more.")
 	_add_row(box, _make_figure({}), "Agility: how often they dodge. Every point is a %d%% chance to avoid a hit, up to %d%%." % [roundi(GangMember.DODGE_PER_AGILITY * 100), roundi(GangMember.MAX_DODGE * 100)])
 	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while holding the line. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
-	_add_row(box, _make_figure({"aura": Figure.STRONG_AURA}), "Aura: how much they inspire others. Friends close by hit %d%% harder for every point. Only the strongest aura counts. A golden ring means an aura of %d or more." % [roundi(Unit.AURA_DAMAGE * 100), Figure.STRONG_AURA])
-	_add_text(box, "Aura is earned with impressive kills: %d for every rank the enemy stood above them, and %d for every third kill in one battle. A Runner who beats a Don gains %d. Promotions and the nightclub also add aura." % [
-		GangMember.AURA_PER_RANK, GangMember.STREAK_AURA, GangMember.AURA_PER_RANK * (GangMember.Rank.DON - GangMember.Rank.RUNNER)])
+	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
+	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
 
 	var rookie := GangMember.new()
+	var talker := GangMember.new()
+	talker.charisma = 15
+	box = _add_section("Aura and charisma")
+	_add_text(box, "Aura is what someone has earned: it shows how others see them. Charisma is a talent they are born with.")
+	_add_point(box, "In battle, friends close by hit %d%% harder for every point of aura. Only the strongest aura close by counts." % roundi(Unit.AURA_DAMAGE * 100))
+	_add_point(box, "Charisma decides how far that aura reaches. With %d charisma it reaches %d%% further than with the average of %d." % [
+		talker.charisma, roundi((talker.aura_reach() / rookie.aura_reach() - 1) * 100), rookie.charisma])
+	_add_point(box, "Charisma also attracts recruits. Every point above %d of the best talker at your villa makes new troops %d%% cheaper, up to %d%%." % [
+		GangMember.AVERAGE_CHARISMA, roundi(GangMember.RECRUIT_DISCOUNT * 100), roundi(GangMember.MAX_RECRUIT_DISCOUNT * 100)])
+	_add_text(box, "With enough aura, people get a reputation. Enemies are impressed and hit them softer:")
+	for step in GangMember.REPUTATIONS:
+		_add_row(box, _make_figure({"aura": step.aura}), "%s: from %d aura. Enemies do %d%% less damage to them." % [
+			step.title, step.aura, roundi(step.softer * 100)])
+	_add_text(box, "This is how you gain aura:")
+	_add_point(box, "Beat someone of a higher rank: %d for every rank above you. A Runner who beats a Don gains %d." % [
+		GangMember.AURA_PER_RANK, GangMember.AURA_PER_RANK * (GangMember.Rank.DON - GangMember.Rank.RUNNER)])
+	_add_point(box, "Get many kills: %d for every %d kills in one battle, and %d for every %d kills in a lifetime." % [
+		GangMember.STREAK_AURA, GangMember.KILLS_PER_STREAK, GangMember.FAME_AURA, GangMember.KILLS_PER_FAME])
+	_add_point(box, "Get promoted, or be seen at a nightclub you own.")
+
 	box = _add_section("Perks")
 	_add_text(box, "A perk is a personality that changes how someone fights. Half of all new troops have one, and everyone gets one at level %d." % Perk.LEVEL)
 	for perk in Perk.INFO:
@@ -174,7 +193,7 @@ func _fill() -> void:
 
 	box = _add_section("The Don")
 	_add_row(box, _make_figure({"rank": GangMember.Rank.DON}), "Every gang has one Don: the boss, and the strongest fighter at the start. A Don starts at level %d, with %s." % [GangMember.DON_START_LEVEL, _bonus_text(GangMember.Rank.DON)])
-	_add_text(box, "If a Don falls, the highest-ranked member takes over and gets the Don's bonuses. If ranks are equal, the highest level goes first.")
+	_add_text(box, "If a Don falls, the highest-ranked member takes over and gets the Don's bonuses. If ranks are equal, the one with the most aura goes first.")
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
 	box = _add_section("Saving")

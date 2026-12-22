@@ -26,6 +26,7 @@ var units: Array[Unit] = []   # iedereen die nog leeft
 var _attackers: Array[GangMember] = []
 var _defenders: Array[GangMember] = []
 var _start_levels: Dictionary = {}   # personage -> level aan het begin van het gevecht
+var _start_reputations: Dictionary = {}   # personage -> aanzien aan het begin
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
 var _cover_label: Label
@@ -50,6 +51,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_defenders = defenders
 	for m in attackers + defenders:
 		_start_levels[m] = m.level
+		_start_reputations[m] = m.reputation
 
 	var screen := get_viewport_rect().size
 
@@ -289,6 +291,10 @@ func _show_summary() -> bool:
 	if not risen.is_empty():
 		var names := risen.map(func(m): return "%s (%d)" % [m.short_name, m.level])
 		box.add_child(_make_summary_label("Leveled up: " + ", ".join(names), Color("ffd76a")))
+	var famous := _survivors(own).filter(func(m): return m.reputation > _start_reputations[m])
+	if not famous.is_empty():
+		var names := famous.map(func(m): return "%s (%s)" % [m.short_name, m.reputation_title])
+		box.add_child(_make_summary_label("New reputation: " + ", ".join(names), Color("ffd76a")))
 	var enemy := defender_gang if attacker_gang.is_player else attacker_gang
 	var enemies := _defenders if attacker_gang.is_player else _attackers
 	if enemies.any(func(m): return m.is_don and m.health <= 0):

@@ -6,12 +6,16 @@ extends ListScreen
 const GRAY := Color(0.75, 0.75, 0.8)
 
 ## Nieuwe troepen, met in prices wat elk aantal kost. place is waar ze aankomen, of "" als dat nergens kan.
-func add_recruiting(place: String, money: int, prices: Dictionary, on_recruit: Callable) -> void:
+## talker is wie ze daar verwelkomt, of null.
+func add_recruiting(place: String, money: int, prices: Dictionary, talker: GangMember, on_recruit: Callable) -> void:
 	var box := add_box("Recruit troops")
 	if place == "":
 		box.add_child(make_text("You need a villa to recruit. Take one first.", 22, GRAY))
 		return
 	box.add_child(make_text("They arrive at %s and can move next turn." % place, 22, GRAY))
+	var discount := roundi(talker.recruit_discount() * 100) if talker else 0
+	box.add_child(make_text("%s is there and has %d charisma: %d%% off." % [talker.short_name, talker.charisma, discount]
+		if discount > 0 else "Someone with charisma at the villa makes them cheaper.", 22, Color("ffd76a")))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
