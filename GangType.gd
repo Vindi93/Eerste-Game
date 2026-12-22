@@ -11,6 +11,7 @@ extends RefCounted
 
 const MAFIA := "mafia"
 const BIKERS := "bikers"
+const SKINHEADS := "skinheads"
 const YAKUZA := "yakuza"
 const HOOLIGANS := "hooligans"
 
@@ -33,8 +34,8 @@ const INFO := {
 		"stats": {"defense": -2},
 		"factors": {"start_troops": 1.2, "recruit_cost": 0.6},
 	},
-	"skinheads": {
-		"name": "Skinheads", "color": Color("6cb644"),
+	SKINHEADS: {
+		"name": "Skinheads", "club": "Steel Toes Crew", "color": Color("6cb644"),
 		"motto": "Hard hitters who can take a beating, but bad at business.",
 		"stats": {"strength": 2, "max_health": 10, "speed": -1},
 		"factors": {"income": 0.7},
