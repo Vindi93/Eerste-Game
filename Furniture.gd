@@ -27,6 +27,7 @@ var footprint: Rect2   # het stuk vloer dat bezet is, in het scherm
 var _size: Vector2
 var _base: Rect2       # hetzelfde stuk vloer in de tekening
 var _tint: Color
+var _pen := Pen.new()
 
 func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> void:
 	type = kind
@@ -42,6 +43,7 @@ func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> voi
 	_tint = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")].pick_random()
 
 func _draw() -> void:
+	_pen.clear()
 	var b := _base
 	var mid := b.get_center()
 	match type:
@@ -61,14 +63,14 @@ func _draw() -> void:
 			_block(b, 28, 28, Color("e8e2cc"), Color("3f7a5a"))
 			for side in [-1.0, 1.0]:
 				var x: float = mid.x + side * b.size.x / 4
-				draw_rect(Rect2(x - 44, b.position.y - 23, 60, b.size.y - 10), DARK)   # lopende band
+				_pen.draw_rect(Rect2(x - 44, b.position.y - 23, 60, b.size.y - 10), DARK)   # lopende band
 				_rect(Rect2(x + 22, b.position.y - 42, 24, 24), STEEL)
-				draw_rect(Rect2(x + 26, b.position.y - 38, 16, 8), Color("9fe0b0"))
+				_pen.draw_rect(Rect2(x + 26, b.position.y - 38, 16, 8), Color("9fe0b0"))
 		"dj_booth":
 			_block(b, 36, 36, DARK, Color("3b2560"))
 			for i in range(int(b.size.x / 24)):
 				var bar := 8.0 + (i * 7) % 18
-				draw_rect(Rect2(b.position.x + 8 + i * 24, b.end.y - 5 - bar, 14, bar), [Color("e84fb8"), Color("5fc8e8")][i % 2])
+				_pen.draw_rect(Rect2(b.position.x + 8 + i * 24, b.end.y - 5 - bar, 14, bar), [Color("e84fb8"), Color("5fc8e8")][i % 2])
 			for side in [-1.0, 1.0]:
 				_oval(Vector2(mid.x + side * 34, mid.y - 36), Vector2(20, 10), Color("14121a"))
 				_oval(Vector2(mid.x + side * 34, mid.y - 36), Vector2(6, 3), Color("e84fb8"))
@@ -87,7 +89,7 @@ func _draw() -> void:
 				var color: Color = GOODS[i % GOODS.size()]
 				_block(cabinet, 58, 58, color.darkened(0.3), color)
 				_rect(Rect2(cabinet.position.x + 6, b.end.y - 50, cabinet.size.x - 12, 18), Color("1b2a4a"))
-				draw_circle(Vector2(cabinet.get_center().x + (i * 5) % 9 - 4, b.end.y - 41), 3, Color("9fe0b0"))
+				_pen.draw_circle(Vector2(cabinet.get_center().x + (i * 5) % 9 - 4, b.end.y - 41), 3, Color("9fe0b0"))
 				_rect(Rect2(cabinet.position.x + 4, b.end.y - 26, cabinet.size.x - 8, 5), DARK)
 		"stool":
 			_rect(Rect2(mid.x - 2, mid.y - 18, 4, 20), STEEL)
@@ -123,7 +125,7 @@ func _draw() -> void:
 		"sofa":
 			_block(Rect2(b.position, Vector2(b.size.x, 8)), 40, 40, _tint.lightened(0.15), _tint.darkened(0.15))
 			_block(b, 16, 16, _tint.lightened(0.1), _tint)
-			draw_line(Vector2(mid.x, b.position.y - 14), Vector2(mid.x, b.end.y), Figure.INK, 2)
+			_pen.draw_line(Vector2(mid.x, b.position.y - 14), Vector2(mid.x, b.end.y), Figure.INK, 2)
 			for x in [b.position.x - 3, b.end.x - 9]:
 				_block(Rect2(x, b.position.y, 12, b.size.y), 26, 26, _tint.lightened(0.2), _tint.darkened(0.1))
 		"coffee_table":
@@ -135,7 +137,7 @@ func _draw() -> void:
 			_block(b, 34, 18, Color("33323f"), Color("1f1e28"))
 			_rect(Rect2(b.position.x + 6, b.end.y - 26, b.size.x - 12, 7), Color.WHITE)
 			for x in range(int(b.position.x) + 12, int(b.end.x) - 8, 8):
-				draw_line(Vector2(x, b.end.y - 26), Vector2(x, b.end.y - 22), Figure.INK, 3)
+				_pen.draw_line(Vector2(x, b.end.y - 26), Vector2(x, b.end.y - 22), Figure.INK, 3)
 		"plant":
 			for leaf in [Vector2(-15, -42), Vector2(15, -42), Vector2(-8, -56), Vector2(9, -57), Vector2(0, -44)]:
 				_oval(mid + leaf, Vector2(12, 12), Color("4f8f55"))
@@ -144,21 +146,21 @@ func _draw() -> void:
 			_legs(b, 18)
 			_block(b, 22, 10, WOOD, Color("5c3626"))
 			var cloth := Rect2(b.position - Vector2(0, 22), b.size).grow(-6)
-			draw_rect(cloth, Color("3c8a5c"))
+			_pen.draw_rect(cloth, Color("3c8a5c"))
 			for i in range(5):
-				draw_circle(cloth.position + Vector2(20 + (i * 29) % 60, 8 + (i * 11) % 22), 3, GOODS[i])
+				_pen.draw_circle(cloth.position + Vector2(20 + (i * 29) % 60, 8 + (i * 11) % 22), 3, GOODS[i])
 		"ping_pong":
 			_legs(b, 20)
 			_block(b, 22, 5, Color("3a6ea8"), Color("2a4f7c"))
 			var top := Rect2(b.position - Vector2(0, 22), b.size)
-			draw_rect(top.grow(-3), Color.WHITE, false, 2)
+			_pen.draw_rect(top.grow(-3), Color.WHITE, false, 2)
 			_rect(Rect2(mid.x - 1.5, top.position.y - 8, 3, b.size.y + 6), Color.WHITE)
 		"foosball":
 			_legs(b, 20)
 			_block(b, 28, 14, Color("3c8a5c"), WOOD)
 			for i in range(4):
 				var x := b.position.x + 13 + i * 16
-				draw_line(Vector2(x, b.position.y - 32), Vector2(x, b.end.y - 22), Prop.METAL, 2.5)
+				_pen.draw_line(Vector2(x, b.position.y - 32), Vector2(x, b.end.y - 22), Prop.METAL, 2.5)
 				_rect(Rect2(x - 3, mid.y - 34 + (i % 2) * 6, 6, 9), GOODS[(i % 2) * 2])
 		"beanbag":
 			_oval(mid - Vector2(0, 5), Vector2(20, 14), _tint)
@@ -172,17 +174,17 @@ func _draw() -> void:
 				_rect(Rect2(x, b.position.y - 44, 7, 28), DARK)
 		"treadmill":
 			_block(b, 8, 8, DARK, STEEL)
-			draw_rect(Rect2(b.position - Vector2(0, 8), b.size).grow(-6), Color("14121a"))
+			_pen.draw_rect(Rect2(b.position - Vector2(0, 8), b.size).grow(-6), Color("14121a"))
 			for x in [b.position.x, b.end.x - 4]:
 				_rect(Rect2(x, b.position.y - 42, 4, 42), STEEL)
 			_rect(Rect2(b.position.x - 1, b.position.y - 52, b.size.x + 2, 13), DARK)
-			draw_rect(Rect2(mid.x - 8, b.position.y - 49, 16, 7), Color("9fe0b0"))
+			_pen.draw_rect(Rect2(mid.x - 8, b.position.y - 49, 16, 7), Color("9fe0b0"))
 		"punching_bag":
 			_block(b, 4, 4, STEEL, DARK)
 			_rect(Rect2(b.position.x, b.position.y - 76, 5, 84), STEEL)
 			_rect(Rect2(b.position.x, b.position.y - 78, 24, 5), STEEL)
 			_rect(Rect2(mid.x - 5, b.position.y - 64, 18, 48), Color("c2473f"))
-			draw_rect(Rect2(mid.x - 5, b.position.y - 46, 18, 5), Color.WHITE)
+			_pen.draw_rect(Rect2(mid.x - 5, b.position.y - 46, 18, 5), Color.WHITE)
 		"weight_stack":
 			_block(b, 6, 6, STEEL, DARK)
 			for i in range(4):
@@ -195,7 +197,7 @@ func _draw() -> void:
 			_rect(Rect2(b.position.x + 28, b.position.y - 18, b.size.x - 28, b.size.y), Color("6fb3cf"))
 		"cabinet":
 			_block(b, 24, 24, Color.WHITE, Color("dcecf5"))
-			draw_line(Vector2(b.position.x, b.end.y - 12), Vector2(b.end.x, b.end.y - 12), Figure.INK, 1.5)
+			_pen.draw_line(Vector2(b.position.x, b.end.y - 12), Vector2(b.end.x, b.end.y - 12), Figure.INK, 1.5)
 			_rect(Rect2(mid.x - 4, b.position.y - 30, 7, 11), Color("f2913d"))
 		"screen":
 			for i in range(3):
@@ -208,30 +210,31 @@ func _draw() -> void:
 		"shelf":
 			_block(b, 66, 66, Color("a5825b"), WOOD)
 			for y in range(3):
-				draw_rect(Rect2(b.position.x + 4, b.end.y - 63 + y * 21, b.size.x - 8, 18), Color("5a4430"))
+				_pen.draw_rect(Rect2(b.position.x + 4, b.end.y - 63 + y * 21, b.size.x - 8, 18), Color("5a4430"))
 				for x in range(7):
 					_rect(Rect2(b.position.x + 8 + x * 14.5, b.end.y - 58 + y * 21, 9, 12), GOODS[(x + y * 2) % 5])
 		"freezer":
 			_block(b, 24, 24, Color("e8f4f2"), Color("4f86c6"))
-			draw_rect(Rect2(b.position - Vector2(0, 24), b.size).grow(-5), Color("a9d9ec"))
+			_pen.draw_rect(Rect2(b.position - Vector2(0, 24), b.size).grow(-5), Color("a9d9ec"))
 			for i in range(6):
 				_rect(Rect2(b.position.x + 10 + i * 14, b.position.y - 14 + (i % 2) * 8, 9, 6), GOODS[i % 5])
 		"crates":
 			for i in range(2):
 				var crate := Rect2(b.position - Vector2(0, i * 22), b.size).grow_individual(-i * 4, 0, -i * 2, 0)
 				_block(crate, 20, 20, LIGHT_WOOD, Color("b07a45"))
-				draw_line(Vector2(crate.position.x, crate.end.y - 10), Vector2(crate.end.x, crate.end.y - 10), WOOD, 2)
+				_pen.draw_line(Vector2(crate.position.x, crate.end.y - 10), Vector2(crate.end.x, crate.end.y - 10), WOOD, 2)
 		"speaker":
 			_block(b, 70, 70, Color("3a3350"), Color("1f1a2b"))
 			for y in [18, 50]:
 				_oval(Vector2(mid.x, b.end.y - y), Vector2(14, 14) if y == 18 else Vector2(9, 9), Color("6b6480"))
-				draw_circle(Vector2(mid.x, b.end.y - y), 5, Color("c23b9a"))
+				_pen.draw_circle(Vector2(mid.x, b.end.y - y), 5, Color("c23b9a"))
+	_pen.flush(self)
 
 func _draw_bar(b: Rect2) -> void:
 	_block(b, 38, 38, LIGHT_WOOD, WOOD)
 	for x in range(int(b.position.x) + 20, int(b.end.x) - 6, 30):
-		draw_line(Vector2(x, b.end.y - 33), Vector2(x, b.end.y - 4), Color("6d4630"), 2)
-	draw_line(Vector2(b.position.x, b.end.y - 8), Vector2(b.end.x, b.end.y - 8), Figure.GOLD, 2.5)
+		_pen.draw_line(Vector2(x, b.end.y - 33), Vector2(x, b.end.y - 4), Color("6d4630"), 2)
+	_pen.draw_line(Vector2(b.position.x, b.end.y - 8), Vector2(b.end.x, b.end.y - 8), Figure.GOLD, 2.5)
 	var top := b.position.y - 38
 	for i in range(int(b.size.x / 34)):
 		var x := b.position.x + 16 + i * 34
@@ -239,7 +242,7 @@ func _draw_bar(b: Rect2) -> void:
 			_rect(Rect2(x, top - 14, 6, 22), [Color("4f9a5b"), Color("b5533c")][i % 2])
 		else:
 			_rect(Rect2(x, top + 2, 8, 11), Color("e9b93a"))
-			draw_rect(Rect2(x, top + 1, 8, 4), Color.WHITE)
+			_pen.draw_rect(Rect2(x, top + 1, 8, 4), Color.WHITE)
 	# Biertap
 	var mid := b.get_center().x
 	_rect(Rect2(mid - 3, top - 18, 6, 24), Figure.GOLD)
@@ -248,14 +251,14 @@ func _draw_bar(b: Rect2) -> void:
 # ---------- Vormen ----------
 
 func _rect(rect: Rect2, color: Color) -> void:
-	draw_rect(rect.grow(1.6), Figure.INK)
-	draw_rect(rect, color)
+	_pen.draw_rect(rect.grow(1.6), Figure.INK)
+	_pen.draw_rect(rect, color)
 
 func _oval(center: Vector2, radius: Vector2, color: Color) -> void:
-	draw_set_transform(center, 0, Vector2(1, radius.y / radius.x))
-	draw_circle(Vector2.ZERO, radius.x + 1.6, Figure.INK)
-	draw_circle(Vector2.ZERO, radius.x, color)
-	draw_set_transform(Vector2.ZERO)
+	_pen.draw_set_transform(center, 0, Vector2(1, radius.y / radius.x))
+	_pen.draw_circle(Vector2.ZERO, radius.x + 1.6, Figure.INK)
+	_pen.draw_circle(Vector2.ZERO, radius.x, color)
+	_pen.draw_set_transform(Vector2.ZERO)
 
 ## Een blok op deze plek van de vloer: de bovenkant zit op deze hoogte, de voorkant is zo dik
 func _block(base: Rect2, height: float, thickness: float, top: Color, front: Color) -> void:
@@ -263,13 +266,13 @@ func _block(base: Rect2, height: float, thickness: float, top: Color, front: Col
 	_rect(Rect2(base.position - Vector2(0, height), base.size), top)
 
 func _legs(base: Rect2, height: float) -> void:
-	draw_rect(Rect2(base.position, base.size), Color(0, 0, 0, 0.18))   # schaduw
+	_pen.draw_rect(Rect2(base.position, base.size), Color(0, 0, 0, 0.18))   # schaduw
 	for x in [base.position.x + 2, base.end.x - 6]:
 		_rect(Rect2(x, base.end.y - height, 4, height), DARK)
 
 func _cross(center: Vector2, size: float) -> void:
-	draw_rect(Rect2(center - Vector2(size, size / 3), Vector2(size * 2, size / 1.5)), Color.WHITE)
-	draw_rect(Rect2(center - Vector2(size / 3, size), Vector2(size / 1.5, size * 2)), Color.WHITE)
+	_pen.draw_rect(Rect2(center - Vector2(size, size / 3), Vector2(size * 2, size / 1.5)), Color.WHITE)
+	_pen.draw_rect(Rect2(center - Vector2(size / 3, size), Vector2(size / 1.5, size * 2)), Color.WHITE)
 
 func _dumbbell(center: Vector2, size: float) -> void:
 	_rect(Rect2(center - Vector2(9, 2), Vector2(18, 4)), Prop.METAL)
