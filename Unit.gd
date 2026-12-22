@@ -22,6 +22,10 @@ const LOYALTY_DAMAGE := 0.03      # verschil in schade per punt loyaliteit in de
 const FALL_BACK_HEALTH := 0.3     # onder dit deel van zijn gezondheid deinst iemand één keer terug
 const FALL_BACK_TIME := 2.0
 const NEVER_BACKS_OFF := 14       # vanaf deze loyaliteit blijft iemand altijd staan
+const PROP_RANGE := 170.0         # zo ver loopt iemand om voor een voorwerp
+const PROP_RANGE_HOLDING := 80.0  # of als hij de linie vasthoudt
+const PICK_UP_RANGE := 22.0
+const THROW_RANGE := 260.0
 const GIANT_SCALE := 1.25
 
 var member: GangMember
@@ -40,6 +44,8 @@ var _circle := 1.0 if randf() < 0.5 else -1.0   # kant op waar het om de vijand 
 var _fall_back_left := 0.0
 var _has_fallen_back := false
 var _has_shouted := false
+var _held: Prop = null            # voorwerp in de hand
+var _wanted: Prop = null          # voorwerp waar deze eenheid naartoe loopt
 var _streak := 0                  # kills in dit gevecht
 
 var is_alive: bool:
@@ -117,6 +123,7 @@ func _think() -> void:
 				best_score = score
 				best = u
 	_set_target(best)
+	_look_for_prop()
 
 ## Hoe lager, hoe liever iemand deze vijand aanvalt. Het begint met de afstand.
 func _target_score(enemy: Unit, dist: float) -> float:
@@ -151,11 +158,75 @@ func _is_distracted(enemy: Unit) -> bool:
 func _holds_line() -> bool:
 	return battle.is_holding(gang) and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
 
+# ---------- Voorwerpen ----------
+
+## Zoekt een voorwerp dat dichterbij ligt dan de vijand
+func _look_for_prop() -> void:
+	_set_wanted(null)
+	if _held != null or target == null or _fall_back_left > 0:
+		return
+	var best: Prop = null
+	var best_dist := minf(PROP_RANGE_HOLDING if _holds_line() else PROP_RANGE, _distance_to(target) / scale.x)
+	for prop in battle.props:
+		var dist := position.distance_to(prop.position) / scale.x
+		if dist >= best_dist or not _is_useful(prop.type):
+			continue
+		if not is_instance_valid(prop.claimed_by) or not prop.claimed_by.is_alive:
+			best_dist = dist
+			best = prop
+	_set_wanted(best)
+
+## Gooien kan iedereen, slaan alleen als het beter is dan het eigen wapen
+func _is_useful(type: String) -> bool:
+	return Prop.is_throwable(type) or Prop.INFO[type].strength > Weapon.strength(member.weapon)
+
+func _set_wanted(prop: Prop) -> void:
+	if _wanted != null and is_instance_valid(_wanted) and _wanted.claimed_by == self:
+		_wanted.claimed_by = null
+	_wanted = prop
+	if prop:
+		prop.claimed_by = self
+
+func _hold(prop: Prop) -> void:
+	_held = prop
+	figure.held = prop.type if prop else ""
+
+func _pick_up() -> void:
+	var prop := _wanted
+	_set_wanted(null)
+	battle.take_prop(prop)
+	_hold(prop)
+
+func _throw() -> void:
+	figure.punch()
+	battle.throw_prop(_held, self, target)
+	_hold(null)
+	attack_cooldown = _attack_pause()
+
+## Een geworpen voorwerp komt aan
+func hit_with_throw(enemy: Unit, power: int, from: Vector2) -> void:
+	if randf() < enemy.member.dodge_chance():
+		enemy.dodge(from)
+	else:
+		_strike(enemy, power, from)
+
+func _exit_tree() -> void:
+	# Een voorwerp in de hand hoort niet bij de scène en moet apart worden opgeruimd
+	if _held != null and is_instance_valid(_held):
+		_held.queue_free()
+
 # ---------- Bewegen ----------
 
 func _choose_move() -> Vector2:
 	var to_target := target.position - position
 	var in_range := _distance_to(target) <= ATTACK_RANGE * scale.x
+	if _wanted != null and not in_range and _fall_back_left <= 0:
+		var to_prop := _wanted.position - position
+		if to_prop.length() > PICK_UP_RANGE * scale.x:
+			return to_prop.normalized() * _walk_speed()
+		_pick_up()
+	if _held != null and Prop.is_throwable(_held.type) and attack_cooldown <= 0 and _fall_back_left <= 0 and _distance_to(target) < THROW_RANGE * scale.x:
+		_throw()
 	if _fall_back_left > 0:
 		# Weg van de vijand en richting de eigen kant
 		return (Vector2(battle.home_direction(gang), 0) - to_target.normalized() * 0.6).normalized() * _walk_speed()
@@ -197,8 +268,15 @@ func _walk_speed() -> float:
 func _attack_pause() -> float:
 	return clampf(1.4 - member.hit_speed * 0.04, 0.4, 1.4)
 
-func _roll_damage(enemy: Unit) -> int:
-	var hit := member.hit_strength * randf_range(1.7, 2.7) * _damage_dealt(enemy)
+## Kracht van een klap, met het voorwerp in de hand of anders het eigen wapen
+func _power() -> int:
+	return member.strength + Prop.INFO[_held.type].strength if _is_swinging() else member.hit_strength
+
+func _is_swinging() -> bool:
+	return _held != null and not Prop.is_throwable(_held.type)
+
+func _roll_damage(enemy: Unit, power: int) -> int:
+	var hit := power * randf_range(1.7, 2.7) * _damage_dealt(enemy)
 	return maxi(1, roundi(hit / (1.0 + enemy.member.defense * 0.05) * enemy._damage_taken()))
 
 ## Hoeveel harder of zachter deze eenheid nu slaat
@@ -239,10 +317,18 @@ func _attack(enemy: Unit) -> void:
 		shout("Leave my friend!")
 	elif member.has_perk(Perk.RECKLESS):
 		shout("Come on!")
-	enemy.take_damage(_roll_damage(enemy))
+	_strike(enemy, _power(), position)
+	if _is_swinging():
+		_held.hits_left -= 1
+		if _held.hits_left <= 0:   # kapot
+			_held.queue_free()
+			_hold(null)
+
+func _strike(enemy: Unit, power: int, from: Vector2) -> void:
+	enemy.take_damage(_roll_damage(enemy, power))
 	if enemy.is_alive:
-		enemy.knock_back(position, member.hit_strength)
-	else:
+		enemy.knock_back(from, power)
+	elif is_alive:   # een worp kan nog raak zijn nadat de werper viel
 		_register_kill(enemy)
 
 func _register_kill(enemy: Unit) -> void:
@@ -296,6 +382,11 @@ func take_damage(amount: int) -> void:
 	_update_hp()
 	if not is_alive:
 		_set_target(null)
+		_set_wanted(null)
+		if _held != null:
+			var prop := _held
+			_hold(null)
+			battle.drop_prop(prop, position + Vector2(0, Figure.FEET * scale.y))
 		_fall_down()
 		return
 	figure.take_hit()
