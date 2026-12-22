@@ -72,7 +72,8 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	_update_name()
 	_update_hp()
 
-func _process(delta: float) -> void:
+## Eén stapje van het gevecht. Battle roept dit aan, op hogere snelheid vaker per beeld.
+func step(delta: float) -> void:
 	if not is_alive:
 		return
 	attack_cooldown = maxf(0, attack_cooldown - delta)
@@ -373,6 +374,7 @@ func _float_text(text: String, color: Color, font_size: int) -> void:
 	label.add_theme_constant_override("outline_size", 6)
 	add_child(label)
 	var tween := label.create_tween()
+	tween.set_speed_scale(1.0 / sqrt(Engine.time_scale))   # versneld blijft de tekst iets langer leesbaar
 	tween.tween_property(label, "position:y", -141.0, 1.4)
 	tween.tween_callback(label.queue_free)
 
@@ -426,7 +428,6 @@ func _fall_down() -> void:
 	tween.tween_callback(queue_free)
 
 func celebrate() -> void:
-	set_process(false)
 	figure.cheer()
 
 func _update_hp() -> void:
