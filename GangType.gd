@@ -13,6 +13,7 @@ const MAFIA := "mafia"
 const BIKERS := "bikers"
 const SKINHEADS := "skinheads"
 const YAKUZA := "yakuza"
+const HOOLIGANS := "hooligans"
 
 const INFO := {
 	MAFIA: {
@@ -27,8 +28,8 @@ const INFO := {
 		"stats": {"speed": 2, "defense": 2},
 		"factors": {"weapon_cost": 0.75, "start_troops": 0.8, "recruit_cost": 1.25},
 	},
-	"hooligans": {
-		"name": "Hooligans", "color": Color("ee9a2b"),
+	HOOLIGANS: {
+		"name": "Hooligans", "club": "Dock Dogs", "color": Color("ee9a2b"),
 		"motto": "There is always another one. They win by numbers.",
 		"stats": {"defense": -2},
 		"factors": {"start_troops": 1.2, "recruit_cost": 0.6},
