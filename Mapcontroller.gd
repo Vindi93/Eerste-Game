@@ -353,6 +353,9 @@ func _load_game(data: Dictionary) -> void:
 
 	_fit_grid_to_screen()
 	_create_ui()
+	# Bij het omzetten van oude spellen zorgt het vaste begingetal ervoor dat je bij
+	# opnieuw laden steeds dezelfde personages en karakters krijgt
+	seed(save_id)
 	for n in data.nodes:
 		var map_node := MapNode.new()
 		map_node.position = Vector2i(int(n.pos[0]), int(n.pos[1]))
@@ -366,9 +369,6 @@ func _load_game(data: Dictionary) -> void:
 			map_node.patients.append(GangMember.from_save_data(m))
 		nodes[map_node.position] = map_node
 
-	# Bij het omzetten van oude spellen zorgt het vaste begingetal ervoor dat je bij
-	# opnieuw laden steeds dezelfde nieuwe personages krijgt
-	seed(save_id)
 	if int(data.version) == 1:
 		_load_troops_v1(data)
 	else:
@@ -743,7 +743,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	scroll.add_child(list)
 	move_rows.clear()
 	for member in movable:
-		var row := Roster.make_row(member, current_gang.color)
+		var row := Roster.make_row(member, current_gang.color, true)
 		var button := Button.new()
 		button.flat = true
 		button.focus_mode = Control.FOCUS_NONE
@@ -994,6 +994,10 @@ func _use_buildings(gang: Gang) -> Dictionary:
 			gang.money += income
 			news[pos] = "+$%d" % income
 		match node.building:
+			Building.NIGHTCLUB:
+				for member in node.party_people():
+					member.aura += 1
+					news[pos] += "\n%s +1 aura" % member.first_name
 			Building.GYM:
 				var lines: Array[String] = []
 				for member in node.trainees():
@@ -1491,10 +1495,12 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 func _fighting_power(members: Array[GangMember]) -> float:
 	var health := 0.0
 	var damage := 0.0
+	var aura := 0
 	for m in members:
-		health += m.health * (1.0 + m.defense * 0.05)
+		aura = maxi(aura, m.aura)
+		health += m.health * (1.0 + m.defense * 0.05) / (1.0 - m.dodge_chance())
 		damage += m.hit_strength / (1.4 - minf(m.hit_speed, 25) * 0.04)
-	return health * damage
+	return health * damage * (1.0 + aura * Unit.AURA_DAMAGE)
 
 ## Wie de computer mag verplaatsen. De Don blijft waar hij is, en in het ziekenhuis en de
 ## gym blijven gewonden en een paar trainende leden staan.

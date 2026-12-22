@@ -84,7 +84,8 @@ func _fill() -> void:
 	_add_text(box, "A white circle with a picture is a building:")
 	for type in Building.INFO:
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
-	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed or defense, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
+	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed, defense or agility, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
+	_add_text(box, "At the nightclub, people get noticed and gain aura, up to %d. More than that must be earned in battle." % Building.CLUB_MAX_AURA)
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
 
 	box = _add_section("Upgrading buildings")
@@ -118,7 +119,11 @@ func _fill() -> void:
 	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight.")
 
 	box = _add_section("Battles")
-	_add_text(box, "Move onto a tile with enemy troops to attack. The battle plays out by itself: everyone runs to the nearest enemy and fights until one side is gone. There is no retreat.")
+	_add_text(box, "Move onto a tile with enemy troops to attack. The battle plays out by itself until one side is gone. There is no retreat, but everyone thinks for themselves:")
+	_add_point(box, "They go for enemies who are close, wounded or not yet surrounded, and help friends in trouble.")
+	_add_point(box, "Someone who is badly wounded backs off once to catch their breath, unless they are loyal enough (%d or more)." % Unit.NEVER_BACKS_OFF)
+	_add_point(box, "A gang with at most %d fighters for every 10 enemies holds the line. They gather around their Don, or whoever has the most aura, let the enemy come and take %d%% less damage." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
+	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
 	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
@@ -129,13 +134,26 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"strength": 16}), "Strength: how hard they hit. Thicker arms mean more strength.")
 	_add_row(box, _make_figure({"speed": 14}), "Speed: how fast they run and strike. Yellow shoes mean a speed of 12 or more.")
 	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A vest means a defense of 12 or more.")
+	_add_row(box, _make_figure({}), "Agility: how often they dodge. Every point is a %d%% chance to avoid a hit, up to %d%%." % [roundi(GangMember.DODGE_PER_AGILITY * 100), roundi(GangMember.MAX_DODGE * 100)])
+	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while holding the line. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
+	_add_row(box, _make_figure({"aura": Figure.STRONG_AURA}), "Aura: how much they inspire others. Friends close by hit %d%% harder for every point. Only the strongest aura counts. A golden ring means an aura of %d or more." % [roundi(Unit.AURA_DAMAGE * 100), Figure.STRONG_AURA])
+	_add_text(box, "Aura is earned with impressive kills: %d for every rank the enemy stood above them, and %d for every third kill in one battle. A Runner who beats a Don gains %d. Promotions and the nightclub also add aura." % [
+		GangMember.AURA_PER_RANK, GangMember.STREAK_AURA, GangMember.AURA_PER_RANK * (GangMember.Rank.DON - GangMember.Rank.RUNNER)])
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
 
 	var rookie := GangMember.new()
+	box = _add_section("Perks")
+	_add_text(box, "A perk is a personality that changes how someone fights. Half of all new troops have one, and everyone gets one at level %d." % Perk.LEVEL)
+	for perk in Perk.INFO:
+		var values := {"perks": [perk] as Array[String]}
+		for stat in Perk.INFO[perk].get("stats", {}):
+			values[stat] = rookie.get(stat) + Perk.INFO[perk].stats[stat]
+		_add_row(box, _make_figure(values), "%s: %s" % [Perk.title(perk), Perk.description(perk)])
+
 	box = _add_section("Experience and levels")
 	_add_text(box, "Whoever lands the final blow gets the kill and the experience (XP). Beating a level 1 Runner gives %d XP. Enemies with a higher level or rank give more." % rookie.xp_reward())
 	_add_text(box, "Level 2 takes %d XP, and each next level takes 100 more than the one before. The highest level is %d." % [rookie.xp_for_next_level(), GangMember.MAX_LEVEL])
-	_add_text(box, "Every level adds some health and 1 point of strength, speed or defense, most often in what that person is already good at.")
+	_add_text(box, "Every level adds some health and 1 point of strength, speed, defense or agility, most often in what that person is already good at.")
 
 	box = _add_section("Ranks")
 	_add_text(box, "Higher ranks are tougher. The bonuses below are compared to a Runner.")
@@ -165,7 +183,8 @@ func _add_rank(box: Control, rank: int, limit: String) -> void:
 		GangMember.RANK_NAMES[rank], GangMember.RANK_LEVELS[rank], limit, _bonus_text(rank)])
 
 func _bonus_text(rank: int) -> String:
-	return "+%d health and +%d on all other stats" % [GangMember.RANK_HEALTH[rank], GangMember.RANK_STATS[rank]]
+	return "+%d health, +%d strength, speed, defense and agility, +%d loyalty and +%d aura" % [
+		GangMember.RANK_HEALTH[rank], GangMember.RANK_STATS[rank], GangMember.RANK_LOYALTY[rank], GangMember.RANK_AURA[rank]]
 
 # ---------- Bouwstenen ----------
 

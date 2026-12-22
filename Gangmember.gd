@@ -33,10 +33,20 @@ const RANK_NAMES := {
 	Rank.UNDERBOSS: "Underboss", Rank.DON: "Don",
 }
 const RANK_LEVELS := {Rank.SOLDIER: 2, Rank.CAPO: 4, Rank.UNDERBOSS: 7}   # level dat nodig is
-# Wat een rang in totaal extra geeft: levenspunten, en punten kracht, snelheid en verdediging
+# Wat een rang in totaal extra geeft: levenspunten, en punten kracht, snelheid, verdediging en behendigheid
 const RANK_HEALTH := {Rank.RUNNER: 0, Rank.SOLDIER: 10, Rank.CAPO: 20, Rank.UNDERBOSS: 35, Rank.DON: 80}
 const RANK_STATS := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBOSS: 3, Rank.DON: 5}
+# Wie hoger staat, heeft meer uitstraling en is trouwer aan de bende
+const RANK_AURA := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 3, Rank.UNDERBOSS: 5, Rank.DON: 10}
+const RANK_LOYALTY := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBOSS: 4, Rank.DON: 6}
 const DON_START_LEVEL := 5
+
+const MAX_AURA := 40
+const AURA_PER_RANK := 2        # aura voor elke rang die een verslagen vijand hoger stond
+const KILLS_PER_STREAK := 3     # elke zoveelste kill in één gevecht levert ook aura op
+const STREAK_AURA := 1
+const DODGE_PER_AGILITY := 0.02
+const MAX_DODGE := 0.5
 
 @export var name: String = "Unknown"
 @export var rank: int = Rank.RUNNER
@@ -48,6 +58,10 @@ const DON_START_LEVEL := 5
 @export var strength: int = 10    # hoe hard elke klap aankomt
 @export var speed: int = 10       # hoe snel het personage loopt en slaat
 @export var defense: int = 10     # hoeveel schade het tegenhoudt
+@export var agility: int = 10     # hoe vaak het een klap ontwijkt
+@export var loyalty: int = 10     # hoe goed het vrienden helpt en standhoudt in de minderheid
+@export var aura: int = 3         # hoeveel harder vrienden in de buurt slaan, groeit door opvallende kills
+@export var perks: Array[String] = []   # zie Perk
 @export var weapon: String = ""   # zie Weapon, leeg = blote vuisten
 @export var look: Dictionary = {}
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
@@ -80,11 +94,35 @@ static func recruit(used_names: Array[String] = []) -> GangMember:
 	m.strength = clampi(m.strength, 5, 16)
 	m.speed = clampi(m.speed, 5, 16)
 	m.defense = clampi(m.defense, 5, 16)
+	m._roll_character()
 	m.health = m.max_health
 
 	for key in LOOK_OPTIONS:
 		m.look[key] = randi() % LOOK_OPTIONS[key]
 	return m
+
+func _roll_character() -> void:
+	agility = clampi(roundi(randfn(10, 2)), 4, 16)
+	loyalty = clampi(roundi(randfn(10, 2.5)), 4, 16)
+	aura = clampi(roundi(randfn(3, 2)), 0, 8)
+	if randf() < Perk.START_CHANCE:
+		_gain_perk()
+
+## Geeft een willekeurige perk die bij de andere past
+func _gain_perk() -> void:
+	var type: String = Perk.available(perks).pick_random()
+	perks.append(type)
+	var changes: Dictionary = Perk.INFO[type].get("stats", {})
+	for stat in changes:
+		set(stat, maxi(1, get(stat) + changes[stat]))
+	health += changes.get("max_health", 0)
+
+func has_perk(type: String) -> bool:
+	return type in perks
+
+## Kans om een klap te ontwijken
+func dodge_chance() -> float:
+	return clampf(agility * DODGE_PER_AGILITY, 0, MAX_DODGE)
 
 ## Maakt de baas waarmee een bende begint
 static func create_don(used_names: Array[String] = []) -> GangMember:
@@ -95,7 +133,7 @@ static func create_don(used_names: Array[String] = []) -> GangMember:
 	return don
 
 func _adjust(stat: String, points: int) -> void:
-	# Eén punt kracht, snelheid of verdediging weegt ongeveer even zwaar als 6 levenspunten
+	# Eén punt van een andere waarde weegt ongeveer even zwaar als 6 levenspunten
 	set(stat, get(stat) + points * (6 if stat == "max_health" else 1))
 
 ## Kracht en snelheid van een klap, met het wapen erbij
@@ -133,12 +171,16 @@ func is_ready_for_promotion() -> bool:
 func set_rank(new_rank: int) -> void:
 	var extra_health: int = RANK_HEALTH[new_rank] - RANK_HEALTH[rank]
 	var extra_stats: int = RANK_STATS[new_rank] - RANK_STATS[rank]
+	var old_rank := rank
 	rank = new_rank
 	max_health += extra_health
 	health += extra_health
 	strength += extra_stats
 	speed += extra_stats
 	defense += extra_stats
+	agility += extra_stats
+	aura = mini(MAX_AURA, aura + RANK_AURA[new_rank] - RANK_AURA[old_rank])
+	loyalty += RANK_LOYALTY[new_rank] - RANK_LOYALTY[old_rank]
 
 # ---------- Ervaring en levels ----------
 
@@ -149,9 +191,18 @@ func xp_for_next_level() -> int:
 func xp_reward() -> int:
 	return 40 + 20 * level + 20 * (rank - 1)
 
-## Verwerkt een verslagen vijand. Geeft terug hoeveel levels het personage steeg.
-func register_kill(enemy: GangMember) -> int:
+## Aura voor het verslaan van deze vijand, als hoeveelste kill in dit gevecht
+func aura_reward(enemy: GangMember, streak: int) -> int:
+	var reward := maxi(0, enemy.rank - rank) * AURA_PER_RANK
+	if streak % KILLS_PER_STREAK == 0:
+		reward += STREAK_AURA
+	return reward * (2 if has_perk(Perk.SHOWMAN) else 1)
+
+## Verwerkt een verslagen vijand, de hoeveelste in dit gevecht staat in streak.
+## Geeft terug hoeveel levels het personage steeg.
+func register_kill(enemy: GangMember, streak := 1) -> int:
 	kills += 1
+	aura = mini(MAX_AURA, aura + aura_reward(enemy, streak))
 	if level >= MAX_LEVEL:
 		return 0
 	xp += enemy.xp_reward()
@@ -170,12 +221,14 @@ func _level_up() -> void:
 	max_health += extra_health
 	health += extra_health
 	# Eén andere waarde stijgt ook. Waar het personage al goed in is, stijgt het vaakst.
-	var stats := ["strength", "speed", "defense"]
+	var stats := ["strength", "speed", "defense", "agility"]
 	var weights := PackedFloat32Array(stats.map(func(stat): return float(get(stat) * get(stat))))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = randi()
 	var stat: String = stats[rng.rand_weighted(weights)]
 	set(stat, get(stat) + 1)
+	if level == Perk.LEVEL:
+		_gain_perk()
 
 func xp_text() -> String:
 	return "max level" if level >= MAX_LEVEL else "%d/%d" % [xp, xp_for_next_level()]
@@ -196,7 +249,7 @@ func train(turns_needed: int) -> String:
 		return ""
 	training = 0
 	trained += 1
-	var stat: String = ["max_health", "strength", "speed", "defense"].pick_random()
+	var stat: String = ["max_health", "strength", "speed", "defense", "agility"].pick_random()
 	var before: int = get(stat)
 	_adjust(stat, 1)
 	var gained: int = get(stat) - before
@@ -221,6 +274,10 @@ func to_save_data() -> Dictionary:
 		"strength": strength,
 		"speed": speed,
 		"defense": defense,
+		"agility": agility,
+		"loyalty": loyalty,
+		"aura": aura,
+		"perks": perks,
 		"training": training,
 		"trained": trained,
 		"weapon": weapon,
@@ -242,6 +299,13 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	m.strength = int(data.strength)
 	m.speed = int(data.speed)
 	m.defense = int(data.defense)
+	if data.has("perks"):
+		m.agility = int(data.agility)
+		m.loyalty = int(data.loyalty)
+		m.aura = int(data.aura)
+		m.perks.assign(data.perks)
+	else:
+		m._add_missing_character()
 	m.training = int(data.get("training", 0))
 	m.trained = int(data.get("trained", 0))
 	m.weapon = data.get("weapon", "")
@@ -249,3 +313,12 @@ static func from_save_data(data: Dictionary) -> GangMember:
 		m.look[key] = int(data.look[key])
 	m.has_moved = data.moved
 	return m
+
+## Spellen van voor de perks: geeft dit personage een karakter dat past bij wat het al deed
+func _add_missing_character() -> void:
+	_roll_character()
+	if level >= Perk.LEVEL:
+		_gain_perk()
+	agility += RANK_STATS[rank]
+	loyalty += RANK_LOYALTY[rank]
+	aura += RANK_AURA[rank] + mini(kills / KILLS_PER_STREAK, 8)

@@ -25,6 +25,8 @@ const TRAINING_TURNS := [3, 2, 1]    # beurten training voor één verbetering
 const HOSPITAL_BEDS := [4, 7, 10]    # zoveel personages worden tegelijk verzorgd
 const HOSPITAL_MIN := [25, 40, 60]   # herstel per beurt in een bed
 const HOSPITAL_MAX := [35, 50, 70]
+const CLUB_SPOTS := [1, 2, 3]        # zoveel personages krijgen per beurt aura in de nachtclub
+const CLUB_MAX_AURA := 20            # meer aura moet je in gevechten verdienen
 const RECRUIT_TURNS := [3, 2, 1]     # het jeugdhuis levert om de zoveel beurten iemand
 
 # costs = de prijs van level 2 en van level 3
@@ -68,6 +70,10 @@ static func description(type: String, level: int, gang: Gang = null) -> String:
 				at_level(HOSPITAL_BEDS, level), at_level(HOSPITAL_MIN, level), at_level(HOSPITAL_MAX, level)]
 		YOUTH_CENTER:
 			return "Brings its owner a new recruit %s." % _every(at_level(RECRUIT_TURNS, level))
+		NIGHTCLUB:
+			var spots: int = at_level(CLUB_SPOTS, level)
+			return "Earns its owner $%d per turn. %s here gain%s 1 aura per turn." % [
+				income(type, level, gang), "One person" if spots == 1 else "%d people" % spots, "s" if spots == 1 else ""]
 	return "Earns its owner $%d per turn." % income(type, level, gang)
 
 static func _every(turns: int) -> String:
