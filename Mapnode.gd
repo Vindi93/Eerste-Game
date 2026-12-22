@@ -15,10 +15,10 @@ var troop_count: int:
 var unmoved_count: int:
 	get: return troops.reduce(func(total, m): return total + int(not m.has_moved), 0)
 
-## De personages die nog mogen bewegen, de gezondste eerst
+## De personages die nog mogen bewegen, de gezondste eerst en de Don als laatste
 func movable_troops() -> Array[GangMember]:
 	var movable := troops.filter(func(m): return not m.has_moved)
-	movable.sort_custom(func(a, b): return a.health > b.health)
+	movable.sort_custom(func(a, b): return a.health > b.health if a.is_don == b.is_don else b.is_don)
 	return movable
 
 ## Haalt deze personages van de tegel. Zij hebben daarmee deze beurt bewogen.

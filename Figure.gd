@@ -9,6 +9,8 @@ const SKINS := [Color("f6d3b3"), Color("e8b48a"), Color("cf9364"), Color("a86d43
 const HAIR_COLORS := [Color("191512"), Color("4a2c1a"), Color("8a5a2b"), Color("e0b95a"), Color("b5432a"), Color("b9b9bd"), Color("e85fa8")]
 const HAT_COLORS := [Color("20202a"), Color("f0f0f0"), Color("c0392b"), Color("2e6fb7"), Color("d9a520"), Color("4e6b3a")]
 const PANTS := [Color("2f4468"), Color("3a3a42"), Color("6b5a43"), Color("5b6470"), Color("7a7f55")]
+const GOLD := Color("ffd23f")
+const FEET := 29.0   # afstand van het midden tot de grond
 const OUTLINE := Color(0.03, 0.03, 0.05)
 
 var _member: GangMember
@@ -38,7 +40,7 @@ func _draw() -> void:
 	var arm := remap(clampi(_member.strength, 5, 16), 5, 16, 3.5, 9.0)
 
 	# Schaduw in de bendekleur
-	draw_set_transform(Vector2(0, 29), 0, Vector2(1, 0.3))
+	draw_set_transform(Vector2(0, FEET), 0, Vector2(1, 0.3))
 	draw_circle(Vector2.ZERO, half + 9, Color(_color, 0.45))
 	draw_set_transform(Vector2.ZERO)
 
@@ -65,14 +67,28 @@ func _draw() -> void:
 		draw_line(Vector2(0, -7), Vector2(0, 8), Color("59606b"), 1.5)
 		draw_line(Vector2(-half + 2, 1), Vector2(half - 2, 1), Color("59606b"), 1.5)
 
+	_draw_rank_mark()
 	_draw_head(skin)
+
+## Gouden strepen op de borst: één voor een soldaat, drie voor de onderbaas.
+## De Don heeft een gouden ketting.
+func _draw_rank_mark() -> void:
+	if _member.is_don:
+		draw_arc(Vector2(0, -8), 7, 0, PI, 12, OUTLINE, 5)
+		draw_arc(Vector2(0, -8), 7, 0, PI, 12, GOLD, 2.5)
+		draw_circle(Vector2(0, 0), 2.8, GOLD)
+		return
+	for i in range(_member.rank - 1):
+		var y := 7.0 - i * 4
+		draw_line(Vector2(-6, y), Vector2(6, y), OUTLINE, 4)
+		draw_line(Vector2(-5, y), Vector2(5, y), GOLD, 2)
 
 func _draw_head(skin: Color) -> void:
 	var c := Vector2(0, -17)
 	var r := 9.0
 	var hair := _pick(HAIR_COLORS, "hair_color")
 	var hair_style: int = _member.look.get("hair", 0)
-	var hat: int = _member.look.get("hat", 0)
+	var hat: int = 3 if _member.is_don else _member.look.get("hat", 0)   # een Don draagt altijd een gleufhoed
 
 	# Haar achter het hoofd
 	if hair_style == 3:      # lang
@@ -125,7 +141,7 @@ func _cap(c: Vector2, r: float, color: Color) -> void:
 	draw_colored_polygon(points, color)
 
 func _draw_hat(hat: int, c: Vector2, r: float) -> void:
-	var color := _pick(HAT_COLORS, "hat_color")
+	var color := Color("17171d") if _member.is_don else _pick(HAT_COLORS, "hat_color")
 	match hat:
 		1:   # pet
 			_cap(c, r + 1, color)
@@ -135,7 +151,7 @@ func _draw_hat(hat: int, c: Vector2, r: float) -> void:
 			_box(Rect2(-r - 1, -23, r * 2 + 2, 3.5), color.lightened(0.25))
 		3:   # gleufhoed
 			_box(Rect2(-7.5, -31, 15, 9), color)
-			draw_rect(Rect2(-7.5, -25, 15, 3), _color)
+			draw_rect(Rect2(-7.5, -25, 15, 3), GOLD if _member.is_don else _color)
 			_box(Rect2(-14, -23, 28, 2.5), color)
 		4:   # bandana
 			_box(Rect2(-r, -23.5, r * 2, 3.5), color)

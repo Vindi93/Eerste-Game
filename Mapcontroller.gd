@@ -10,6 +10,7 @@ const BOTTOM_MARGIN := 160.0   # ruimte voor de knop onderaan
 const SIDE_MARGIN := 16.0
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
+const MEMBERS_PER_CAPO := 5     # een bende mag één Capo hebben per zoveel leden
 const MIN_START_DISTANCE := 3   # minimale afstand (in stappen) tussen startplekken
 
 var nodes: Dictionary = {}
@@ -197,6 +198,7 @@ func _generate_grid() -> void:
 	for gang in gangs:
 		var base_node = nodes[gang.base_position]
 		base_node.owner = gang
+		base_node.add_troops([GangMember.create_don()] as Array[GangMember])
 		base_node.add_troops(_recruit(gang, start_troops))
 
 	_refresh_all_tiles()
@@ -276,6 +278,9 @@ func _load_game(data: Dictionary) -> void:
 		nodes[map_node.position] = map_node
 		_create_tile(map_node.position)
 
+	# Bij het omzetten van oude spellen zorgt het vaste begingetal ervoor dat je bij
+	# opnieuw laden steeds dezelfde nieuwe personages krijgt
+	seed(save_id)
 	if int(data.version) == 1:
 		_load_troops_v1(data)
 	else:
@@ -283,6 +288,9 @@ func _load_game(data: Dictionary) -> void:
 			var map_node: MapNode = nodes[Vector2i(int(n.pos[0]), int(n.pos[1]))]
 			for m in n.troops:
 				map_node.troops.append(GangMember.from_save_data(m))
+	if int(data.version) < 3:
+		_add_missing_dons()
+	randomize()
 
 	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
 	_refresh_all_tiles()
@@ -291,9 +299,7 @@ func _load_game(data: Dictionary) -> void:
 
 func _load_troops_v1(data: Dictionary) -> void:
 	# In oude spellen was een troep alleen een aantal levenspunten van de 100. Elke troep
-	# wordt nu een personage dat even gezond is. Door het vaste begingetal krijg je bij
-	# opnieuw laden steeds dezelfde personages.
-	seed(save_id)
+	# wordt nu een personage dat even gezond is.
 	for n in data.nodes:
 		var map_node: MapNode = nodes[Vector2i(int(n.pos[0]), int(n.pos[1]))]
 		if map_node.owner == null:
@@ -306,7 +312,18 @@ func _load_troops_v1(data: Dictionary) -> void:
 			recruits[i].health = clampi(roundi(recruits[i].max_health * health_points[i] / 100.0), 1, recruits[i].max_health)
 			recruits[i].has_moved = i >= int(n.unmoved)
 		map_node.add_troops(recruits)
-	randomize()
+
+func _add_missing_dons() -> void:
+	# Spellen van voor de rangen: elke bende die nog leeft krijgt er een Don bij,
+	# op de startplek of anders op de tegel met de meeste troepen
+	for gang in gangs:
+		var home: MapNode = nodes[gang.base_position]
+		if home.owner != gang or home.troop_count == 0:
+			for node in nodes.values():
+				if node.owner == gang and (home.owner != gang or node.troop_count > home.troop_count):
+					home = node
+		if home.owner == gang and home.troop_count > 0:
+			home.add_troops([GangMember.create_don(_used_names(gang))] as Array[GangMember])
 
 func _save_game(id: int) -> void:
 	if SaveGame.write_save(id, _to_save_data()):
@@ -402,10 +419,31 @@ func _on_roster_pressed() -> void:
 	if selected_pos != Vector2i(-1, -1):
 		members = nodes[selected_pos].troops.duplicate()
 		title = "Op deze tegel"
-	members.sort_custom(func(a, b): return a.level > b.level if a.level != b.level else a.name < b.name)
+	members.sort_custom(func(a, b):
+		if a.rank != b.rank:
+			return a.rank > b.rank
+		return a.level > b.level if a.level != b.level else a.name < b.name)
 	_hide_menu()
-	menu_ui = Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu)
+	menu_ui = Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu,
+		_promotion_status.bind(current_gang), _on_promote)
 	add_child(menu_ui)
+
+func _on_promote(member: GangMember) -> void:
+	member.set_rank(member.rank + 1)
+	unsaved = true
+	_refresh_all_tiles()
+	_update_roster_button()
+	_hide_menu()
+	_on_roster_pressed()   # opnieuw opbouwen met de nieuwe rang
+
+func _update_roster_button() -> void:
+	# Goud met een uitroepteken als je iemand kunt bevorderen
+	var can_promote := _members_of(gangs[0]).any(func(m): return _promotion_status(m, gangs[0]) == "ready")
+	roster_button.text = "Troepen!" if can_promote else "Troepen"
+	if can_promote:
+		roster_button.add_theme_color_override("font_color", Figure.GOLD)
+	else:
+		roster_button.remove_theme_color_override("font_color")
 
 # ---------- Invoer van de speler ----------
 
@@ -535,7 +573,11 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	confirm_button.pressed.connect(_on_confirm_move)
 	buttons.add_child(confirm_button)
 
-	chosen = movable
+	# De Don blijft standaard thuis, tenzij hij de enige is. Wil je hem mee, dan tik je hem aan.
+	chosen = movable.filter(func(m): return not m.is_don)
+	if chosen.is_empty():
+		chosen = movable.duplicate()
+	amount_slider.set_value_no_signal(chosen.size())
 	_update_chosen()
 
 	# De lijst krijgt de hoogte van zijn regels, tot ongeveer de helft van het scherm
@@ -630,6 +672,7 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 		await _run_battle(current_gang, to_node, moving)
 
 	menu_button.visible = current_gang.is_player
+	_update_roster_button()
 	_refresh_all_tiles()
 
 func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMember]) -> void:
@@ -660,6 +703,46 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 
 	visible = true
 	in_battle = false
+	for gang in [attacker, defender]:
+		_appoint_new_don(gang)
+
+# ---------- Rangen ----------
+
+## Wat er met de volgende rang van dit personage kan, zie Roster
+func _promotion_status(member: GangMember, gang: Gang) -> String:
+	if not member.is_ready_for_promotion():
+		return ""
+	var next_rank := member.rank + 1
+	var members := _members_of(gang)
+	var taken := members.filter(func(m): return m.rank == next_rank).size()
+	var places := members.size()   # soldaten mag je onbeperkt hebben
+	if next_rank == GangMember.Rank.CAPO:
+		places = maxi(1, members.size() / MEMBERS_PER_CAPO)
+	elif next_rank == GangMember.Rank.UNDERBOSS:
+		places = 1
+	return "ready" if taken < places else "full"
+
+func _promote_ai(gang: Gang) -> void:
+	# De computer bevordert iedereen die dat kan, het hoogste level eerst
+	var members := _members_of(gang)
+	members.sort_custom(func(a, b): return a.level > b.level)
+	for member in members:
+		while _promotion_status(member, gang) == "ready":
+			member.set_rank(member.rank + 1)
+
+func _appoint_new_don(gang: Gang) -> void:
+	# Is de Don gevallen, dan volgt de hoogste in rang hem op (bij gelijke rang het hoogste level)
+	var members := _members_of(gang)
+	if members.is_empty() or members.any(func(m): return m.is_don):
+		return
+	var heir: GangMember = members[0]
+	for m in members:
+		if m.rank > heir.rank or (m.rank == heir.rank and m.level > heir.level):
+			heir = m
+	heir.set_rank(GangMember.Rank.DON)
+	print("Nieuwe Don van ", gang.gang_name, ": ", heir.name)
+	if gang.is_player:
+		_show_menu_panel("Je Don is gevallen.\n%s neemt het over als nieuwe Don." % heir.name, [["Verder", _hide_menu]])
 
 func _gang_is_alive(gang: Gang) -> bool:
 	for n in nodes.values():
@@ -756,6 +839,15 @@ func _update_tile_visual(pos: Vector2i) -> void:
 		tile.add_child(star)
 	star.visible = node.owner != null and node.owner.base_position == pos
 
+	# Kroontje rechtsboven: hier staat de Don
+	var crown: Polygon2D = tile.get_node_or_null("DonCrown")
+	if not crown:
+		crown = _create_crown(tile_size * 0.17)
+		crown.name = "DonCrown"
+		crown.position = Vector2(tile_size * 0.78, tile_size * 0.2)
+		tile.add_child(crown)
+	crown.visible = node.troops.any(func(m): return m.is_don)
+
 	# Balkje onderaan: gemiddelde levenspunten van de characters op deze tegel
 	var bar: ColorRect = tile.get_node_or_null("HpBar")
 	if not bar:
@@ -768,6 +860,13 @@ func _update_tile_visual(pos: Vector2i) -> void:
 	bar.position = Vector2(4, tile_size - 14)
 	bar.color = Color.RED.lerp(Color.GREEN, ratio)
 	bar.visible = node.troop_count > 0 and ratio < 1.0
+
+func _create_crown(radius: float) -> Polygon2D:
+	var crown := Polygon2D.new()
+	for point in [Vector2(-1, 0.7), Vector2(-1, -0.6), Vector2(-0.45, 0), Vector2(0, -0.9), Vector2(0.45, 0), Vector2(1, -0.6), Vector2(1, 0.7)]:
+		crown.polygon += PackedVector2Array([point * radius])
+	crown.color = Figure.GOLD
+	return crown
 
 func _create_star(radius: float) -> Polygon2D:
 	# Zelf getekend, want het lettertype van de webversie heeft geen ster-teken
@@ -800,15 +899,19 @@ func _regenerate(gang: Gang) -> void:
 
 func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
 	# Nieuwe personages, zoveel mogelijk met een voornaam die de bende nog niet heeft
-	var used: Array[String] = []
-	for m in _members_of(gang):
-		used.append(m.first_name)
+	var used := _used_names(gang)
 	var recruits: Array[GangMember] = []
 	for i in range(amount):
 		var recruit := GangMember.recruit(used)
 		used.append(recruit.first_name)
 		recruits.append(recruit)
 	return recruits
+
+func _used_names(gang: Gang) -> Array[String]:
+	var used: Array[String] = []
+	for m in _members_of(gang):
+		used.append(m.first_name)
+	return used
 
 func _members_of(gang: Gang) -> Array[GangMember]:
 	var members: Array[GangMember] = []
@@ -838,6 +941,8 @@ func _start_turn() -> void:
 
 	_regenerate(current_gang)
 	_reinforce(current_gang)
+	if not current_gang.is_player:
+		_promote_ai(current_gang)
 	_reset_unmoved_troops()
 	_refresh_all_tiles()
 	turn_started.emit(current_gang)
@@ -851,6 +956,7 @@ func _start_turn() -> void:
 		_do_ai_turn()
 
 func _show_turn() -> void:
+	_update_roster_button()
 	info_label.text = "Beurt: " + current_gang.gang_name
 	info_label.add_theme_color_override("font_color", current_gang.color)
 	end_turn_button.visible = current_gang.is_player
@@ -881,7 +987,7 @@ func _do_ai_turn() -> void:
 		var own_tiles: Array[Vector2i] = []
 		for pos in nodes.keys():
 			var n = nodes[pos]
-			if n.owner == current_gang and n.unmoved_count > 0:
+			if n.owner == current_gang and not _ai_movable(n).is_empty():
 				own_tiles.append(pos)
 		if own_tiles.is_empty():
 			break
@@ -891,10 +997,13 @@ func _do_ai_turn() -> void:
 		for d in dirs:
 			var to = from + d
 			if nodes.has(to):
-				var movable: Array[GangMember] = nodes[from].movable_troops()
+				var movable := _ai_movable(nodes[from])
 				await _move_troops(from, to, movable.slice(0, maxi(1, movable.size() / 2)))
 				break
 		if _check_game_over():
 			return
 		await get_tree().create_timer(0.4).timeout
 	_end_turn()
+
+func _ai_movable(node: MapNode) -> Array[GangMember]:
+	return node.movable_troops().filter(func(m): return not m.is_don)   # de Don blijft waar hij is
