@@ -19,15 +19,18 @@ const STYLES := {
 	Building.NIGHTCLUB: [Color("2a1a45"), Color("3b2560"), Color("c23b9a"), Color("6a5a94")],
 }
 const CURB_HEIGHT := 22.0
+const FRONT_WALL := 34.0   # hoogte van de muur onderaan, met de ingang erin
 
 var _size: Vector2
 var _wall_height: float
+var _front: float   # waar de vloer aan de voorkant ophoudt
 var _place: String
 var _floor_top: float
 
-func _init(size: Vector2, wall_height: float, place := "") -> void:
+func _init(size: Vector2, wall_height: float, front: float, place := "") -> void:
 	_size = size
 	_wall_height = wall_height
+	_front = front
 	_place = place
 	_floor_top = wall_height + CURB_HEIGHT + 2
 
@@ -67,32 +70,35 @@ func _draw() -> void:
 			Building.GYM: _draw_weight_rack()
 			Building.HOSPITAL: _draw_bed()
 			Building.YOUTH_CENTER: _draw_hoop()
-			Building.CAFE: _draw_bar_counter()
+			Building.CAFE: _draw_bottles()
 			Building.SHOP: _draw_shelf()
 			Building.NIGHTCLUB: _draw_speaker()
 			_: _draw_street_lamp()
 	draw_set_transform(Vector2.ZERO)
 
-## De muur aan de voorkant, met een open deur in het midden
+## De muur aan de voorkant met een open deur in het midden, en de stoep ervoor
 func _draw_entrance(style: Array) -> void:
-	var top := _size.y - Room.FRONT_WALL
+	var top := _front
 	var half := Room.door_width_for(_size.x) / 2
 	var middle := _size.x / 2
-	draw_rect(Rect2(middle - half, top - 8, half * 2, Room.FRONT_WALL + 8), STREET)
+	draw_rect(Rect2(0, top, _size.x, _size.y - top), STREET)
+	for x in range(40, int(_size.x), 80):   # stoeptegels
+		draw_line(Vector2(x, top), Vector2(x, _size.y), Color("7f799b"), 2)
+	draw_line(Vector2(0, top + 80), Vector2(_size.x, top + 80), Color("7f799b"), 2)
 	_box(Rect2(middle - half * 0.7, top - 30, half * 1.4, 30), Color("6e5a4a"))   # deurmat
 	draw_rect(Rect2(middle - half * 0.7, top - 30, half * 1.4, 30).grow(-5), Color("8a7360"), false, 2)
 	for side in [-1.0, 1.0]:
 		var from: float = 0.0 if side < 0 else middle + half
-		draw_rect(Rect2(from, top, middle - half, Room.FRONT_WALL), style[0])
+		draw_rect(Rect2(from, top, middle - half, FRONT_WALL), style[0])
 		draw_rect(Rect2(from, top, middle - half, 12), style[2])
 		draw_rect(Rect2(from, top - 3, middle - half, 3), Figure.INK)
 		draw_rect(Rect2(from, top + 12, middle - half, 3), Figure.INK)
-		_box(Rect2(middle + side * half - 6, top - 14, 12, Room.FRONT_WALL + 14), style[2])   # deurpost
+		_box(Rect2(middle + side * half - 6, top - 14, 12, FRONT_WALL + 14), style[2])   # deurpost
 
 # ---------- Vloeren ----------
 
 func _floor_rect(margin := 0.0) -> Rect2:
-	return Rect2(margin, _floor_top + margin, _size.x - margin * 2, _size.y - _floor_top - margin * 2)
+	return Rect2(margin, _floor_top + margin, _size.x - margin * 2, _front - _floor_top - margin * 2)
 
 func _checker(tile: float, color: Color) -> void:
 	for y in range(ceili((_size.y - _floor_top) / tile)):
@@ -125,8 +131,8 @@ func _draw_villa_floor() -> void:
 
 func _draw_gym_floor() -> void:
 	# Trainingsmatten
-	var rows := maxi(1, int((_size.y - _floor_top) / 270))
-	var height := (_size.y - _floor_top) / rows
+	var rows := maxi(1, int((_front - _floor_top) / 270))
+	var height := (_front - _floor_top) / rows
 	for y in range(rows):
 		for x in range(2):
 			var mat := Rect2(_size.x / 2 * x, _floor_top + height * y, _size.x / 2, height).grow(-26)
@@ -205,14 +211,15 @@ func _draw_hoop() -> void:
 		draw_line(Vector2(-16 + i * 8, -68), Vector2(-9 + i * 4.5, -40), Color.WHITE, 2)
 	_box(Rect2(-18, -70, 36, 4), Color("e8843a"))
 
-func _draw_bar_counter() -> void:
+func _draw_bottles() -> void:
 	_box(Rect2(-46, -110, 92, 38), Color("2b3a35"))   # menubord
 	for i in range(3):
 		draw_line(Vector2(-36, -101 + i * 10), Vector2(18 - i * 8, -101 + i * 10), Color(1, 1, 1, 0.7), 2)
-	_box(Rect2(-56, -36, 112, 36), Color("8a5a3a"))
-	_box(Rect2(-60, -42, 120, 8), Color("d8b88c"))
-	for x in [-30, 24]:
-		_box(Rect2(x, -54, 12, 10), Color.WHITE)
+	# Plank met flessen, de echte bar staat in de zaak
+	_box(Rect2(-54, -26, 108, 7), Color("8a5a3a"))
+	for i in range(7):
+		_box(Rect2(-46 + i * 14, -46, 7, 20), [Color("4f9a5b"), Color("b5533c"), Color("e9b93a")][i % 3])
+		_box(Rect2(-44 + i * 14, -54, 3, 8), Color("d8b88c"))
 
 func _draw_shelf() -> void:
 	var goods := [Color("d8453e"), Color("e9b93a"), Color("4f86c6"), Color("62a85a"), Color("e8843a")]

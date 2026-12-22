@@ -21,6 +21,7 @@ const THROW_SPEED := 700.0
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
 # In een gebouw komen de aanvallers door de ingang binnen, de verdedigers zijn verspreid over de zaak
+const STREET_HEIGHT := 130.0   # de voorste muur en de stoep, met daarop de snelheidsknoppen
 const MAX_ROOM_SCALE := 1.25   # niet groter, anders passen er te weinig meubels in
 const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger doorheeft wat er gebeurt
 
@@ -71,7 +72,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	var screen := get_viewport_rect().size
 
-	add_child(BattleGround.new(screen, TOP - 70, place))
+	add_child(BattleGround.new(screen, TOP - 70, screen.y if place == "" else screen.y - STREET_HEIGHT, place))
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
@@ -106,7 +107,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_spawn_side(defender, defenders, false, _unit_scale)
 	else:
 		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
-		room = Room.new(place, screen, TOP + 20, _unit_scale)
+		room = Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale)
 		for piece in room.furniture:
 			add_child(piece)
 		_spawn_in_room()
@@ -162,7 +163,7 @@ func _spawn_in_room() -> void:
 	var attackers := _attackers.duplicate()
 	attackers.shuffle()
 	attackers.sort_custom(func(a, b): return b.is_don and not a.is_don)
-	places = room.queue_outside(attackers.size())
+	places = room.queue_outside(attackers.size(), get_viewport_rect().size.y)
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, places[i] - to_middle).wait_outside()
 

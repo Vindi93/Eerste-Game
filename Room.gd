@@ -9,7 +9,6 @@ extends RefCounted
 ## groepjes meubels er in de zaak kunnen staan ("groups"). Maten zijn in de schaal van de
 ## figuurtjes, die ongeveer 44 breed en 64 hoog zijn.
 
-const FRONT_WALL := 52.0       # hoogte van de muur onderaan, met de ingang erin
 const SLOT := Vector2(168, 142)   # ruimte per groepje, inclusief gangpad
 const BACK_SPACE := 128.0      # ruimte voor wat er achterin staat
 const DOOR_SPACE := 105.0      # bij de ingang staat niets
@@ -58,11 +57,12 @@ var _grid := AStarGrid2D.new()
 var _spots: Array[Vector2] = []   # alle plekken waar je kunt staan en komen
 var _routes_left := ROUTES_PER_FRAME
 
-func _init(place: String, screen: Vector2, top: float, unit_scale: float) -> void:
+## area loopt van de achterste muur tot de muur met de ingang
+func _init(place: String, area: Rect2, unit_scale: float) -> void:
 	_scale = unit_scale
-	floor_rect = Rect2(24, top, screen.x - 48, screen.y - FRONT_WALL - 8 - top)
-	door = Vector2(screen.x / 2, floor_rect.end.y)
-	door_width = door_width_for(screen.x)
+	floor_rect = area.grow_individual(-24, 0, -24, -8)
+	door = Vector2(area.get_center().x, floor_rect.end.y)
+	door_width = door_width_for(area.size.x)
 	_furnish(LAYOUTS[place])
 	_build_grid()
 
@@ -230,12 +230,12 @@ func spread_out(count: int) -> Array[Vector2]:
 	places.sort_custom(func(a, b): return a.distance_squared_to(door) > b.distance_squared_to(door))
 	return places
 
-## Plekken buiten voor de deur, in rijen. De eerste staat vooraan.
-func queue_outside(count: int) -> Array[Vector2]:
+## Plekken op straat voor de deur, onder het beeld, in rijen. De eerste staat vooraan.
+func queue_outside(count: int, screen_bottom: float) -> Array[Vector2]:
 	var per_row := maxi(1, int(door_width / (46 * _scale)))
 	var places: Array[Vector2] = []
 	for i in range(count):
 		var in_row := mini(per_row, count - i / per_row * per_row)
 		var x := (i % per_row + 0.5 - in_row / 2.0) * door_width / per_row
-		places.append(door + Vector2(x, FRONT_WALL + (100 + i / per_row * 50) * _scale))
+		places.append(door + Vector2(x, screen_bottom - door.y + (100 + i / per_row * 50) * _scale))
 	return places
