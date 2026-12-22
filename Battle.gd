@@ -23,6 +23,11 @@ const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 # In een gebouw komen de aanvallers door de ingang binnen, de verdedigers zijn verspreid over de zaak
 const STREET_HEIGHT := 130.0   # de voorste muur en de stoep, met daarop de snelheidsknoppen
 const MAX_ROOM_SCALE := 1.25   # niet groter, anders passen er te weinig meubels in
+# Verdedigers kennen de weg en krijgen in een gebouw wat minder schade. Zo is een gevecht tussen gelijke
+# groepen eerlijk. Verspreid staan is voor een kleine groep het lastigst, dus die krijgt het meest.
+const HOME_COVER := 1.2        # gedeeld door het aantal verdedigers...
+const MIN_HOME_COVER := 0.03   # ...en binnen deze grenzen
+const MAX_HOME_COVER := 0.09
 const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger doorheeft wat er gebeurt
 
 const SPEEDS: Array[int] = [1, 2, 4]
@@ -43,6 +48,7 @@ var _start_levels: Dictionary = {}   # personage -> level aan het begin van het 
 var _start_reputations: Dictionary = {}   # personage -> aanzien aan het begin
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
+var _home_cover := 0.0       # hetzelfde, omdat ze in hun eigen gebouw de weg kennen
 var _cover_label: Label
 var _title: Label
 var _speed_bar: HBoxContainer
@@ -106,6 +112,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_spawn_side(attacker, attackers, true, _unit_scale)
 		_spawn_side(defender, defenders, false, _unit_scale)
 	else:
+		_home_cover = clampf(HOME_COVER / maxi(1, defenders.size()), MIN_HOME_COVER, MAX_HOME_COVER)
 		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
 		room = Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale)
 		for piece in room.furniture:
@@ -175,7 +182,9 @@ func raise_alarm(by: Unit) -> void:
 
 ## Welk deel van de schade bij deze bende aankomt
 func damage_factor(gang: Gang) -> float:
-	return 1.0 - _cover if gang == defender_gang else 1.0
+	if gang != defender_gang:
+		return 1.0
+	return (1.0 - _cover) * (1.0 - _home_cover)
 
 ## In grote gevechten bewegen de figuurtjes in minder tekeningen per seconde (24 tot 12),
 ## zodat het op een telefoon soepel blijft lopen

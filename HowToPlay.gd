@@ -132,7 +132,7 @@ func _fill() -> void:
 	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
 
 	box = _add_section("Arenas and objects")
-	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders are spread out over the place and need a moment to notice, some longer than others. Their Don stays far from the entrance.")
+	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders are spread out over the place and need a moment to notice, some longer than others. Their Don stays far from the entrance. They know their way around, so they take a little less damage: %d%% for a small group, down to %d%% for a big one." % [roundi(Battle.MAX_HOME_COVER * 100), roundi(Battle.MIN_HOME_COVER * 100)])
 	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group. On any other block you fight in the open street.")
 	_add_text(box, "Every place also has objects on the floor. A fighter who passes one picks it up. Some are thrown at an enemy from a distance, others hit harder than fists until they break. If someone falls, the object drops and anyone can take it.")
 	for place in Prop.PLACES:
