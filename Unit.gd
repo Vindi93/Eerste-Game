@@ -16,13 +16,13 @@ const DON_SCALE := 1.4
 const THINK_TIME := 0.25          # zo vaak kijkt iemand opnieuw om zich heen
 const ALONE_RANGE := 75.0          # zonder vriend binnen deze afstand staat iemand er alleen voor
 const AURA_DAMAGE := 0.01         # extra schade per punt aura van de sterkste vriend in de buurt
-const GUARD_TAKEN := 0.65         # deel van de schade dat aankomt bij wie de linie vasthoudt
+const GUARD_TAKEN := 0.65         # deel van de schade dat aankomt bij wie voorzichtig vecht
 const LOYALTY_DAMAGE := 0.03      # verschil in schade per punt loyaliteit in de minderheid
 const FALL_BACK_HEALTH := 0.3     # onder dit deel van zijn gezondheid deinst iemand één keer terug
 const FALL_BACK_TIME := 2.0
 const NEVER_BACKS_OFF := 14       # vanaf deze loyaliteit blijft iemand altijd staan
 const PROP_RANGE := 170.0         # zo ver loopt iemand om voor een voorwerp
-const PROP_RANGE_HOLDING := 80.0  # of als hij de linie vasthoudt
+const PROP_RANGE_HOLDING := 80.0  # of als hij voorzichtig vecht
 const PICK_UP_RANGE := 22.0
 const THROW_RANGE := 260.0
 const GIANT_SCALE := 1.25
@@ -32,8 +32,18 @@ const STUMBLE_TIME := 0.7         # zo lang kan iemand daarna niet slaan
 const RUSH_TAKEN := 0.35          # deel van de schade dat aankomt bij de eersten binnen, anders vallen die een voor een
 const WAIT_RANGE := 150.0         # wie op de rest wacht, gaat alleen af op vijanden die zo dichtbij zijn
 const DOORWAY := 110.0
-# Samen verdedigen in de minderheid
-const HELP_RANGE := 120.0         # zo dicht bij zijn staplek valt iemand vijanden aan
+# Voorzichtig vechten in de minderheid
+const SIGHT := 300.0              # op vijanden binnen deze afstand let iemand dan
+const TOGETHER := 130.0           # wie zo dichtbij staat, vecht samen
+const FEW_FRIENDS := 3            # met minder vrienden om zich heen zoekt iemand gezelschap
+const ENGAGE_RANGE := 170.0       # zo ver gaat iemand op een vijand af...
+const HELP_RANGE := 260.0         # ...en zo ver als die vijand een vriend aanvalt
+const MOB_RANGE := 100.0          # vijanden zo dicht bij elkaar zijn samen een groep
+const TOO_MANY := 2               # hoogstens zoveel vijanden meer dan vrienden durft iemand aan
+const WAY_WIDTH := 65.0           # zoveel ruimte moet er zijn naast vijanden waar iemand langs loopt
+const WAY_AHEAD := 230.0          # zo ver kijkt iemand vooruit op zijn weg
+const DODGE_STEP := 110.0         # zo'n stap zet iemand om aan een groep vijanden te ontkomen
+const POST_RANGE := 120.0         # verder van zijn staplek gaat iemand eerst terug
 const AT_POST := 16.0             # zo dichtbij staat iemand op zijn plek
 const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
 const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
@@ -60,6 +70,10 @@ var _held: Prop = null            # voorwerp in de hand
 var _wanted: Prop = null          # voorwerp waar deze eenheid naartoe loopt
 var _streak := 0                  # kills in dit gevecht
 var _surprise := 0.0              # zo lang duurt het na het alarm nog voor deze eenheid meedoet
+var _foes := PackedVector2Array() # waar de vijanden in zicht staan, alleen als hij voorzichtig vecht
+var _friends_close := 0
+var _gather_goal := Vector2.INF   # waar hij veilig bij vrienden kan komen, INF = niet nodig of te gevaarlijk
+var _escape_goal := Vector2.INF   # waar hij heen stapt om niet omsingeld te raken, INF = blijven staan
 var _route_goal := Vector2.INF    # waar de huidige route naartoe gaat
 var _route_point := Vector2.ZERO  # het eerste punt op die route
 var _route_wait := 0.0
@@ -180,6 +194,8 @@ func _think() -> void:
 				best_score = score
 				best = u
 	_set_target(best)
+	if _is_careful():
+		_judge_danger()
 	_look_for_prop()
 
 ## Hoe lager, hoe liever iemand deze vijand aanvalt. Het begint met de afstand.
@@ -211,9 +227,93 @@ func _set_target(enemy: Unit) -> void:
 func _is_distracted(enemy: Unit) -> bool:
 	return enemy.target != self
 
-## Wie de linie vasthoudt, gaat niet achter vijanden aan maar wacht ze op bij zijn bende
-func _holds_line() -> bool:
-	return battle.is_holding(gang) and post != Vector2.INF and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
+## In de minderheid kiest iemand zijn gevechten, behalve wie Reckless is
+func _is_careful() -> bool:
+	return battle.is_holding(gang) and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
+
+## De bende verliest en trekt samen, en deze eenheid heeft daar een plek
+func _has_post() -> bool:
+	return post != Vector2.INF and _is_careful()
+
+## Kijkt waar de vijanden staan, en of hij veilig naar zijn vrienden kan
+func _judge_danger() -> void:
+	var from := feet()
+	var size := scale.x
+	_foes.clear()
+	_friends_close = 0
+	var friends := PackedVector2Array()
+	for u in battle.units:
+		if u == self or not is_instance_valid(u) or not u.is_alive or not u.inside:
+			continue
+		var place := u.feet()
+		var dist := from.distance_to(place)
+		if u.gang != gang:
+			if dist < SIGHT * size:
+				_foes.append(place)
+		else:
+			friends.append(place)
+			if dist < TOGETHER * size:
+				_friends_close += 1
+
+	_gather_goal = Vector2.INF
+	if _has_post() and not _is_at_post() and _is_way_safe(post):
+		_gather_goal = post
+	elif _friends_close < FEW_FRIENDS or (_has_post() and _is_far_from_post()):
+		# De dichtstbijzijnde vriend waar hij niet voor door een groep vijanden heen moet
+		var best := INF
+		for place in friends:
+			var dist := from.distance_to(place)
+			if dist > TOGETHER * size and dist < best and _is_way_safe(place):
+				best = dist
+				_gather_goal = place
+	_escape_goal = _find_escape() if _is_mobbed(from) else Vector2.INF
+
+func _foes_near(place: Vector2, reach: float) -> int:
+	var count := 0
+	for foe in _foes:
+		if foe.distance_squared_to(place) < reach * reach:
+			count += 1
+	return count
+
+## Of er op deze plek te veel vijanden bij elkaar staan voor hem en de vrienden om hem heen
+func _is_mobbed(place: Vector2) -> bool:
+	return _foes_near(place, MOB_RANGE * scale.x) > _friends_close + TOO_MANY
+
+## Eén vijand langs de weg is te doen, meer niet. Wie al naast hem staat, telt niet als hij ervan wegloopt.
+func _is_way_safe(goal: Vector2) -> bool:
+	var from := feet()
+	var ahead := from + (goal - from).limit_length(WAY_AHEAD * scale.x)
+	var in_the_way := 0
+	for foe in _foes:
+		if (foe - from).dot(ahead - from) <= 0:
+			continue
+		if Geometry2D.get_closest_point_to_segment(foe, from, ahead).distance_to(foe) < WAY_WIDTH * scale.x:
+			in_the_way += 1
+	return in_the_way <= 1
+
+## De stap waarmee hij het minste tussen de vijanden staat, het liefst naar zijn vrienden toe
+func _find_escape() -> Vector2:
+	var from := feet()
+	var best := Vector2.INF
+	var best_danger := _danger(from, from) * 0.85   # een klein verschil is het lopen niet waard
+	for i in range(8):
+		var place := from + Vector2.RIGHT.rotated(i * TAU / 8) * DODGE_STEP * scale.x
+		if not battle.can_walk(from, place):
+			continue
+		var danger := _danger(from, place)
+		if danger < best_danger:
+			best_danger = danger
+			best = place
+	return best
+
+func _danger(from: Vector2, to: Vector2) -> float:
+	var danger := 0.0
+	for foe in _foes:
+		var dist := Geometry2D.get_closest_point_to_segment(foe, from.lerp(to, 0.4), to).distance_to(foe)
+		danger += maxf(0, 1.0 - dist / (MOB_RANGE * 2 * scale.x))
+	if _gather_goal != Vector2.INF:
+		danger += to.distance_to(_gather_goal) / (SIGHT * scale.x)
+	return danger
 
 # ---------- Voorwerpen ----------
 
@@ -223,7 +323,7 @@ func _look_for_prop() -> void:
 	if _held != null or target == null or _fall_back_left > 0:
 		return
 	var best: Prop = null
-	var best_dist := minf(PROP_RANGE_HOLDING if _holds_line() else PROP_RANGE, _distance_to(target) / scale.x)
+	var best_dist := minf(PROP_RANGE_HOLDING if _is_careful() else PROP_RANGE, _distance_to(target) / scale.x)
 	for prop in battle.props:
 		var dist := feet().distance_to(prop.position) / scale.x
 		if dist >= best_dist or not _is_useful(prop.type):
@@ -290,15 +390,15 @@ func _choose_move() -> Vector2:
 		if attack_cooldown <= 0:
 			_attack(target)
 			attack_cooldown = _attack_pause()
-		if _holds_line():
+		if _is_careful():
+			if _escape_goal != Vector2.INF:
+				return _walk_to(_escape_goal)
 			# Onderweg naar de groep al vechtend doorlopen
-			return _walk_to(post) if _is_far_from_post() else Vector2.ZERO
+			return _walk_to(_gather_goal) if _has_post() and _is_far_from_post() and _gather_goal != Vector2.INF else Vector2.ZERO
 		# Tussen twee klappen om de vijand heen draaien
 		return to_target.normalized().orthogonal() * _circle * member.agility * CIRCLE_SPEED
-	if _holds_line():
-		# Een vijand die bij de groep komt, pakken ze samen aan. Anders blijven ze bij elkaar.
-		if _is_far_from_post() or target.feet().distance_to(post) > HELP_RANGE * scale.x:
-			return _walk_to(post) if not _is_at_post() else Vector2.ZERO
+	if _is_careful():
+		return _careful_move()
 	if battle.waits_for_others(gang) and _distance_to(target) > WAIT_RANGE * scale.x:
 		# Een stukje doorlopen, zodat de deur vrij blijft
 		var door := battle.room.door
@@ -306,11 +406,23 @@ func _choose_move() -> Vector2:
 		return (feet() - door + Vector2(0, -60)).normalized() * _walk_speed() if too_close else Vector2.ZERO
 	return _walk_to(target.feet())
 
+## Gaat alleen op een vijand af als dat kansrijk is, en zoekt anders vrienden op
+func _careful_move() -> Vector2:
+	if _escape_goal != Vector2.INF:
+		return _walk_to(_escape_goal)
+	if _has_post() and _is_far_from_post() and _gather_goal != Vector2.INF:
+		return _walk_to(_gather_goal)
+	var helps := is_instance_valid(target.target) and target.target != self
+	var reach := (HELP_RANGE if helps else ENGAGE_RANGE) * scale.x
+	if _distance_to(target) < reach and not _is_mobbed(target.feet()):
+		return _walk_to(target.feet())
+	return _walk_to(_gather_goal) if _gather_goal != Vector2.INF else Vector2.ZERO
+
 func _is_at_post() -> bool:
 	return feet().distance_to(post) < AT_POST * scale.x
 
 func _is_far_from_post() -> bool:
-	return feet().distance_to(post) > HELP_RANGE * scale.x
+	return feet().distance_to(post) > POST_RANGE * scale.x
 
 ## Loopt naar een plek op de vloer, zo nodig om de meubels heen
 func _walk_to(goal: Vector2) -> Vector2:
@@ -330,7 +442,7 @@ func _push() -> Vector2:
 	var push := Vector2.ZERO
 	var space := PERSONAL_SPACE * scale.x
 	var place := position
-	var settled := _holds_line() and _is_at_post()   # wie op zijn plek staat, wordt niet door vrienden weggeduwd
+	var settled := _has_post() and _is_at_post()   # wie op zijn plek staat, wordt niet door vrienden weggeduwd
 	for u in _near:
 		if not is_instance_valid(u) or not u.is_alive or (settled and u.gang == gang):
 			continue
@@ -390,7 +502,7 @@ func _damage_taken() -> float:
 		factor *= Perk.RECKLESS_TAKEN
 	if member.has_perk(Perk.DIE_HARD) and member.health_ratio() < Perk.DIE_HARD_HEALTH:
 		factor *= Perk.DIE_HARD_TAKEN
-	if _holds_line() and _fall_back_left <= 0:
+	if _is_careful() and _fall_back_left <= 0:
 		factor *= GUARD_TAKEN
 	elif battle.waits_for_others(gang):
 		factor *= RUSH_TAKEN

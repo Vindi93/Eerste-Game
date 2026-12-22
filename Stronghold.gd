@@ -1,8 +1,9 @@
 class_name Stronghold
 extends RefCounted
 
-## Zoekt een plek waar een bende in de minderheid moeilijk te omsingelen is: een hoek, een muur of
-## een smalle doorgang tussen de meubels. Dit gebeurt één keer als een bende gaat verdedigen,
+## Zoekt een plek waar een verliezende bende kan samentrekken: dicht bij waar de meesten al staan, niet
+## tussen de vijanden, en liefst moeilijk te omsingelen, zoals bij een muur of een smalle doorgang.
+## Dit gebeurt één keer als een bende gaat samentrekken,
 ## niet elk beeld, zodat grote gevechten er niet trager van worden.
 ##
 ## Er ligt een raster van staplekken over de vloer. Voor een aantal plekken kijken we hoe de groep
@@ -10,11 +11,14 @@ extends RefCounted
 
 const SPACING := Vector2(46, 50)   # afstand tussen twee staplekken, in de schaal van de figuurtjes
 const TRIES := 36
-# Hoe zwaar dingen tellen: open plekken rondom, en ver lopen (1 = de hele zaal door)
+const MAX_WALK := 260.0            # verder weg zoeken ze niet, een hoek aan de andere kant is vluchten
+const CLUSTER := 170.0             # wie zo dicht bij elkaar staan, horen bij hetzelfde groepje
+# Hoe zwaar dingen tellen: open plekken rondom, vijanden op die plek, en lopen (1 = MAX_WALK)
 const OPEN_WEIGHT := 1.0
-const WALK_WEIGHT := 1.2
-const TOO_LATE_WEIGHT := 2.5       # als de vijand er eerder is
+const CROWD_WEIGHT := 1.5
+const WALK_WEIGHT := 0.8
 
+var _scale: float
 var _area: Rect2
 var _step: Vector2
 var _size: Vector2i
@@ -23,6 +27,7 @@ var _free: Array[int] = []
 
 ## is_free(plek) zegt of je ergens kunt staan
 func _init(area: Rect2, unit_scale: float, is_free: Callable) -> void:
+	_scale = unit_scale
 	_area = area
 	_step = SPACING * unit_scale
 	_size = Vector2i((area.size / _step).floor()) + Vector2i.ONE
@@ -46,10 +51,10 @@ func _place(index: int) -> Vector2:
 ## De beste staplekken voor zoveel mensen, de best beschermde eerst.
 ## friends en enemies zijn de plekken waar iedereen nu staat.
 func find(count: int, friends: PackedVector2Array, enemies: PackedVector2Array) -> PackedVector2Array:
-	var middle := _average(friends)
+	var middle := _best_cluster(friends, enemies)
 	var best := PackedInt32Array()
 	var best_score := INF
-	for core in _candidates():
+	for core in _candidates(middle):
 		var group := PackedInt32Array()
 		var open_sides := _gather(core, count, group)
 		if group.size() < count:
@@ -57,13 +62,11 @@ func find(count: int, friends: PackedVector2Array, enemies: PackedVector2Array) 
 		var center := Vector2.ZERO
 		for i in group:
 			center += _place(i) / count
-		var walk := middle.distance_to(center)
-		var enemy_walk := INF
-		for enemy in enemies:
-			enemy_walk = minf(enemy_walk, enemy.distance_to(center))
-		var across := _area.size.length()
-		var score := OPEN_WEIGHT * open_sides / (3.0 * sqrt(count)) + WALK_WEIGHT * walk / across
-		score += TOO_LATE_WEIGHT * maxf(0, walk - enemy_walk) / across
+		var walk := middle.distance_to(center) / (MAX_WALK * _scale)
+		if walk > 1:
+			continue
+		var score := OPEN_WEIGHT * open_sides / (3.0 * sqrt(count)) + WALK_WEIGHT * walk
+		score += CROWD_WEIGHT * _count_near(center, enemies) / count
 		if score < best_score:
 			best_score = score
 			best = group
@@ -72,22 +75,29 @@ func find(count: int, friends: PackedVector2Array, enemies: PackedVector2Array) 
 		places.append(_place(i))
 	return places
 
-func _average(places: PackedVector2Array) -> Vector2:
-	var sum := Vector2.ZERO
-	for place in places:
-		sum += place
-	return sum / places.size()
+func _count_near(place: Vector2, others: PackedVector2Array) -> int:
+	var reach := pow(CLUSTER * _scale, 2)
+	var count := 0
+	for other in others:
+		if place.distance_squared_to(other) < reach:
+			count += 1
+	return count
 
-## De hoeken doen altijd mee, de rest is willekeurig
-func _candidates() -> Array[int]:
-	var picked: Array[int] = []
-	for corner in [0, _size.x - 1, _size.x * (_size.y - 1), _size.x * _size.y - 1]:
-		if not _links[corner].is_empty():
-			picked.append(corner)
-	for i in range(TRIES):
-		if not _free.is_empty():
-			picked.append(_free.pick_random())
-	return picked
+## Waar de meeste vrienden bij elkaar staan, met zo weinig mogelijk vijanden ertussen
+func _best_cluster(friends: PackedVector2Array, enemies: PackedVector2Array) -> Vector2:
+	var best := friends[0]
+	var best_score := -INF
+	for place in friends:
+		var score := _count_near(place, friends) - 0.5 * _count_near(place, enemies)
+		if score > best_score:
+			best_score = score
+			best = place
+	return best
+
+func _candidates(middle: Vector2) -> Array[int]:
+	var picked := _free.filter(func(i): return _place(i).distance_to(middle) < MAX_WALK * _scale)
+	picked.shuffle()
+	return picked.slice(0, TRIES)
 
 ## Vult group met de plekken het dichtst bij de kern. Geeft terug hoeveel plekken eromheen open zijn.
 func _gather(core: int, count: int, group: PackedInt32Array) -> int:
