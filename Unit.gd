@@ -26,7 +26,7 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	gang = g
 	battle = in_battle
 	figure.show_member(member, gang.color)
-	name_label.text = member.first_name
+	_update_name()
 	_update_hp()
 
 func _process(delta: float) -> void:
@@ -55,7 +55,7 @@ func _process(delta: float) -> void:
 		if best_dist > ATTACK_RANGE * scale.x:
 			position += (target.position - position).normalized() * _walk_speed() * delta
 		elif attack_cooldown <= 0:
-			target.take_damage(_roll_damage(target.member))
+			_attack(target)
 			attack_cooldown = _attack_pause()
 	position = battle.keep_inside(position + push.limit_length(1.0) * PUSH_SPEED * delta)
 
@@ -70,6 +70,35 @@ func _attack_pause() -> float:
 func _roll_damage(enemy: GangMember) -> int:
 	var hit := member.strength * randf_range(1.7, 2.7)
 	return maxi(1, roundi(hit / (1.0 + enemy.defense * 0.05)))
+
+func _attack(target: Unit) -> void:
+	target.take_damage(_roll_damage(target.member))
+	if not target.is_alive and member.register_kill(target.member) > 0:
+		_update_name()
+		_update_hp()
+		_show_level_up()
+
+func _show_level_up() -> void:
+	# Tekst die boven het hoofd omhoog zweeft
+	var label := Label.new()
+	label.text = "Level %d!" % member.level
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.size = Vector2(100, 24)
+	label.position = Vector2(-50, -62)
+	label.z_index = 2
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_color", Color("ffd76a"))
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 6)
+	add_child(label)
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", -90.0, 1.4)
+	tween.tween_callback(label.queue_free)
+
+func _update_name() -> void:
+	name_label.text = member.first_name
+	if member.level > 1:
+		name_label.text += " %d" % member.level
 
 func take_damage(amount: int) -> void:
 	member.health = maxi(0, member.health - amount)

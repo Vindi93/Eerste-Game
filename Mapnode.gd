@@ -15,19 +15,17 @@ var troop_count: int:
 var unmoved_count: int:
 	get: return troops.reduce(func(total, m): return total + int(not m.has_moved), 0)
 
-## De personages die bij een zet van dit aantal op pad gaan: de gezondste eerst
-func next_to_move(amount: int) -> Array[GangMember]:
-	var ready := troops.filter(func(m): return not m.has_moved)
-	ready.sort_custom(func(a, b): return a.health > b.health)
-	return ready.slice(0, amount)
+## De personages die nog mogen bewegen, de gezondste eerst
+func movable_troops() -> Array[GangMember]:
+	var movable := troops.filter(func(m): return not m.has_moved)
+	movable.sort_custom(func(a, b): return a.health > b.health)
+	return movable
 
-## Haalt personages van de tegel. Zij hebben daarmee deze beurt bewogen.
-func take_troops(amount: int) -> Array[GangMember]:
-	var taken := next_to_move(amount)
-	for m in taken:
+## Haalt deze personages van de tegel. Zij hebben daarmee deze beurt bewogen.
+func take_troops(members: Array[GangMember]) -> void:
+	for m in members:
 		m.has_moved = true
 		troops.erase(m)
-	return taken
 
 func add_troops(list: Array[GangMember]) -> void:
 	troops.append_array(list)
