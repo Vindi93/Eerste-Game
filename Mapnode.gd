@@ -9,6 +9,8 @@ extends Resource
 		owner = value
 @export var troops: Array[GangMember] = []   # de personages op deze tegel
 @export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
+@export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
+@export var patients: Array[GangMember] = []   # opgenomen in dit ziekenhuis, zij vechten en bewegen niet mee
 @export var progress: int = 0       # beurten die de eigenaar al op een nieuwe rekruut wacht
 
 var troop_count: int:
@@ -44,7 +46,29 @@ func regenerate(min_amount: int, max_amount: int) -> void:
 
 ## Wie hier in de gym mee kan trainen: wie er het langst staat, gaat voor
 func trainees() -> Array[GangMember]:
-	return troops.filter(func(m): return m.can_train()).slice(0, Building.GYM_SPOTS)
+	return troops.filter(func(m): return m.can_train()).slice(0, Building.at_level(Building.GYM_SPOTS, level))
+
+## Bedden waar nog iemand naartoe gestuurd kan worden
+var free_beds: int:
+	get: return Building.at_level(Building.HOSPITAL_BEDS, level) - patients.size()
+
+## Een beurt in het ziekenhuis. Patiënten liggen in een bed, en de zwaarst gewonde troepen op
+## deze tegel krijgen de bedden die over zijn. De rest herstelt gewoon. Wie genezen is, staat
+## daarna bij de troepen op deze tegel. Geeft terug welke patiënten dat zijn.
+func treat(min_amount: int, max_amount: int) -> Array[GangMember]:
+	var wounded := troops.filter(func(m): return m.is_wounded)
+	wounded.sort_custom(func(a, b): return a.health_ratio() < b.health_ratio())
+	var in_bed := patients + wounded.slice(0, maxi(0, free_beds))
+	for m in in_bed:
+		m.heal(randi_range(Building.at_level(Building.HOSPITAL_MIN, level), Building.at_level(Building.HOSPITAL_MAX, level)))
+	for m in troops:
+		if m not in in_bed:
+			m.heal(randi_range(min_amount, max_amount))
+	var healed := patients.filter(func(m): return not m.is_wounded)
+	for m in healed:
+		patients.erase(m)
+	add_troops(healed)
+	return healed
 
 ## Hoe gezond de personages op deze tegel gemiddeld zijn, van 0 tot 1
 func average_health_ratio() -> float:
