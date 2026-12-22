@@ -201,7 +201,7 @@ func _fill() -> void:
 
 	box = _add_section("The Don")
 	_add_row(box, _make_figure({"rank": GangMember.Rank.DON}), "Every gang has one Don: the boss, and the strongest fighter at the start. A Don starts at level %d, with %s." % [GangMember.DON_START_LEVEL, _bonus_text(GangMember.Rank.DON)])
-	_add_text(box, "If a Don falls, the Underboss takes over and gets the Don's bonuses. Without an Underboss, the Capo with the most aura takes over, and a Soldier fills that Capo's place.")
+	_add_text(box, "If a Don falls, the Underboss takes over and gets the Don's bonuses. Without an Underboss, the Capo with the most aura takes over, and a Soldier becomes Capo in their place. The same happens if an Underboss takes over and there is no Capo left. Without Soldiers, a Runner of level %d or higher can become Capo." % GangMember.RANK_LEVELS[GangMember.Rank.SOLDIER])
 	_add_text(box, "Without an Underboss or Capo, nobody can take over. The gang falls apart: everyone leaves and all its blocks become free. This counts for rivals and for you, so always keep a Capo alive.")
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
