@@ -11,6 +11,7 @@ extends RefCounted
 
 const MAFIA := "mafia"
 const BIKERS := "bikers"
+const YAKUZA := "yakuza"
 
 const INFO := {
 	MAFIA: {
@@ -19,8 +20,8 @@ const INFO := {
 		"stats": {},
 		"factors": {"income": 1.3, "upgrade_cost": 0.8, "recruit_cost": 1.25},
 	},
-	"yakuza": {
-		"name": "Yakuza", "color": Color("df4a42"),
+	YAKUZA: {
+		"name": "Yakuza", "club": "Iron Koi", "color": Color("df4a42"),
 		"motto": "Few in number, but trained and well armed.",
 		"stats": {"speed": 2, "defense": 2},
 		"factors": {"weapon_cost": 0.75, "start_troops": 0.8, "recruit_cost": 1.25},
