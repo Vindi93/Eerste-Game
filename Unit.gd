@@ -8,6 +8,7 @@ const PERSONAL_SPACE := 50.0   # binnen deze afstand duwen eenheden elkaar opzij
 const HEIGHT_FACTOR := 0.62     # figuurtjes zijn hoger dan breed, dus boven elkaar is meer ruimte nodig
 const PUSH_SPEED := 200.0
 const BAR_WIDTH := 44.0
+const DON_SCALE := 1.4
 
 var member: GangMember
 var gang: Gang
@@ -26,6 +27,10 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	gang = g
 	battle = in_battle
 	figure.show_member(member, gang.color)
+	if member.is_don:
+		# Groter, met de voeten op dezelfde hoogte
+		figure.scale = Vector2.ONE * DON_SCALE
+		figure.position.y = -Figure.FEET * (DON_SCALE - 1.0)
 	_update_name()
 	_update_hp()
 
@@ -96,7 +101,7 @@ func _show_level_up() -> void:
 	tween.tween_callback(label.queue_free)
 
 func _update_name() -> void:
-	name_label.text = member.first_name
+	name_label.text = member.short_name
 	if member.level > 1:
 		name_label.text += " %d" % member.level
 

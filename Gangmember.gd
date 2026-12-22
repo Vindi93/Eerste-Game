@@ -26,8 +26,20 @@ const LOOK_OPTIONS := {
 
 const MAX_LEVEL := 20
 
+# De hiërarchie. De Don staat bovenaan en wordt niet bevorderd, maar opgevolgd.
+enum Rank { RUNNER = 1, SOLDIER, CAPO, UNDERBOSS, DON }
+const RANK_NAMES := {
+	Rank.RUNNER: "Loopjongen", Rank.SOLDIER: "Soldaat", Rank.CAPO: "Capo",
+	Rank.UNDERBOSS: "Onderbaas", Rank.DON: "Don",
+}
+const RANK_LEVELS := {Rank.SOLDIER: 2, Rank.CAPO: 4, Rank.UNDERBOSS: 7}   # level dat nodig is
+# Wat een rang in totaal extra geeft: levenspunten, en punten kracht, snelheid en verdediging
+const RANK_HEALTH := {Rank.RUNNER: 0, Rank.SOLDIER: 10, Rank.CAPO: 20, Rank.UNDERBOSS: 35, Rank.DON: 80}
+const RANK_STATS := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBOSS: 3, Rank.DON: 5}
+const DON_START_LEVEL := 5
+
 @export var name: String = "Onbekend"
-@export var rank: int = 1
+@export var rank: int = Rank.RUNNER
 @export var level: int = 1
 @export var xp: int = 0           # ervaring sinds het laatste level
 @export var kills: int = 0        # hoeveel vijanden dit personage versloeg
@@ -71,6 +83,14 @@ static func recruit(used_names: Array[String] = []) -> GangMember:
 		m.look[key] = randi() % LOOK_OPTIONS[key]
 	return m
 
+## Maakt de baas waarmee een bende begint
+static func create_don(used_names: Array[String] = []) -> GangMember:
+	var don := recruit(used_names)
+	while don.level < DON_START_LEVEL:
+		don._level_up()
+	don.set_rank(Rank.DON)
+	return don
+
 func _adjust(stat: String, points: int) -> void:
 	# Eén punt kracht, snelheid of verdediging weegt ongeveer even zwaar als 6 levenspunten
 	set(stat, get(stat) + points * (6 if stat == "max_health" else 1))
@@ -80,6 +100,32 @@ func health_ratio() -> float:
 
 func heal(amount: int) -> void:
 	health = mini(max_health, health + amount)
+
+# ---------- Rangen ----------
+
+var is_don: bool:
+	get: return rank == Rank.DON
+
+var rank_name: String:
+	get: return RANK_NAMES[rank]
+
+## Korte naam voor in het gevecht en in meldingen
+var short_name: String:
+	get: return "Don " + first_name if is_don else first_name
+
+## Of het level hoog genoeg is voor de volgende rang
+func is_ready_for_promotion() -> bool:
+	return rank < Rank.UNDERBOSS and level >= RANK_LEVELS[rank + 1]
+
+func set_rank(new_rank: int) -> void:
+	var extra_health: int = RANK_HEALTH[new_rank] - RANK_HEALTH[rank]
+	var extra_stats: int = RANK_STATS[new_rank] - RANK_STATS[rank]
+	rank = new_rank
+	max_health += extra_health
+	health += extra_health
+	strength += extra_stats
+	speed += extra_stats
+	defense += extra_stats
 
 # ---------- Ervaring en levels ----------
 
@@ -91,7 +137,7 @@ func register_kill(enemy: GangMember) -> int:
 	kills += 1
 	if level >= MAX_LEVEL:
 		return 0
-	xp += 40 + 20 * enemy.level   # een vijand van een hoger level levert meer op
+	xp += 40 + 20 * enemy.level + 20 * (enemy.rank - 1)   # hoger level of hogere rang levert meer op
 	var gained := 0
 	while level < MAX_LEVEL and xp >= xp_for_next_level():
 		xp -= xp_for_next_level()
@@ -109,7 +155,9 @@ func _level_up() -> void:
 	# Eén andere waarde stijgt ook. Waar het personage al goed in is, stijgt het vaakst.
 	var stats := ["strength", "speed", "defense"]
 	var weights := PackedFloat32Array(stats.map(func(stat): return float(get(stat) * get(stat))))
-	var stat: String = stats[RandomNumberGenerator.new().rand_weighted(weights)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = randi()
+	var stat: String = stats[rng.rand_weighted(weights)]
 	set(stat, get(stat) + 1)
 
 func xp_text() -> String:
@@ -126,6 +174,7 @@ func add_lore(text: String) -> void:
 func to_save_data() -> Dictionary:
 	return {
 		"name": name,
+		"rank": rank,
 		"level": level,
 		"xp": xp,
 		"kills": kills,
@@ -142,7 +191,8 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	# JSON kent alleen kommagetallen, daarom overal int()
 	var m := GangMember.new()
 	m.name = data.name
-	# Spellen van voor de levels hebben deze drie nog niet
+	# Spellen van voor de levels hebben deze waarden nog niet
+	m.rank = int(data.get("rank", Rank.RUNNER))
 	m.level = int(data.get("level", 1))
 	m.xp = int(data.get("xp", 0))
 	m.kills = int(data.get("kills", 0))

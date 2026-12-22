@@ -2,10 +2,13 @@ class_name Roster
 extends ColorRect
 
 ## Scherm met alle personages uit een groep: hun portret, naam en waarden.
+## promotion_status(member) geeft terug wat er met de volgende rang kan:
+## "" = nog niet, "full" = geen plek vrij, "ready" = kan nu.
 
 const STATS := [["Kracht", "strength"], ["Snelheid", "speed"], ["Verdediging", "defense"]]
 
-static func create(title: String, members: Array[GangMember], gang_color: Color, screen: Vector2, on_close: Callable) -> Roster:
+static func create(title: String, members: Array[GangMember], gang_color: Color, screen: Vector2, on_close: Callable,
+		promotion_status: Callable, on_promote: Callable) -> Roster:
 	var roster := Roster.new()
 	roster.color = Color(0.08, 0.08, 0.1)
 	roster.size = screen
@@ -34,7 +37,21 @@ static func create(title: String, members: Array[GangMember], gang_color: Color,
 	list.add_theme_constant_override("separation", 10)
 	scroll.add_child(list)
 	for member in members:
-		list.add_child(make_row(member, gang_color))
+		var row := make_row(member, gang_color)
+		list.add_child(row)
+		var next_rank: String = GangMember.RANK_NAMES.get(member.rank + 1, "")
+		match promotion_status.call(member):
+			"full":
+				_info_of(row).add_child(_make_label("Klaar voor %s, maar er is geen plek vrij" % next_rank, 20, Color(0.7, 0.7, 0.75)))
+			"ready":
+				var promote := Button.new()
+				promote.text = "Bevorder tot " + next_rank
+				promote.custom_minimum_size = Vector2(0, 70)
+				promote.mouse_filter = Control.MOUSE_FILTER_PASS
+				promote.add_theme_font_size_override("font_size", 24)
+				promote.add_theme_color_override("font_color", Figure.GOLD)
+				promote.pressed.connect(on_promote.bind(member))
+				_info_of(row).add_child(promote)
 
 	var close := Button.new()
 	close.text = "Sluiten"
@@ -50,6 +67,9 @@ static func _make_label(text: String, font_size: int, color := Color.WHITE) -> L
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	return label
+
+static func _info_of(row: PanelContainer) -> Control:
+	return row.find_child("Info", true, false)
 
 ## Eén regel met portret, naam en waarden
 static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
@@ -71,15 +91,22 @@ static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
 	row.add_child(portrait)
 	var figure := Figure.new()
 	figure.position = Vector2(40, 58)
-	figure.scale = Vector2.ONE * 1.6
+	figure.scale = Vector2.ONE * (1.8 if member.is_don else 1.5)
 	figure.show_member(member, gang_color)
 	portrait.add_child(figure)
 
 	var info := VBoxContainer.new()
+	info.name = "Info"
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(info)
-	info.add_child(_make_label(member.name, 28))
+	var heading := HBoxContainer.new()
+	info.add_child(heading)
+	var name_label := _make_label(member.name, 28)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(name_label)
+	heading.add_child(_make_label(member.rank_name, 22,
+		Figure.GOLD if member.rank > GangMember.Rank.RUNNER else Color(0.6, 0.6, 0.65)))
 	info.add_child(_make_label("Level %d, %s, ervaring %s" % [member.level, member.kills_text(), member.xp_text()], 20, Color("ffd76a")))
 	info.add_child(_make_label("Leven %d van %d" % [member.health, member.max_health], 22,
 		Color.RED.lerp(Color.GREEN, member.health_ratio()).lightened(0.35)))

@@ -130,11 +130,15 @@ func _show_summary() -> bool:
 	box.z_index = 3
 	add_child(box)
 	if not fallen.is_empty():
-		var names := fallen.map(func(m): return m.first_name)
+		var names := fallen.map(func(m): return m.short_name)
 		box.add_child(_make_summary_label("Gevallen: " + ", ".join(names), Color(1, 0.6, 0.55)))
 	if not risen.is_empty():
-		var names := risen.map(func(m): return "%s (%d)" % [m.first_name, m.level])
+		var names := risen.map(func(m): return "%s (%d)" % [m.short_name, m.level])
 		box.add_child(_make_summary_label("Level omhoog: " + ", ".join(names), Color("ffd76a")))
+	var enemy := defender_gang if attacker_gang.is_player else attacker_gang
+	var enemies := _defenders if attacker_gang.is_player else _attackers
+	if enemies.any(func(m): return m.is_don and m.health <= 0):
+		box.add_child(_make_summary_label("De Don van de %s is gevallen!" % enemy.gang_name, Color.WHITE))
 	return box.get_child_count() > 0
 
 func _make_summary_label(text: String, color: Color) -> Label:
