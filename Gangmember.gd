@@ -24,8 +24,13 @@ const LOOK_OPTIONS := {
 	"skin": 6, "hair": 6, "hair_color": 7, "hat": 6, "hat_color": 6, "pants": 5, "glasses": 4, "beard": 4,
 }
 
+const MAX_LEVEL := 20
+
 @export var name: String = "Onbekend"
 @export var rank: int = 1
+@export var level: int = 1
+@export var xp: int = 0           # ervaring sinds het laatste level
+@export var kills: int = 0        # hoeveel vijanden dit personage versloeg
 @export var max_health: int = 100
 @export var health: int = 100
 @export var strength: int = 10    # hoe hard elke klap aankomt
@@ -76,6 +81,43 @@ func health_ratio() -> float:
 func heal(amount: int) -> void:
 	health = mini(max_health, health + amount)
 
+# ---------- Ervaring en levels ----------
+
+func xp_for_next_level() -> int:
+	return level * 100
+
+## Verwerkt een verslagen vijand. Geeft terug hoeveel levels het personage steeg.
+func register_kill(enemy: GangMember) -> int:
+	kills += 1
+	if level >= MAX_LEVEL:
+		return 0
+	xp += 40 + 20 * enemy.level   # een vijand van een hoger level levert meer op
+	var gained := 0
+	while level < MAX_LEVEL and xp >= xp_for_next_level():
+		xp -= xp_for_next_level()
+		_level_up()
+		gained += 1
+	if level >= MAX_LEVEL:
+		xp = 0
+	return gained
+
+func _level_up() -> void:
+	level += 1
+	var extra_health := randi_range(4, 8)
+	max_health += extra_health
+	health += extra_health
+	# Eén andere waarde stijgt ook. Waar het personage al goed in is, stijgt het vaakst.
+	var stats := ["strength", "speed", "defense"]
+	var weights := PackedFloat32Array(stats.map(func(stat): return float(get(stat) * get(stat))))
+	var stat: String = stats[RandomNumberGenerator.new().rand_weighted(weights)]
+	set(stat, get(stat) + 1)
+
+func xp_text() -> String:
+	return "hoogste level" if level >= MAX_LEVEL else "%d/%d" % [xp, xp_for_next_level()]
+
+func kills_text() -> String:
+	return "1 kill" if kills == 1 else "%d kills" % kills
+
 func add_lore(text: String) -> void:
 	lore_entries.append(text)
 
@@ -84,6 +126,9 @@ func add_lore(text: String) -> void:
 func to_save_data() -> Dictionary:
 	return {
 		"name": name,
+		"level": level,
+		"xp": xp,
+		"kills": kills,
 		"max_health": max_health,
 		"health": health,
 		"strength": strength,
@@ -97,6 +142,10 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	# JSON kent alleen kommagetallen, daarom overal int()
 	var m := GangMember.new()
 	m.name = data.name
+	# Spellen van voor de levels hebben deze drie nog niet
+	m.level = int(data.get("level", 1))
+	m.xp = int(data.get("xp", 0))
+	m.kills = int(data.get("kills", 0))
 	m.max_health = int(data.max_health)
 	m.health = int(data.health)
 	m.strength = int(data.strength)

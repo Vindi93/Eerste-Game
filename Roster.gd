@@ -34,7 +34,7 @@ static func create(title: String, members: Array[GangMember], gang_color: Color,
 	list.add_theme_constant_override("separation", 10)
 	scroll.add_child(list)
 	for member in members:
-		list.add_child(_make_row(member, gang_color))
+		list.add_child(make_row(member, gang_color))
 
 	var close := Button.new()
 	close.text = "Sluiten"
@@ -51,7 +51,8 @@ static func _make_label(text: String, font_size: int, color := Color.WHITE) -> L
 	label.add_theme_color_override("font_color", color)
 	return label
 
-static func _make_row(member: GangMember, gang_color: Color) -> PanelContainer:
+## Eén regel met portret, naam en waarden
+static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS   # zodat je overal kunt scrollen
 	var style := StyleBoxFlat.new()
@@ -79,6 +80,7 @@ static func _make_row(member: GangMember, gang_color: Color) -> PanelContainer:
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(info)
 	info.add_child(_make_label(member.name, 28))
+	info.add_child(_make_label("Level %d, %s, ervaring %s" % [member.level, member.kills_text(), member.xp_text()], 20, Color("ffd76a")))
 	info.add_child(_make_label("Leven %d van %d" % [member.health, member.max_health], 22,
 		Color.RED.lerp(Color.GREEN, member.health_ratio()).lightened(0.35)))
 

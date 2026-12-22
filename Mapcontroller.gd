@@ -40,7 +40,8 @@ var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan
 var menu_button: Button
 var menu_ui: Control
 var roster_button: Button
-var move_names_label: Label
+var move_rows: Dictionary = {}   # personage -> regel in het verplaatsscherm
+var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
 
 signal turn_started(gang: Gang)
 
@@ -401,7 +402,7 @@ func _on_roster_pressed() -> void:
 	if selected_pos != Vector2i(-1, -1):
 		members = nodes[selected_pos].troops.duplicate()
 		title = "Op deze tegel"
-	members.sort_custom(func(a, b): return a.name < b.name)
+	members.sort_custom(func(a, b): return a.level > b.level if a.level != b.level else a.name < b.name)
 	_hide_menu()
 	menu_ui = Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu)
 	add_child(menu_ui)
@@ -446,16 +447,16 @@ func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
 	var available = nodes[from].unmoved_count   # alleen troepen die nog niet bewogen hebben
 	if available <= 0:
 		return
-	_pending_move = {"from": from, "to": to, "max": available}
-	_show_move_ui(available, nodes[to].owner != null and nodes[to].owner != current_gang)
+	_pending_move = {"from": from, "to": to}
+	_show_move_ui(nodes[from].movable_troops(), nodes[to].owner != null and nodes[to].owner != current_gang)
 
-func _show_move_ui(max_amount: int, is_attack: bool) -> void:
+func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	if move_ui:
 		move_ui.queue_free()
 	var screen := get_viewport_rect().size
 
 	move_ui = PanelContainer.new()
-	move_ui.custom_minimum_size = Vector2(min(520.0, screen.x - 40), 0)
+	move_ui.custom_minimum_size = Vector2(min(660.0, screen.x - 40), 0)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.12, 0.12, 0.16)
 	style.border_color = current_gang.color
@@ -474,33 +475,45 @@ func _show_move_ui(max_amount: int, is_attack: bool) -> void:
 	margin.add_child(vbox)
 
 	var title = Label.new()
-	title.text = "Hoeveel troepen aanvallen?" if is_attack else "Hoeveel troepen verplaatsen?"
+	title.text = "Wie gaan er aanvallen?" if is_attack else "Wie gaan er mee?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
 	vbox.add_child(title)
 
 	amount_label = Label.new()
-	amount_label.text = str(max_amount)
 	amount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	amount_label.add_theme_font_size_override("font_size", 48)
+	amount_label.add_theme_font_size_override("font_size", 36)
 	vbox.add_child(amount_label)
 
-	move_names_label = Label.new()
-	move_names_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	move_names_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	move_names_label.custom_minimum_size = Vector2(0, 62)   # twee regels, zodat het paneel niet verspringt
-	move_names_label.add_theme_font_size_override("font_size", 22)
-	move_names_label.modulate = Color(1, 1, 1, 0.75)
-	vbox.add_child(move_names_label)
-
 	amount_slider = HSlider.new()
-	amount_slider.min_value = 1
-	amount_slider.max_value = max_amount
+	amount_slider.min_value = 0
+	amount_slider.max_value = movable.size()
 	amount_slider.step = 1
-	amount_slider.value = max_amount
+	amount_slider.value = movable.size()
 	amount_slider.custom_minimum_size = Vector2(0, 60)
 	amount_slider.value_changed.connect(_on_slider_changed)
 	vbox.add_child(amount_slider)
+
+	# Tikken op een personage zet het aan of uit
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.mouse_filter = Control.MOUSE_FILTER_PASS
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	move_rows.clear()
+	for member in movable:
+		var row := Roster.make_row(member, current_gang.color)
+		var button := Button.new()
+		button.flat = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.mouse_filter = Control.MOUSE_FILTER_PASS   # zo kun je ook op een regel beginnen met scrollen
+		button.pressed.connect(_toggle_chosen.bind(member))
+		row.add_child(button)
+		list.add_child(row)
+		move_rows[member] = row
 
 	var buttons = HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 16)
@@ -522,7 +535,14 @@ func _show_move_ui(max_amount: int, is_attack: bool) -> void:
 	confirm_button.pressed.connect(_on_confirm_move)
 	buttons.add_child(confirm_button)
 
-	_on_slider_changed(max_amount)
+	chosen = movable
+	_update_chosen()
+
+	# De lijst krijgt de hoogte van zijn regels, tot ongeveer de helft van het scherm
+	await get_tree().process_frame
+	if not is_instance_valid(scroll):
+		return
+	scroll.custom_minimum_size.y = minf(list.get_combined_minimum_size().y, screen.y * 0.5)
 
 	# Paneel midden op het scherm zetten (na één frame is de grootte bekend)
 	await get_tree().process_frame
@@ -530,22 +550,37 @@ func _show_move_ui(max_amount: int, is_attack: bool) -> void:
 		move_ui.position = (screen - move_ui.size) / 2.0
 
 func _on_slider_changed(value: float) -> void:
-	amount_label.text = str(int(value))
-	# Laten zien wie er op pad gaan
-	var names: Array = nodes[_pending_move.from].next_to_move(int(value)).map(func(m): return m.first_name)
-	var text := ", ".join(names.slice(0, 6))
-	if names.size() > 6:
-		text += " en nog %d" % (names.size() - 6)
-	move_names_label.text = text
+	# Snel kiezen: de gezondste personages gaan mee
+	chosen = nodes[_pending_move.from].movable_troops().slice(0, int(value))
+	_update_chosen()
+
+func _toggle_chosen(member: GangMember) -> void:
+	if member in chosen:
+		chosen.erase(member)
+	else:
+		chosen.append(member)
+	amount_slider.set_value_no_signal(chosen.size())
+	_update_chosen()
+
+func _update_chosen() -> void:
+	amount_label.text = "%d van %d" % [chosen.size(), move_rows.size()]
+	confirm_button.disabled = chosen.is_empty()
+	for member in move_rows:
+		var selected: bool = member in chosen
+		var row: PanelContainer = move_rows[member]
+		row.modulate = Color.WHITE if selected else Color(1, 1, 1, 0.45)
+		var style: StyleBoxFlat = row.get_theme_stylebox("panel")
+		style.border_color = current_gang.color
+		style.set_border_width_all(3 if selected else 0)
 
 func _on_confirm_move() -> void:
-	if _pending_move.is_empty():
+	if _pending_move.is_empty() or chosen.is_empty():
 		return
-	var amount = int(amount_slider.value)
+	var moving := chosen
 	var from: Vector2i = _pending_move.from
 	var to: Vector2i = _pending_move.to
 	_hide_move_ui()
-	await _move_troops(from, to, amount)
+	await _move_troops(from, to, moving)
 	_check_game_over()
 
 func _hide_move_ui(reset_selection: bool = true) -> void:
@@ -572,27 +607,26 @@ func _unhandled_input(event: InputEvent) -> void:
 func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 	return (a - b).abs().length_squared() == 1
 
-func _move_troops(from: Vector2i, to: Vector2i, amount: int) -> void:
+func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> void:
 	var from_node: MapNode = nodes[from]
 	var to_node: MapNode = nodes[to]
 
-	amount = min(amount, from_node.unmoved_count)
-	if amount <= 0:
+	if moving.is_empty():
 		return
 
 	unsaved = true
 	menu_button.visible = false   # niet opslaan terwijl er nog een zet bezig is
 	# De characters vertrekken in beide gevallen van de begintegel
-	var moving: Array[GangMember] = from_node.take_troops(amount)
+	from_node.take_troops(moving)
 
 	# Eigen, lege of onbewaakte tegel: gewoon verplaatsen
 	if to_node.owner == null or to_node.owner == current_gang or to_node.troop_count == 0:
 		to_node.owner = current_gang
 		to_node.add_troops(moving)
-		print("Verplaatst ", amount, " troepen naar ", to)
+		print("Verplaatst ", moving.size(), " troepen naar ", to)
 	# Vijandige tegel: gevecht, en wachten tot het klaar is
 	else:
-		print("Aanval op ", to, " met ", amount, " troepen")
+		print("Aanval op ", to, " met ", moving.size(), " troepen")
 		await _run_battle(current_gang, to_node, moving)
 
 	menu_button.visible = current_gang.is_player
@@ -857,7 +891,8 @@ func _do_ai_turn() -> void:
 		for d in dirs:
 			var to = from + d
 			if nodes.has(to):
-				await _move_troops(from, to, max(1, nodes[from].unmoved_count / 2))
+				var movable: Array[GangMember] = nodes[from].movable_troops()
+				await _move_troops(from, to, movable.slice(0, maxi(1, movable.size() / 2)))
 				break
 		if _check_game_over():
 			return

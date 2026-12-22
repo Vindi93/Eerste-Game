@@ -5,7 +5,7 @@ extends RefCounted
 ## opslag van de browser, die blijft bestaan na het sluiten en na een update.
 
 const SAVE_DIR := "user://saves"
-const VERSION := 2   # ophogen als de inhoud van een opgeslagen spel verandert
+const VERSION := 2   # ophogen als oude opgeslagen spellen omgezet moeten worden
 # Versie 1: troepen waren alleen levenspunten. Versie 2: troepen zijn personages.
 # MapController zet troepen uit versie 1 om bij het laden.
 

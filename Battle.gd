@@ -17,6 +17,7 @@ var defender_gang: Gang
 var units: Array[Unit] = []   # iedereen die nog leeft
 var _attackers: Array[GangMember] = []
 var _defenders: Array[GangMember] = []
+var _start_levels: Dictionary = {}   # personage -> level aan het begin van het gevecht
 var _finished := false
 var _title: Label
 
@@ -27,6 +28,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	defender_gang = defender
 	_attackers = attackers
 	_defenders = defenders
+	for m in attackers + defenders:
+		_start_levels[m] = m.level
 
 	var screen := get_viewport_rect().size
 
@@ -107,28 +110,40 @@ func _end_battle() -> void:
 	for u in units:
 		u.set_process(false)
 
-	var fallen := _show_fallen()
-	await get_tree().create_timer(3.0 if fallen else 1.5).timeout
+	var has_news := _show_summary()
+	await get_tree().create_timer(3.0 if has_news else 1.5).timeout
 	battle_finished.emit(winner, att_rem, def_rem)
 	queue_free()
 
-## Laat zien wie de speler voorgoed kwijt is. Geeft terug of er iemand gevallen is.
-func _show_fallen() -> bool:
+## Laat zien wie de speler voorgoed kwijt is en wie er een level steeg.
+## Geeft terug of er iets te melden was.
+func _show_summary() -> bool:
 	if not attacker_gang.is_player and not defender_gang.is_player:
 		return false
 	var own := _attackers if attacker_gang.is_player else _defenders
-	var names := own.filter(func(m): return m.health <= 0).map(func(m): return m.first_name)
-	if names.is_empty():
-		return false
+	var fallen := own.filter(func(m): return m.health <= 0)
+	var risen := _survivors(own).filter(func(m): return m.level > _start_levels[m])
+
+	var box := VBoxContainer.new()
+	box.position = Vector2(20, 82)
+	box.size.x = get_viewport_rect().size.x - 40
+	box.z_index = 3
+	add_child(box)
+	if not fallen.is_empty():
+		var names := fallen.map(func(m): return m.first_name)
+		box.add_child(_make_summary_label("Gevallen: " + ", ".join(names), Color(1, 0.6, 0.55)))
+	if not risen.is_empty():
+		var names := risen.map(func(m): return "%s (%d)" % [m.first_name, m.level])
+		box.add_child(_make_summary_label("Level omhoog: " + ", ".join(names), Color("ffd76a")))
+	return box.get_child_count() > 0
+
+func _make_summary_label(text: String, color: Color) -> Label:
 	var label := Label.new()
-	label.text = "Gevallen: " + ", ".join(names)
+	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.position = Vector2(20, 82)
-	label.size = Vector2(get_viewport_rect().size.x - 40, 60)
 	label.add_theme_font_size_override("font_size", 22)
-	label.add_theme_color_override("font_color", Color(1, 0.6, 0.55))
+	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 6)
-	add_child(label)
-	return true
+	return label
