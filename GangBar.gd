@@ -8,7 +8,7 @@ const HEIGHT := 78.0
 const PADDING := 14.0
 const FADED := Color("8a8496")
 
-var _entries: Array[Dictionary] = []   # per bende: name, color, alive, troops en income
+var _entries: Array[Dictionary] = []   # per bende: name, short, color, alive, troops en income
 var _font := FontVariation.new()
 
 func _init(width: float) -> void:
@@ -40,7 +40,13 @@ func _draw_gang(entry: Dictionary, x: float, width: float) -> void:
 
 	var left := x + 13
 	var space := width - 17
-	draw_string(ThemeDB.fallback_font, Vector2(left, 33), entry.name, HORIZONTAL_ALIGNMENT_LEFT, space, 19,
+	var title: String = entry.name
+	if entry.short != "" and _title_width(title, 19) > space:
+		title = entry.short
+	var title_size := 19
+	while title_size > 14 and _title_width(title, title_size) > space:
+		title_size -= 1
+	draw_string(ThemeDB.fallback_font, Vector2(left, 33), title, HORIZONTAL_ALIGNMENT_LEFT, space, title_size,
 		Color("5a5468") if entry.alive else FADED)
 	if not entry.alive:
 		draw_string(ThemeDB.fallback_font, Vector2(left, 60), "Defeated", HORIZONTAL_ALIGNMENT_LEFT, space, 19, FADED)
@@ -61,6 +67,9 @@ func _draw_gang(entry: Dictionary, x: float, width: float) -> void:
 	draw_string(_font, Vector2(left + 16, 61), troops, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CityMap.INK)
 	draw_string(_font, Vector2(left + 16 + _width(troops, font_size) + 8, 61), income,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("2f7d46"))
+
+func _title_width(text: String, font_size: int) -> float:
+	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 func _width(text: String, font_size: int) -> float:
 	return _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

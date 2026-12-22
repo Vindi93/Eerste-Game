@@ -7,6 +7,7 @@ extends RefCounted
 ##
 ## stats = punten die elk nieuw lid erbij krijgt (een naam uit GangMember)
 ## club = eigen naam van de bende, met een eigen pictogram in BuildingIcon (hoeft niet)
+## short = naam voor waar weinig plaats is (hoeft niet)
 ## defect = kans (0 tot 1) dat na een verloren gevecht iemand overloopt naar de winnaar (hoeft niet)
 ## factors = waarmee prijzen, inkomsten en aantallen worden vermenigvuldigd, zie FACTORS
 
@@ -49,7 +50,7 @@ const INFO := {
 		"factors": {"weapon_cost": 0.5, "upgrade_cost": 1.4},
 	},
 	MIAMI: {
-		"name": "Miami Vice", "club": "Flamingo Bay", "color": Color("f0609e"),
+		"name": "Miami Gangsters", "short": "Miami", "club": "Flamingo Bay", "color": Color("f0609e"),
 		"motto": "The best earners in the city, but nobody is loyal for long.",
 		"stats": {"loyalty": -4}, "defect": 0.5,
 		"factors": {"income": 1.5},
@@ -68,6 +69,9 @@ const STAT_NAMES := {"max_health": "health"}   # de andere waarden heten in het 
 
 static func title(type: String) -> String:
 	return INFO[type].name
+
+static func short_title(type: String) -> String:
+	return INFO.get(type, {}).get("short", "")
 
 ## Pictogram voor BuildingIcon
 static func icon(type: String) -> String:
