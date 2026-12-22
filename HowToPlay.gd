@@ -105,7 +105,7 @@ func _fill() -> void:
 	_add_text(box, "Patients do not defend the hospital. If it is taken, they flee to your villa while still wounded, or to your other troops if you lost your villa. The hospital cannot bring back the dead.")
 
 	box = _add_section("Money")
-	_add_text(box, "Your money is at the top right, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs spend their money too.")
+	_add_text(box, "Your money is at the top right, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs also save up to upgrade their buildings, and spend extra on troops and weapons when a villa is in danger.")
 	_add_point(box, "Recruit troops. Each one costs $%d, plus $%d for every member your gang already has. They arrive at your villa and can move next turn. Without a villa you cannot recruit, but a captured one works too." % [MapController.RECRUIT_PRICE, MapController.RECRUIT_PRICE_PER_MEMBER])
 	_add_point(box, "Buy melee weapons for your troops.")
 	_add_point(box, "Upgrade the buildings you own.")

@@ -19,7 +19,12 @@ const AI_MOVES := 2             # zetten per beurt voor de computer
 const AI_TRAINEES := 2          # zoveel leden laat de computer in een gym trainen
 const AI_WOUNDED := 0.5         # onder dit deel van zijn gezondheid gaat iemand naar het ziekenhuis
 const AI_ATTACK_RATIO := 1.2    # zoveel sterker wil de computer zijn voor hij aanvalt
-const AI_PURCHASES := 4         # zoveel koopt de computer hoogstens per beurt
+const AI_PURCHASES := 12        # zoveel troepen en wapens koopt de computer hoogstens per beurt
+const AI_ARMY_CHANCE := 0.5     # kans dat de computer deze beurt aan zijn leger besteedt in plaats van spaart
+const AI_ARMY_CHANCE_OUTNUMBERED := 0.7   # hetzelfde als een andere bende meer troepen heeft
+const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van een villa is een bedreiging
+# Wat een upgrade de computer per beurt waard is, naast het extra geld dat het gebouw opbrengt
+const AI_EXTRA_WORTH := {Building.VILLA: 10, Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5}
 const RECRUIT_PRICE := 40       # een nieuwe troep kost dit bedrag...
 const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al heeft
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -1169,36 +1174,101 @@ func _buy_upgrade(gang: Gang, node: MapNode) -> bool:
 	node.level += 1
 	return true
 
-## De computer kiest steeds willekeurig iets nuttigs. Is dat nog te duur, dan spaart hij ervoor.
+## De computer verdeelt zijn geld over zijn leger en zijn gebouwen. Eerst maakt hij een villa die
+## gevaar loopt weer veilig. Daarna spaart hij de ene beurt voor de upgrade die zich het snelst
+## terugverdient, en geeft hij de andere beurt ongeveer één beurt inkomsten uit aan zijn leger.
 func _spend_ai(gang: Gang) -> void:
 	for i in range(AI_PURCHASES):
-		var options := []   # [gewicht, prijs, actie]
-		var post := _recruit_post(gang)
-		if post:
-			options.append([6.0 if _is_outnumbered(gang) else 3.0, _recruit_cost(gang, post, 1), _buy_recruits.bind(gang, post, 1)])
-		for node in nodes.values():
-			if node.owner == gang and node.building != "" and node.level < Building.MAX_LEVEL:
-				var weight := 1.0 if Building.income(node.building, 1) > 0 else 0.5
-				options.append([weight, Building.upgrade_cost(node.building, node.level, gang), _buy_upgrade.bind(gang, node)])
-		var fighter := _best_unarmed(gang)
-		if fighter:
-			var type: String = Weapon.INFO.keys().pick_random()
-			options.append([2.0, _weapon_cost(gang, fighter, type), _buy_weapon.bind(gang, fighter, type)])
-		if options.is_empty():
+		var villa := _threatened_villa(gang)
+		if villa == null or not _strengthen_ai(gang, gang.money, villa):
+			break
+
+	var upgrade := _best_upgrade(gang)
+	var army_chance := AI_ARMY_CHANCE_OUTNUMBERED if _is_outnumbered(gang) else AI_ARMY_CHANCE
+	var budget := _income_of(gang)
+	if randf() >= army_chance:
+		while upgrade and _buy_upgrade(gang, upgrade):
+			upgrade = _best_upgrade(gang)
+		if upgrade:
+			return   # sparen voor de volgende upgrade
+	if upgrade == null:
+		budget = gang.money
+	for i in range(AI_PURCHASES):
+		# De eerste aankoop mag boven het budget uitkomen, anders koopt een arme bende nooit iets
+		var before := gang.money
+		if not _strengthen_ai(gang, gang.money if i == 0 else budget):
 			return
-		var weights := PackedFloat32Array(options.map(func(option): return option[0]))
-		var choice: Array = options[RandomNumberGenerator.new().rand_weighted(weights)]
-		if choice[1] > gang.money:
-			return
-		choice[2].call()
+		budget -= before - gang.money
+
+## Koopt een troep of een wapen, wat voor zijn prijs de meeste kracht geeft, voor hoogstens dit
+## bedrag. Met place komt het terecht bij de verdedigers daar.
+func _strengthen_ai(gang: Gang, limit: int, place: MapNode = null) -> bool:
+	limit = mini(limit, gang.money)
+	var group: Array[GangMember] = place.troops if place else _members_of(gang)
+	var post := place if place else _recruit_post(gang)
+	var best := Callable()
+	var best_value := 0.0
+	if post:
+		var cost := _recruit_cost(gang, post, 1)
+		if cost <= limit:
+			# Een extra lid telt twee keer: de groep houdt het langer vol en slaat vaker
+			best = _buy_recruits.bind(gang, post, 1)
+			best_value = 2.0 / maxi(1, group.size()) / cost
+	var fighter := _best_unarmed(group)
+	if fighter:
+		var total := 0.0
+		for m in group:
+			total += _damage_of(m)
+		var unarmed := _damage_of(fighter)
+		for type in Weapon.INFO:
+			var cost := _weapon_cost(gang, fighter, type)
+			if cost > limit:
+				continue
+			fighter.weapon = type
+			var value := (_damage_of(fighter) - unarmed) / total / cost
+			fighter.weapon = ""
+			if value > best_value:
+				best = _buy_weapon.bind(gang, fighter, type)
+				best_value = value
+	return best.is_valid() and best.call()
+
+## Het eigen gebouw waarvan de upgrade zich het snelst terugverdient, of null als alles al op het
+## hoogste level is.
+func _best_upgrade(gang: Gang) -> MapNode:
+	var best: MapNode = null
+	var best_turns := INF
+	for node in nodes.values():
+		if node.owner != gang or node.building == "" or node.level >= Building.MAX_LEVEL:
+			continue
+		var gain: int = Building.income(node.building, node.level + 1, gang) - Building.income(node.building, node.level, gang)
+		gain += AI_EXTRA_WORTH.get(node.building, 0)
+		var turns := float(Building.upgrade_cost(node.building, node.level, gang)) / gain
+		if turns < best_turns:
+			best = node
+			best_turns = turns
+	return best
+
+## Een eigen villa waar vlakbij een groep vijanden staat die sterker is dan de verdediging, of null
+func _threatened_villa(gang: Gang) -> MapNode:
+	for node in nodes.values():
+		if node.owner != gang or node.building != Building.VILLA:
+			continue
+		var defense := _fighting_power(node.troops) / (1.0 - _cover_at(node))
+		for other in nodes.values():
+			if other.owner == null or other.owner == gang:
+				continue
+			var step: Vector2i = (other.position - node.position).abs()
+			if step.x + step.y <= AI_THREAT_DISTANCE and _fighting_power(other.troops) > defense:
+				return node
+	return null
 
 func _is_outnumbered(gang: Gang) -> bool:
 	var own := _members_of(gang).size()
 	return gangs.any(func(other): return _members_of(other).size() > own)
 
-func _best_unarmed(gang: Gang) -> GangMember:
+func _best_unarmed(members: Array[GangMember]) -> GangMember:
 	var best: GangMember = null
-	for m in _members_of(gang):
+	for m in members:
 		if m.weapon == "" and (best == null or m.level > best.level):
 			best = m
 	return best
@@ -1597,8 +1667,12 @@ func _fighting_power(members: Array[GangMember]) -> float:
 	for m in members:
 		aura = maxi(aura, m.aura)
 		health += m.health * (1.0 + m.defense * 0.05) / (1.0 - m.dodge_chance()) / (1.0 - m.intimidation())
-		damage += m.hit_strength / (1.4 - minf(m.hit_speed, 25) * 0.04)
+		damage += _damage_of(m)
 	return health * damage * (1.0 + aura * Unit.AURA_DAMAGE)
+
+## Hoeveel schade iemand ongeveer uitdeelt: hoe hard en hoe vaak hij slaat
+func _damage_of(member: GangMember) -> float:
+	return member.hit_strength / (1.4 - minf(member.hit_speed, 25) * 0.04)
 
 ## Wie de computer mag verplaatsen. De Don blijft waar hij is, en in het ziekenhuis en de
 ## gym blijven gewonden en een paar trainende leden staan. Wie in de nachtclub opvalt, blijft ook.
