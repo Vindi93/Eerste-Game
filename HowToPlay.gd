@@ -120,6 +120,15 @@ func _fill() -> void:
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
 	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
 
+	box = _add_section("Arenas and objects")
+	_add_text(box, "Every building has its own arena, with objects on the floor. A fighter who passes one picks it up. Some are thrown at an enemy from a distance, others hit harder than fists until they break. If someone falls, the object drops and anyone can take it.")
+	for place in Prop.PLACES:
+		var kinds: Array = Prop.PLACES[place]
+		_add_row(box, _make_props(kinds), "%s: %s to throw, %s to swing (+%d strength, breaks after %d hits)." % [
+			Building.title(place) if place != "" else "Any other block", Prop.title(kinds[0]).to_lower(),
+			Prop.title(kinds[1]).to_lower(), Prop.INFO[kinds[1]].strength, Prop.INFO[kinds[1]].hits])
+	_add_text(box, "People with a better weapon of their own keep using that, but they still throw things.")
+
 	box = _add_section("Your troops")
 	_add_text(box, "Every troop is a unique person with their own name, look and stats. You can see their strong points:")
 	_add_row(box, _make_figure({"max_health": 140}), "Health: how much damage they can take. A wider body means more health.")
@@ -237,6 +246,19 @@ func _make_tile(values: Dictionary) -> Control:
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map.change(Vector2i.ZERO, {"look": 1}.merged(values, true))
 	frame.add_child(map)
+	return frame
+
+## Voorwerpen uit een arena, onder elkaar
+func _make_props(kinds: Array) -> Control:
+	var frame := ColorRect.new()
+	frame.color = BattleGround.STREET
+	frame.custom_minimum_size = Vector2(TILE, 40 * kinds.size() + 8)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in range(kinds.size()):
+		var prop := Prop.new(kinds[i])
+		prop.position = Vector2(TILE / 2 - (5 if Prop.is_throwable(kinds[i]) else 11) * 1.6, 24 + 40 * i)
+		prop.scale = Vector2.ONE * 1.6
+		frame.add_child(prop)
 	return frame
 
 ## Een voorbeeldpersonage dat alleen in de gegeven waarden van het gemiddelde afwijkt

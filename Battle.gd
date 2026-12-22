@@ -16,6 +16,8 @@ const CELL := Vector2(66, 90)  # ruimte per eenheid in de beginopstelling
 const HOLD_BELOW := 0.6        # vanaf zo weinig mensen vergeleken met de vijand...
 const CHARGE_ABOVE := 0.85     # ...tot het weer bijna gelijk is
 const TACTICS_TIME := 0.5
+const MAX_PROP_PAIRS := 7
+const THROW_SPEED := 700.0
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
 var attacker_gang: Gang
@@ -36,10 +38,11 @@ var _line_radius := 0.0
 var _tactics_wait := 0.0
 var _shout_wait := 0.0
 var _unit_scale := 1.0
+var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
 
 var unit_scene = preload("res://Unit.tscn")
 
-func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0) -> void:
+func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0, place := "") -> void:
 	_cover = cover
 	attacker_gang = attacker
 	defender_gang = defender
@@ -50,7 +53,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	var screen := get_viewport_rect().size
 
-	add_child(BattleGround.new(screen, TOP - 70))
+	add_child(BattleGround.new(screen, TOP - 70, place))
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
@@ -82,6 +85,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	units.shuffle()
 	for unit in units:
 		move_child(unit, -1)
+	_scatter_props(place)
 
 	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
 
@@ -127,6 +131,53 @@ func figure_frame_time() -> float:
 func keep_inside(pos: Vector2) -> Vector2:
 	var screen := get_viewport_rect().size
 	return pos.clamp(Vector2(30, TOP), Vector2(screen.x - 30, screen.y - BOTTOM))
+
+# ---------- Voorwerpen ----------
+
+## Voorwerpen die bij de plek passen, in spiegelbeeld zodat beide kanten er evenveel aan hebben
+func _scatter_props(place: String) -> void:
+	var pairs := clampi((_attackers.size() + _defenders.size()) / 8, 1, MAX_PROP_PAIRS)
+	var screen := get_viewport_rect().size
+	var kinds: Array = Prop.PLACES[place]
+	var first := randi()
+	for i in range(pairs):
+		var type: String = kinds[(first + i) % kinds.size()]
+		var x := screen.x * randf_range(0.27, 0.42)
+		var y := lerpf(TOP + 20, screen.y - BOTTOM, (i + randf_range(0.2, 0.8)) / pairs)
+		if pairs <= 2:
+			y = lerpf(TOP, y, 0.5)   # kleine groepen staan bovenaan
+		drop_prop(Prop.new(type), Vector2(x, y))
+		drop_prop(Prop.new(type), Vector2(screen.x - x, y))
+
+func drop_prop(prop: Prop, place: Vector2) -> void:
+	prop.position = place
+	prop.scale = Vector2.ONE * _unit_scale
+	prop.claimed_by = null
+	add_child(prop)
+	props.append(prop)
+
+## Haalt een voorwerp van de grond. Wie het pakt, bewaart het zelf.
+func take_prop(prop: Prop) -> void:
+	props.erase(prop)
+	remove_child(prop)
+
+## Laat een voorwerp met een boog van hand naar hand vliegen
+func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
+	add_child(prop)
+	prop.scale = Vector2.ONE * _unit_scale
+	prop.z_index = 2
+	var start := from.position
+	var flight := clampf(start.distance_to(target.position) / THROW_SPEED, 0.15, 0.8)
+	var tween := prop.create_tween()
+	tween.tween_method(func(f: float):
+		if is_instance_valid(target):
+			var place := start.lerp(target.position, f)
+			prop.position = place + Vector2(0, -sin(f * PI) * 50 * _unit_scale)
+		prop.rotation = f * TAU * 1.5, 0.0, 1.0, flight)
+	tween.tween_callback(func():
+		prop.queue_free()
+		if is_instance_valid(from) and is_instance_valid(target) and target.is_alive and not _finished:
+			from.hit_with_throw(target, Prop.INFO[prop.type].throw, start))
 
 # ---------- Tactiek ----------
 
