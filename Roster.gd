@@ -6,7 +6,13 @@ extends ListScreen
 ## "" = nog niet, "full" = geen plek vrij, "ready" = kan nu.
 ## options(member) geeft {"note": tekst, "buttons": [[tekst, actie, kan het nu], ...]}.
 
-const STATS := [["Strength", "strength"], ["Speed", "speed"], ["Defense", "defense"]]
+# Naam, waarde, en vanaf en tot welke waarde die opvallend goed of zwak is
+const STATS := [
+	["Strength", "strength", 12, 8], ["Speed", "speed", 12, 8], ["Defense", "defense", 12, 8],
+	["Agility", "agility", 13, 7], ["Loyalty", "loyalty", 13, 7], ["Aura", "aura", Figure.STRONG_AURA, -1],
+]
+
+const PERK_COLOR := Color("d3a6ff")
 
 static func create(title: String, members: Array[GangMember], gang_color: Color, screen: Vector2, on_close: Callable,
 		promotion_status: Callable, on_promote: Callable, options: Callable) -> Roster:
@@ -15,6 +21,8 @@ static func create(title: String, members: Array[GangMember], gang_color: Color,
 		var row := make_row(member, gang_color)
 		roster.list.add_child(row)
 		var info := _info_of(row)
+		for perk in member.perks:
+			info.add_child(make_text("%s: %s" % [Perk.title(perk), Perk.description(perk)], 20, PERK_COLOR))
 		var next_rank: String = GangMember.RANK_NAMES.get(member.rank + 1, "")
 		match promotion_status.call(member):
 			"full":
@@ -36,8 +44,8 @@ static func create(title: String, members: Array[GangMember], gang_color: Color,
 static func _info_of(row: PanelContainer) -> Control:
 	return row.find_child("Info", true, false)
 
-## Eén regel met portret, naam en waarden
-static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
+## Eén regel met portret, naam en waarden. Met name_perks staan ook de namen van de perks erbij.
+static func make_row(member: GangMember, gang_color: Color, name_perks := false) -> PanelContainer:
 	var panel := make_panel()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
@@ -86,12 +94,16 @@ static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
 	if member.weapon != "":
 		info.add_child(make_label("%s: %s" % [Weapon.title(member.weapon), Weapon.bonus_text(member.weapon)], 20, Color("8fd0ff")))
 
-	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 22)
+	var stats := GridContainer.new()
+	stats.columns = 3
+	stats.add_theme_constant_override("h_separation", 22)
+	stats.add_theme_constant_override("v_separation", 0)
 	info.add_child(stats)
 	for stat in STATS:
 		var value: int = member.get(stat[1])
 		# Opvallend goed is groen, opvallend zwak is oranje
-		var color := Color("7ee08a") if value >= 12 else Color("f0a35e") if value <= 8 else Color(0.8, 0.8, 0.85)
+		var color := Color("7ee08a") if value >= stat[2] else Color("f0a35e") if value <= stat[3] else Color(0.8, 0.8, 0.85)
 		stats.add_child(make_label("%s %d" % [stat[0], value], 22, color))
+	if name_perks and not member.perks.is_empty():
+		info.add_child(make_text(", ".join(member.perks.map(Perk.title)), 20, PERK_COLOR))
 	return panel

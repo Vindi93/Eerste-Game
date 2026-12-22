@@ -12,6 +12,12 @@ const TOP := 180.0             # ruimte voor de titel
 const BOTTOM := 70.0
 const CELL := Vector2(66, 90)  # ruimte per eenheid in de beginopstelling
 
+# Een bende die ver in de minderheid is, houdt samen de linie vast in plaats van aan te vallen
+const HOLD_BELOW := 0.6        # vanaf zo weinig mensen vergeleken met de vijand...
+const CHARGE_ABOVE := 0.85     # ...tot het weer bijna gelijk is
+const TACTICS_TIME := 0.5
+const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
+
 var attacker_gang: Gang
 var defender_gang: Gang
 var units: Array[Unit] = []   # iedereen die nog leeft
@@ -22,6 +28,14 @@ var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
 var _cover_label: Label
 var _title: Label
+var _tactic_label: Label
+var _holding: Gang = null    # de bende die de linie vasthoudt
+var _leader: Unit = null     # bij wie de linie zich verzamelt
+var _rally := Vector2.ZERO   # de plek waar dat gebeurt
+var _line_radius := 0.0
+var _tactics_wait := 0.0
+var _shout_wait := 0.0
+var _unit_scale := 1.0
 
 var unit_scene = preload("res://Unit.tscn")
 
@@ -56,9 +70,18 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_cover_label.size.x = screen.x - 40
 		add_child(_cover_label)
 
-	var unit_scale := _fitting_scale(maxi(attackers.size(), defenders.size()))
-	_spawn_side(attacker, attackers, true, unit_scale)
-	_spawn_side(defender, defenders, false, unit_scale)
+	_tactic_label = _make_summary_label("", Color.WHITE)
+	_tactic_label.position = Vector2(20, 114 if _cover > 0 else 82)
+	_tactic_label.size.x = screen.x - 40
+	add_child(_tactic_label)
+
+	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
+	_spawn_side(attacker, attackers, true, _unit_scale)
+	_spawn_side(defender, defenders, false, _unit_scale)
+	# Wie eerder in de lijst staat, beweegt net iets eerder. Door elkaar is dat eerlijk voor beide kanten.
+	units.shuffle()
+	for unit in units:
+		move_child(unit, -1)
 
 	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
 
@@ -105,12 +128,71 @@ func keep_inside(pos: Vector2) -> Vector2:
 	var screen := get_viewport_rect().size
 	return pos.clamp(Vector2(30, TOP), Vector2(screen.x - 30, screen.y - BOTTOM))
 
-func _process(_delta: float) -> void:
+# ---------- Tactiek ----------
+
+func is_holding(gang: Gang) -> bool:
+	return gang == _holding
+
+## De leider blijft altijd bij de linie, ook als hij Reckless is
+func is_leader(unit: Unit) -> bool:
+	return unit == _leader
+
+func rally_point() -> Vector2:
+	return _rally
+
+func line_radius() -> float:
+	return _line_radius
+
+## Aan welke kant van het scherm deze bende begon: -1 is links, 1 is rechts
+func home_direction(gang: Gang) -> float:
+	return -1.0 if gang == attacker_gang else 1.0
+
+func may_shout() -> bool:
+	if _shout_wait > 0:
+		return false
+	_shout_wait = SHOUT_PAUSE
+	return true
+
+func _update_tactics() -> void:
+	var sides := {attacker_gang: 0, defender_gang: 0}
+	for u in units:
+		sides[u.gang] += 1
+	var smallest := attacker_gang if sides[attacker_gang] < sides[defender_gang] else defender_gang
+	var biggest := defender_gang if smallest == attacker_gang else attacker_gang
+	var ratio: float = float(sides[smallest]) / sides[biggest]
+	if _holding != null and (_holding != smallest or ratio > CHARGE_ABOVE):
+		_holding = null
+		_tactic_label.text = ""
+	if _holding == null and ratio <= HOLD_BELOW:
+		_holding = smallest
+		_tactic_label.text = "Outnumbered! %s: hold the line!" % smallest.gang_name
+		_tactic_label.add_theme_color_override("font_color", smallest.color.lightened(0.45))
+		_choose_rally_point()
+	if _holding != null:
+		_line_radius = 26.0 * _unit_scale * sqrt(sides[_holding])
+
+## Verzamelen bij de Don of anders bij wie de meeste aura heeft, een stuk naar de eigen kant toe
+func _choose_rally_point() -> void:
+	_leader = null
+	for u in units:
+		if u.gang == _holding and (_leader == null or u.member.is_don or (not _leader.member.is_don and u.member.aura > _leader.member.aura)):
+			_leader = u
+	var width := get_viewport_rect().size.x
+	var home := width * (0.5 + home_direction(_holding) * 0.32)
+	_rally = keep_inside(Vector2(lerpf(_leader.position.x, home, 0.6), _leader.position.y))
+	_leader.shout("Hold the line!")
+
+func _process(delta: float) -> void:
 	if _finished:
 		return
+	_shout_wait -= delta
+	_tactics_wait -= delta
 	units = units.filter(func(u): return is_instance_valid(u) and u.is_alive)
 	if _survivors(_attackers).is_empty() or _survivors(_defenders).is_empty():
 		_end_battle()
+	elif _tactics_wait <= 0:
+		_tactics_wait = TACTICS_TIME
+		_update_tactics()
 
 func _survivors(members: Array[GangMember]) -> Array[GangMember]:
 	return members.filter(func(m): return m.health > 0)
@@ -130,6 +212,7 @@ func _end_battle() -> void:
 
 	if _cover_label:
 		_cover_label.hide()   # hier komt de samenvatting
+	_tactic_label.hide()
 	var has_news := _show_summary()
 	await get_tree().create_timer(3.0 if has_news else 1.5).timeout
 	battle_finished.emit(winner, att_rem, def_rem)
