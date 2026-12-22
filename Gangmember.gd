@@ -50,6 +50,8 @@ const DON_START_LEVEL := 5
 @export var defense: int = 10     # hoeveel schade het tegenhoudt
 @export var look: Dictionary = {}
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
+@export var training: int = 0     # beurten in de gym sinds de laatste verbetering
+@export var trained: int = 0      # verbeteringen die in de gym zijn gehaald
 @export var cred: int = 0
 @export var fear: int = 0
 @export var lore_entries: Array[String] = []
@@ -170,6 +172,26 @@ func xp_text() -> String:
 func kills_text() -> String:
 	return "1 kill" if kills == 1 else "%d kills" % kills
 
+# ---------- Training ----------
+
+func can_train() -> bool:
+	return trained < Building.MAX_TRAINED
+
+## Eén beurt in de gym. Geeft terug wat er beter werd, of "" als het nog niet zover is.
+func train() -> String:
+	training += 1
+	if training < Building.TRAINING_TURNS:
+		return ""
+	training = 0
+	trained += 1
+	var stat: String = ["max_health", "strength", "speed", "defense"].pick_random()
+	var before: int = get(stat)
+	_adjust(stat, 1)
+	var gained: int = get(stat) - before
+	if stat == "max_health":
+		health += gained
+	return "+%d %s" % [gained, "health" if stat == "max_health" else stat]
+
 func add_lore(text: String) -> void:
 	lore_entries.append(text)
 
@@ -187,6 +209,8 @@ func to_save_data() -> Dictionary:
 		"strength": strength,
 		"speed": speed,
 		"defense": defense,
+		"training": training,
+		"trained": trained,
 		"look": look,
 		"moved": has_moved,
 	}
@@ -205,6 +229,8 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	m.strength = int(data.strength)
 	m.speed = int(data.speed)
 	m.defense = int(data.defense)
+	m.training = int(data.get("training", 0))
+	m.trained = int(data.get("trained", 0))
 	for key in data.look:
 		m.look[key] = int(data.look[key])
 	m.has_moved = data.moved

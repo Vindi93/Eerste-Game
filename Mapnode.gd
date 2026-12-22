@@ -2,11 +2,14 @@ class_name MapNode
 extends Resource
 
 @export var position: Vector2i
-@export var owner: Gang
+@export var owner: Gang:
+	set(value):
+		if value != owner:
+			progress = 0   # een nieuwe eigenaar begint opnieuw te tellen
+		owner = value
 @export var troops: Array[GangMember] = []   # de personages op deze tegel
-@export var is_crucial: bool = false
-@export var bonus_type: String = ""
-@export var bonus_value: int = 0
+@export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
+@export var progress: int = 0       # beurten die de eigenaar al op een nieuwe rekruut wacht
 
 var troop_count: int:
 	get: return troops.size()
@@ -38,6 +41,10 @@ func set_all_moved(moved: bool) -> void:
 func regenerate(min_amount: int, max_amount: int) -> void:
 	for m in troops:
 		m.heal(randi_range(min_amount, max_amount))
+
+## Wie hier in de gym mee kan trainen: wie er het langst staat, gaat voor
+func trainees() -> Array[GangMember]:
+	return troops.filter(func(m): return m.can_train()).slice(0, Building.GYM_SPOTS)
 
 ## Hoe gezond de personages op deze tegel gemiddeld zijn, van 0 tot 1
 func average_health_ratio() -> float:

@@ -11,6 +11,11 @@ const SIDE_MARGIN := 16.0
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
 const MEMBERS_PER_CAPO := 5     # een bende mag één Capo hebben per zoveel leden
+const AI_MOVES := 2             # zetten per beurt voor de computer
+const AI_TRAINEES := 2          # zoveel leden laat de computer in een gym trainen
+const AI_WOUNDED := 0.5         # onder dit deel van zijn gezondheid gaat iemand naar het ziekenhuis
+const AI_ATTACK_RATIO := 1.2    # zoveel sterker wil de computer zijn voor hij aanvalt
+const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const MIN_START_DISTANCE := 3   # minimale afstand (in stappen) tussen startplekken
 # In spellen die zijn opgeslagen toen het spel nog Nederlands was, staan deze namen
 const OLD_GANG_NAMES := {
@@ -23,7 +28,8 @@ var current_gang_index: int = 0
 var current_gang: Gang:
 	get: return gangs[current_gang_index] if gangs.size() > 0 else null
 
-var tile_nodes: Dictionary = {}
+var tile_nodes: Dictionary = {}   # positie -> CityTile
+var city_seed := 0                # bepaalt welke gewone huizen waar staan
 var grid_offset: Vector2 = Vector2.ZERO
 var selected_pos: Vector2i = Vector2i(-1, -1)
 var move_ui: PanelContainer
@@ -34,6 +40,7 @@ var _pending_move = {}
 var end_turn_button: Button
 var info_label: Label
 var hint_label: Label
+var money_label: Label
 var in_battle := false
 var ending_turn := false
 var game_over := false
@@ -70,6 +77,7 @@ func _ready() -> void:
 	if tree.has_meta("reinforcements"):
 		reinforcements = tree.get_meta("reinforcements")
 
+	city_seed = randi()
 	_fit_grid_to_screen()
 	_create_ui()
 	_create_gangs(ai_count)
@@ -87,6 +95,7 @@ func _fit_grid_to_screen() -> void:
 	tile_size = clampi(tile_size, 24, 120)
 	var grid_px := Vector2(grid_width, grid_height) * tile_size
 	grid_offset = Vector2((screen.x - grid_px.x) / 2.0, TOP_MARGIN + (free_h - grid_px.y) / 2.0)
+	add_child(CityGround.new(screen, Rect2(grid_offset, grid_px), tile_size))
 
 func _create_ui() -> void:
 	var screen := get_viewport_rect().size
@@ -106,6 +115,14 @@ func _create_ui() -> void:
 	hint_label.add_theme_font_size_override("font_size", 22)
 	hint_label.modulate = Color(1, 1, 1, 0.75)
 	add_child(hint_label)
+
+	money_label = Label.new()
+	money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	money_label.position = Vector2(screen.x - 216, 28)
+	money_label.size = Vector2(200, 40)
+	money_label.add_theme_font_size_override("font_size", 26)
+	money_label.add_theme_color_override("font_color", Color("8fe08a"))
+	add_child(money_label)
 
 	end_turn_button = Button.new()
 	end_turn_button.text = "End turn"
@@ -190,14 +207,9 @@ func _generate_grid() -> void:
 			var pos = Vector2i(x, y)
 			var map_node = MapNode.new()
 			map_node.position = pos
-
-			if randf() < 0.12:
-				map_node.is_crucial = true
-				map_node.bonus_type = ["money", "recruits", "weapons"].pick_random()
-				map_node.bonus_value = randi_range(5, 20)
-
 			nodes[pos] = map_node
 			_create_tile(pos)
+	_place_buildings()
 
 	for gang in gangs:
 		var base_node = nodes[gang.base_position]
@@ -207,11 +219,53 @@ func _generate_grid() -> void:
 
 	_refresh_all_tiles()
 
+func _place_buildings() -> void:
+	# Elke bende heeft een villa op de startplek. De andere gebouwen komen verspreid over de
+	# stad, het liefst niet vlak naast een villa en ver van een gebouw van dezelfde soort.
+	var free: Array[Vector2i] = []
+	var villas: Array[Vector2i] = []
+	for gang in gangs:
+		villas.append(gang.base_position)
+		nodes[gang.base_position].building = Building.VILLA
+	for pos in nodes:
+		if pos not in villas:
+			free.append(pos)
+
+	var counts := Building.counts_for(nodes.size())
+	for type in counts:
+		var same: Array[Vector2i] = []
+		for i in range(counts[type]):
+			if free.is_empty():
+				return
+			var best := free[0]
+			var best_score := -INF
+			for attempt in range(12):
+				var pos: Vector2i = free.pick_random()
+				var score := minf(_nearest_distance(pos, same), 8)
+				if _nearest_distance(pos, villas) < 2:
+					score -= 20
+				for d in DIRECTIONS:
+					if nodes.has(pos + d) and nodes[pos + d].building != "":
+						score -= 2
+				if score > best_score:
+					best = pos
+					best_score = score
+			nodes[best].building = type
+			free.erase(best)
+			same.append(best)
+
+## Aantal stappen naar de dichtstbijzijnde van deze plekken, of INF als er geen zijn
+func _nearest_distance(from: Vector2i, places: Array[Vector2i]) -> float:
+	var nearest := INF
+	for place in places:
+		var d := (from - place).abs()
+		nearest = minf(nearest, d.x + d.y)
+	return nearest
+
 func _create_tile(pos: Vector2i) -> void:
-	var tile = ColorRect.new()
-	tile.size = Vector2(tile_size - 2, tile_size - 2)
+	var tile := CityTile.new()
+	tile.size = Vector2(tile_size, tile_size)
 	tile.position = grid_offset + Vector2(pos * tile_size)
-	tile.color = Color(0.15, 0.15, 0.2)
 	tile.gui_input.connect(_on_tile_input.bind(pos))
 	add_child(tile)
 	tile_nodes[pos] = tile
@@ -235,14 +289,14 @@ func _to_save_data() -> Dictionary:
 			"pos": [pos.x, pos.y],
 			"owner": gangs.find(n.owner),   # -1 = van niemand
 			"troops": n.troops.map(func(m): return m.to_save_data()),
-			"crucial": n.is_crucial,
-			"bonus_type": n.bonus_type,
-			"bonus_value": n.bonus_value,
+			"building": n.building,
+			"progress": n.progress,
 		})
 	return {
 		"turn": turn_number,
 		"grid_width": grid_width,
 		"grid_height": grid_height,
+		"city_seed": city_seed,
 		"start_troops": start_troops,
 		"reinforcements": reinforcements,
 		"current_gang": current_gang_index,
@@ -259,6 +313,7 @@ func _load_game(data: Dictionary) -> void:
 	start_troops = int(data.start_troops)
 	reinforcements = int(data.reinforcements)
 	current_gang_index = int(data.current_gang)
+	city_seed = int(data.get("city_seed", save_id))
 
 	for g in data.gangs:
 		var gang := Gang.new()
@@ -276,9 +331,8 @@ func _load_game(data: Dictionary) -> void:
 		map_node.position = Vector2i(int(n.pos[0]), int(n.pos[1]))
 		if int(n.owner) >= 0:
 			map_node.owner = gangs[int(n.owner)]
-		map_node.is_crucial = n.crucial
-		map_node.bonus_type = n.bonus_type
-		map_node.bonus_value = int(n.bonus_value)
+		map_node.building = n.get("building", "")
+		map_node.progress = int(n.get("progress", 0))
 		nodes[map_node.position] = map_node
 		_create_tile(map_node.position)
 
@@ -294,6 +348,8 @@ func _load_game(data: Dictionary) -> void:
 				map_node.troops.append(GangMember.from_save_data(m))
 	if int(data.version) < 3:
 		_add_missing_dons()
+	if int(data.version) < 4:
+		_place_buildings()   # spellen van voor de stad
 	randomize()
 
 	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
@@ -467,6 +523,8 @@ func _on_tile_input(event: InputEvent, pos: Vector2i) -> void:
 		_update_hint()
 		return
 
+	var building_text := _building_text(node)
+
 	# Verplaatsen naar een buurtegel
 	if selected_pos != Vector2i(-1, -1) and _is_adjacent(selected_pos, pos):
 		_ask_and_move(selected_pos, pos)
@@ -479,7 +537,10 @@ func _on_tile_input(event: InputEvent, pos: Vector2i) -> void:
 		_update_hint()
 		return
 
-	if selected_pos != Vector2i(-1, -1):
+	# Verder kun je elk gebouw aantikken om te lezen wat het doet
+	if building_text != "":
+		hint_label.text = building_text
+	elif selected_pos != Vector2i(-1, -1):
 		hint_label.text = "Only tiles directly next to it (up, down, left, right)."
 
 func _player_can_act() -> bool:
@@ -521,6 +582,16 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
 	vbox.add_child(title)
+
+	var building_text := _building_text(nodes[_pending_move.to])
+	if building_text != "":
+		var building_label := Label.new()
+		building_label.text = building_text
+		building_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		building_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		building_label.add_theme_font_size_override("font_size", 22)
+		building_label.add_theme_color_override("font_color", Figure.GOLD)
+		vbox.add_child(building_label)
 
 	amount_label = Label.new()
 	amount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -687,7 +758,7 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft
 	visible = false
 	get_parent().add_child(battle)
-	battle.start_battle(attacker, defender, attacker_troops, target.troops)
+	battle.start_battle(attacker, defender, attacker_troops, target.troops, _cover_at(target))
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
 	var result = await battle.battle_finished
@@ -709,6 +780,81 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	in_battle = false
 	for gang in [attacker, defender]:
 		_appoint_new_don(gang)
+
+func _cover_at(node: MapNode) -> float:
+	return Building.VILLA_COVER if node.building == Building.VILLA else 0.0
+
+# ---------- Gebouwen ----------
+
+## Uitleg over het gebouw op deze tegel, of "" als er gewone huizen staan
+func _building_text(node: MapNode) -> String:
+	if node.building == "":
+		return ""
+	var heading := Building.title(node.building)
+	if node.owner:
+		heading += " (%s)" % ("yours" if node.owner.is_player else node.owner.gang_name)
+	var text := "%s: %s" % [heading, Building.description(node.building)]
+	if node.building == Building.YOUTH_CENTER and node.owner == current_gang:
+		text += " Turns to go: %d." % (Building.RECRUIT_TURNS - node.progress)
+	return text
+
+## Alles wat gebouwen aan het begin van de beurt doen, behalve sneller herstellen (zie _regenerate).
+## Geeft per tegel een tekst terug om te laten zien.
+func _use_buildings(gang: Gang) -> Dictionary:
+	var news := {}
+	for pos in nodes:
+		var node: MapNode = nodes[pos]
+		if node.owner != gang or node.building == "":
+			continue
+		var income := Building.income(node.building)
+		if income > 0:
+			gang.money += income
+			news[pos] = "+$%d" % income
+		match node.building:
+			Building.GYM:
+				var lines: Array[String] = []
+				for member in node.trainees():
+					var gain: String = member.train()
+					if gain != "":
+						lines.append("%s %s" % [member.first_name, gain])
+				if not lines.is_empty():
+					news[pos] = "\n".join(lines)
+			Building.YOUTH_CENTER:
+				node.progress += 1
+				if node.progress >= Building.RECRUIT_TURNS:
+					node.progress = 0
+					var recruits := _recruit(gang, 1)
+					node.add_troops(recruits)
+					news[pos] = "%s joins!" % recruits[0].first_name
+	return news
+
+func _income_of(gang: Gang) -> int:
+	var total := 0
+	for node in nodes.values():
+		if node.owner == gang:
+			total += Building.income(node.building)
+	return total
+
+func _show_news(news: Dictionary) -> void:
+	# Teksten die boven de gebouwen omhoog zweven
+	for pos in news:
+		var label := Label.new()
+		label.text = news[pos]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_font_size_override("font_size", 24)
+		label.add_theme_color_override("font_color", Color("ffd76a"))
+		label.add_theme_color_override("font_outline_color", Color.BLACK)
+		label.add_theme_constant_override("outline_size", 8)
+		add_child(label)
+		label.size = label.get_combined_minimum_size()
+		var center: Vector2 = grid_offset + (Vector2(pos) + Vector2(0.5, 0.3)) * tile_size
+		label.position = center - label.size / 2
+		label.position.x = clampf(label.position.x, 4, get_viewport_rect().size.x - label.size.x - 4)
+		var tween := label.create_tween()
+		tween.tween_property(label, "position:y", label.position.y - 36, 2.2)
+		tween.parallel().tween_property(label, "modulate:a", 0.0, 0.6).set_delay(1.6)
+		tween.tween_callback(label.queue_free)
 
 # ---------- Rangen ----------
 
@@ -793,95 +939,50 @@ func _show_game_over(text: String) -> void:
 func _highlight_selection() -> void:
 	_clear_highlight()
 	if selected_pos != Vector2i(-1, -1):
-		tile_nodes[selected_pos].modulate = Color(1.5, 1.5, 1.5)
-		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		tile_nodes[selected_pos].change({"highlight": CityTile.Highlight.SELECTED})
+		for d in DIRECTIONS:
 			if tile_nodes.has(selected_pos + d):
-				tile_nodes[selected_pos + d].modulate = Color(1.2, 1.2, 1.2)
+				tile_nodes[selected_pos + d].change({"highlight": CityTile.Highlight.NEIGHBOR})
 
 func _clear_highlight() -> void:
 	for tile in tile_nodes.values():
-		tile.modulate = Color.WHITE
+		tile.change({"highlight": CityTile.Highlight.NONE})
 
 func _refresh_all_tiles() -> void:
 	for pos in tile_nodes.keys():
 		_update_tile_visual(pos)
+	money_label.text = "$%d (+%d)" % [gangs[0].money, _income_of(gangs[0])]
 
 func _update_tile_visual(pos: Vector2i) -> void:
-	var tile: ColorRect = tile_nodes[pos]
 	var node: MapNode = nodes[pos]
-
-	tile.color = node.owner.color.darkened(0.2) if node.owner else Color(0.15, 0.15, 0.2)
-	if node.is_crucial:
-		tile.color = tile.color.lightened(0.25)
-
-	var label = tile.get_node_or_null("TroopLabel")
-	if not label:
-		label = Label.new()
-		label.name = "TroopLabel"
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.set_anchors_preset(Control.PRESET_FULL_RECT)
-		label.add_theme_font_size_override("font_size", int(tile_size * 0.3))
-		label.add_theme_color_override("font_outline_color", Color.BLACK)
-		label.add_theme_constant_override("outline_size", 4)
-		tile.add_child(label)
-
+	var text := str(node.troop_count) if node.troop_count > 0 else ""
 	if node.owner == current_gang and current_gang.is_player and node.unmoved_count > 0 and node.unmoved_count < node.troop_count:
-		label.text = str(node.troop_count) + "\n(" + str(node.unmoved_count) + ")"
-	elif node.troop_count > 0:
-		label.text = str(node.troop_count)
-	else:
-		label.text = ""
-	label.visible = label.text != ""
+		text = "%d/%d" % [node.unmoved_count, node.troop_count]
+	tile_nodes[pos].change({
+		"building": node.building,
+		"look": absi(hash([city_seed, pos.x, pos.y])),
+		"owner": node.owner.color if node.owner else Color.TRANSPARENT,
+		"text": text,
+		# Sterretje op een startplek: hier komen elke beurt nieuwe troepen bij
+		"star": node.owner != null and node.owner.base_position == pos,
+		# Kroontje: hier staat de Don
+		"crown": node.troops.any(func(m): return m.is_don),
+		"health": node.average_health_ratio() if node.troop_count > 0 else 1.0,
+	})
 
-	# Sterretje op een startplek: hier komen elke beurt nieuwe troepen bij
-	var star: Polygon2D = tile.get_node_or_null("BaseStar")
-	if not star:
-		star = create_star(tile_size * 0.17)
-		star.name = "BaseStar"
-		star.position = Vector2.ONE * tile_size * 0.2
-		tile.add_child(star)
-	star.visible = node.owner != null and node.owner.base_position == pos
-
-	# Kroontje rechtsboven: hier staat de Don
-	var crown: Polygon2D = tile.get_node_or_null("DonCrown")
-	if not crown:
-		crown = create_crown(tile_size * 0.17)
-		crown.name = "DonCrown"
-		crown.position = Vector2(tile_size * 0.78, tile_size * 0.2)
-		tile.add_child(crown)
-	crown.visible = node.troops.any(func(m): return m.is_don)
-
-	# Balkje onderaan: gemiddelde levenspunten van de characters op deze tegel
-	var bar: ColorRect = tile.get_node_or_null("HpBar")
-	if not bar:
-		bar = ColorRect.new()
-		bar.name = "HpBar"
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tile.add_child(bar)
-	var ratio := node.average_health_ratio()
-	bar.size = Vector2((tile_size - 10) * ratio, 6)
-	bar.position = Vector2(4, tile_size - 14)
-	bar.color = Color.RED.lerp(Color.GREEN, ratio)
-	bar.visible = node.troop_count > 0 and ratio < 1.0
-
-static func create_crown(radius: float) -> Polygon2D:
-	var crown := Polygon2D.new()
+static func crown_points(radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
 	for point in [Vector2(-1, 0.7), Vector2(-1, -0.6), Vector2(-0.45, 0), Vector2(0, -0.9), Vector2(0.45, 0), Vector2(1, -0.6), Vector2(1, 0.7)]:
-		crown.polygon += PackedVector2Array([point * radius])
-	crown.color = Figure.GOLD
-	return crown
+		points.append(point * radius)
+	return points
 
-static func create_star(radius: float) -> Polygon2D:
+static func star_points(radius: float) -> PackedVector2Array:
 	# Zelf getekend, want het lettertype van de webversie heeft geen ster-teken
 	var points := PackedVector2Array()
 	for i in range(10):
 		var r := radius if i % 2 == 0 else radius * 0.45
 		points.append(Vector2.UP.rotated(i * PI / 5) * r)
-	var star := Polygon2D.new()
-	star.polygon = points
-	star.color = Color.WHITE
-	return star
+	return points
 
 func _update_hint() -> void:
 	if game_over or current_gang == null:
@@ -891,7 +992,8 @@ func _update_hint() -> void:
 	elif selected_pos == Vector2i(-1, -1):
 		hint_label.text = "Tap one of your tiles with troops."
 	else:
-		hint_label.text = "Tap a neighboring tile to move or attack."
+		var building_text := _building_text(nodes[selected_pos])
+		hint_label.text = building_text if building_text != "" else "Tap a neighboring tile to move or attack."
 
 # ---------- Beurten ----------
 
@@ -899,7 +1001,10 @@ func _regenerate(gang: Gang) -> void:
 	# Aan het begin van de beurt herstellen de characters van deze bende een beetje
 	for node in nodes.values():
 		if node.owner == gang:
-			node.regenerate(REGEN_MIN, REGEN_MAX)
+			if node.building == Building.HOSPITAL:
+				node.regenerate(Building.HOSPITAL_MIN, Building.HOSPITAL_MAX)
+			else:
+				node.regenerate(REGEN_MIN, REGEN_MAX)
 
 func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
 	# Nieuwe personages, zoveel mogelijk met een voornaam die de bende nog niet heeft
@@ -945,6 +1050,9 @@ func _start_turn() -> void:
 
 	_regenerate(current_gang)
 	_reinforce(current_gang)
+	var news := _use_buildings(current_gang)
+	if current_gang.is_player:
+		_show_news(news)
 	if not current_gang.is_player:
 		_promote_ai(current_gang)
 	_reset_unmoved_troops()
@@ -986,28 +1094,94 @@ func _end_turn() -> void:
 
 func _do_ai_turn() -> void:
 	await get_tree().create_timer(0.6).timeout
-	# AI doet voorlopig 1–2 simpele bewegingen
-	for i in range(2):
-		var own_tiles: Array[Vector2i] = []
-		for pos in nodes.keys():
-			var n = nodes[pos]
-			if n.owner == current_gang and not _ai_movable(n).is_empty():
-				own_tiles.append(pos)
-		if own_tiles.is_empty():
+	for i in range(AI_MOVES):
+		var move := _ai_pick_move(current_gang)
+		if move.is_empty():
 			break
-		var from = own_tiles.pick_random()
-		var dirs = [Vector2i(1,0), Vector2i(-1,0), Vector2i(0,1), Vector2i(0,-1)]
-		dirs.shuffle()
-		for d in dirs:
-			var to = from + d
-			if nodes.has(to):
-				var movable := _ai_movable(nodes[from])
-				await _move_troops(from, to, movable.slice(0, maxi(1, movable.size() / 2)))
-				break
+		await _move_troops(move.from, move.to, move.members)
 		if _check_game_over():
 			return
 		await get_tree().create_timer(0.4).timeout
 	_end_turn()
 
+## Kiest de beste zet: gebouwen veroveren, gewonden naar het ziekenhuis brengen en vijanden
+## aanvallen als dat kansrijk is. Geeft een lege Dictionary als blijven staan beter is.
+func _ai_pick_move(gang: Gang) -> Dictionary:
+	var goals: Array[Vector2i] = []       # gebouwen om naartoe te gaan
+	var enemies: Array[Vector2i] = []
+	var hospitals: Array[Vector2i] = []
+	for pos in nodes:
+		var node: MapNode = nodes[pos]
+		if node.building != "" and node.owner != gang:
+			goals.append(pos)
+		elif node.building == Building.GYM and node.troop_count < AI_TRAINEES:
+			goals.append(pos)
+		if node.owner != null and node.owner != gang and node.troop_count > 0:
+			enemies.append(pos)
+		if node.building == Building.HOSPITAL and node.owner == gang:
+			hospitals.append(pos)
+	if goals.is_empty():
+		goals = enemies
+
+	var best := {}
+	var best_score := 0.0
+	for from in nodes:
+		var node: MapNode = nodes[from]
+		if node.owner != gang:
+			continue
+		var movable := _ai_movable(node)
+		if movable.is_empty():
+			continue
+		var wounded := movable.filter(func(m): return m.health_ratio() < AI_WOUNDED)
+		var group := movable
+		if from == gang.base_position:
+			group = movable.slice(0, maxi(1, movable.size() / 2))   # een deel bewaakt de villa
+		elif node.building != "" and movable.size() == node.troop_count:
+			group = movable.slice(0, -1)   # er blijft iemand achter om het gebouw te bewaken
+
+		for d in DIRECTIONS:
+			var to: Vector2i = from + d
+			if not nodes.has(to):
+				continue
+			var target: MapNode = nodes[to]
+			var guarded := target.owner != null and target.owner != gang and target.troop_count > 0
+
+			if not wounded.is_empty() and not guarded and _nearest_distance(to, hospitals) < _nearest_distance(from, hospitals):
+				var score := 5.0 + randf()
+				if score > best_score:
+					best_score = score
+					best = {"from": from, "to": to, "members": wounded}
+
+			if group.is_empty():
+				continue
+			var score := randf() + (_nearest_distance(from, goals) - _nearest_distance(to, goals)) * 2.0
+			if target.owner != gang:
+				if guarded:
+					if _fighting_power(group) < _fighting_power(target.troops) / (1.0 - _cover_at(target)) * AI_ATTACK_RATIO:
+						continue
+					score += 3.0
+				score += 1.0 if target.building == "" else 6.0
+			if score > best_score:
+				best_score = score
+				best = {"from": from, "to": to, "members": group}
+	return best
+
+## Schatting van hoe sterk een groep is. Leven en slagkracht van de hele groep worden
+## vermenigvuldigd, want met meer mensen hou je het langer vol én sla je vaker.
+func _fighting_power(members: Array[GangMember]) -> float:
+	var health := 0.0
+	var damage := 0.0
+	for m in members:
+		health += m.health * (1.0 + m.defense * 0.05)
+		damage += m.strength / (1.4 - minf(m.speed, 25) * 0.04)
+	return health * damage
+
+## Wie de computer mag verplaatsen. De Don blijft waar hij is, en in het ziekenhuis en de
+## gym blijven gewonden en een paar trainende leden staan.
 func _ai_movable(node: MapNode) -> Array[GangMember]:
-	return node.movable_troops().filter(func(m): return not m.is_don)   # de Don blijft waar hij is
+	var staying: Array[GangMember] = []
+	if node.building == Building.GYM:
+		staying = node.trainees().slice(0, AI_TRAINEES)
+	elif node.building == Building.HOSPITAL:
+		staying = node.troops.filter(func(m): return m.health_ratio() < 0.9)
+	return node.movable_troops().filter(func(m): return not m.is_don and m not in staying)

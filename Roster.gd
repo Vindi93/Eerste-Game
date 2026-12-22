@@ -119,6 +119,11 @@ static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
 	info.add_child(_make_label("Level %d, %s, XP %s" % [member.level, member.kills_text(), member.xp_text()], 20, Color("ffd76a")))
 	info.add_child(_make_label("Health %d of %d" % [member.health, member.max_health], 22,
 		Color.RED.lerp(Color.GREEN, member.health_ratio()).lightened(0.35)))
+	if member.training > 0 or member.trained > 0:
+		var gym_text := "Gym: +%d of %d" % [member.trained, Building.MAX_TRAINED]
+		if member.can_train():
+			gym_text += ", next after %d more turns" % (Building.TRAINING_TURNS - member.training)
+		info.add_child(_make_label(gym_text, 20, Color("f7b267")))
 
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 22)

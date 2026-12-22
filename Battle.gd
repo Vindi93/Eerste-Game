@@ -19,11 +19,14 @@ var _attackers: Array[GangMember] = []
 var _defenders: Array[GangMember] = []
 var _start_levels: Dictionary = {}   # personage -> level aan het begin van het gevecht
 var _finished := false
+var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
+var _cover_label: Label
 var _title: Label
 
 var unit_scene = preload("res://Unit.tscn")
 
-func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember]) -> void:
+func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0) -> void:
+	_cover = cover
 	attacker_gang = attacker
 	defender_gang = defender
 	_attackers = attackers
@@ -45,6 +48,13 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_title.add_theme_color_override("font_outline_color", Color.BLACK)
 	_title.add_theme_constant_override("outline_size", 8)
 	add_child(_title)
+
+	if _cover > 0:
+		_cover_label = _make_summary_label("The villa protects the %s: %d%% less damage" % [
+			defender.gang_name, roundi(_cover * 100)], Color("ffd76a"))
+		_cover_label.position = Vector2(20, 82)
+		_cover_label.size.x = screen.x - 40
+		add_child(_cover_label)
 
 	var unit_scale := _fitting_scale(maxi(attackers.size(), defenders.size()))
 	_spawn_side(attacker, attackers, true, unit_scale)
@@ -80,6 +90,10 @@ func _spawn_side(gang: Gang, members: Array[GangMember], is_attacker: bool, unit
 		unit.setup(members[i], gang, self)   # daarna setup
 		units.append(unit)
 
+## Welk deel van de schade bij deze bende aankomt
+func damage_factor(gang: Gang) -> float:
+	return 1.0 - _cover if gang == defender_gang else 1.0
+
 ## In grote gevechten bewegen de figuurtjes in minder tekeningen per seconde (24 tot 12),
 ## zodat het op een telefoon soepel blijft lopen
 func figure_frame_time() -> float:
@@ -114,6 +128,8 @@ func _end_battle() -> void:
 	for u in units:
 		u.celebrate()
 
+	if _cover_label:
+		_cover_label.hide()   # hier komt de samenvatting
 	var has_news := _show_summary()
 	await get_tree().create_timer(3.0 if has_news else 1.5).timeout
 	battle_finished.emit(winner, att_rem, def_rem)

@@ -78,13 +78,13 @@ func _walk_speed() -> float:
 func _attack_pause() -> float:
 	return clampf(1.4 - member.speed * 0.04, 0.4, 1.4)
 
-func _roll_damage(enemy: GangMember) -> int:
+func _roll_damage(enemy: Unit) -> int:
 	var hit := member.strength * randf_range(1.7, 2.7)
-	return maxi(1, roundi(hit / (1.0 + enemy.defense * 0.05)))
+	return maxi(1, roundi(hit / (1.0 + enemy.member.defense * 0.05) * battle.damage_factor(enemy.gang)))
 
 func _attack(target: Unit) -> void:
 	figure.punch()
-	target.take_damage(_roll_damage(target.member))
+	target.take_damage(_roll_damage(target))
 	if not target.is_alive and member.register_kill(target.member) > 0:
 		_update_name()
 		_update_hp()

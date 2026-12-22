@@ -7,7 +7,6 @@ extends MarginContainer
 signal closed
 
 const PLAYER_COLOR := Color.CYAN
-const EMPTY_COLOR := Color(0.15, 0.15, 0.2)
 const TILE := 84.0
 
 var _list: VBoxContainer
@@ -59,17 +58,28 @@ func _fill() -> void:
 	box = _add_section("Your turn")
 	_add_text(box, "The gangs take turns. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
-	_add_point(box, "New troops arrive on your home tile, if you still own it.")
+	_add_point(box, "New troops arrive at your own villa, if you still own it.")
+	_add_point(box, "Your buildings do their work: they earn money, train people and bring in recruits.")
 	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn. Tap End turn when you are done.")
 
 	box = _add_section("Reading the map")
-	_add_row(box, _make_tile(EMPTY_COLOR), "Nobody owns this tile yet.")
-	_add_row(box, _make_tile(PLAYER_COLOR, "8"), "The color shows which gang owns the tile. The number is how many troops stand there.")
-	_add_row(box, _make_tile(PLAYER_COLOR, "8\n(3)"), "The number in brackets is how many of them can still move this turn.")
-	_add_row(box, _make_tile(PLAYER_COLOR, "2", "star"), "The star marks a gang's home tile, where its new troops arrive. If another gang takes it, the new troops stop until it is taken back.")
-	_add_row(box, _make_tile(PLAYER_COLOR, "4", "crown"), "The crown shows where a Don is.")
-	_add_row(box, _make_tile(PLAYER_COLOR, "5", "health"), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
-	_add_row(box, _make_tile(EMPTY_COLOR.lightened(0.25)), "Some tiles are a lighter shade. They have no special effect yet.")
+	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. Grey pavement means nobody owns it yet.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. The number is how many troops stand there.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "star": true, "building": Building.VILLA}), "The star marks a gang's own villa, where its new troops arrive. If another gang takes it, the new troops stop until it is taken back.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
+
+	box = _add_section("Buildings")
+	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap a building on the map to read what it does.")
+	for type in Building.INFO:
+		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type)])
+	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed or defense, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
+	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
+	_add_text(box, "The hospital only helps the wounded. It cannot bring back the dead.")
+
+	box = _add_section("Money")
+	_add_text(box, "Your money is at the top right, with what you earn each turn in brackets. You cannot spend it yet. That comes later.")
 
 	box = _add_section("Moving")
 	_add_text(box, "Tap one of your tiles, then tap a tile directly next to it: up, down, left or right. Tap the selected tile again to deselect it.")
@@ -174,37 +184,12 @@ func _add_point(box: Control, text: String) -> void:
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_add_row(box, dot, text)
 
-## Een tegel zoals op de kaart. mark is "star", "crown", "health" of leeg.
-func _make_tile(color: Color, text := "", mark := "") -> Control:
-	var tile := ColorRect.new()
-	tile.color = color if text == "" else color.darkened(0.2)
+## Een blok zoals op de kaart, zie CityTile.DEFAULTS voor wat je kunt instellen
+func _make_tile(values: Dictionary) -> Control:
+	var tile := CityTile.new()
 	tile.custom_minimum_size = Vector2(TILE, TILE)
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var label := _make_label(text, int(TILE * 0.3))
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", 4)
-	tile.add_child(label)
-
-	match mark:
-		"star":
-			var star := MapController.create_star(TILE * 0.17)
-			star.position = Vector2.ONE * TILE * 0.2
-			tile.add_child(star)
-		"crown":
-			var crown := MapController.create_crown(TILE * 0.17)
-			crown.position = Vector2(TILE * 0.78, TILE * 0.2)
-			tile.add_child(crown)
-		"health":
-			var bar := ColorRect.new()
-			bar.color = Color.RED.lerp(Color.GREEN, 0.6)
-			bar.position = Vector2(4, TILE - 14)
-			bar.size = Vector2((TILE - 10) * 0.6, 6)
-			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tile.add_child(bar)
+	tile.change(values)
 	return tile
 
 ## Een voorbeeldpersonage dat alleen in de gegeven waarden van het gemiddelde afwijkt
