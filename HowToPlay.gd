@@ -217,6 +217,15 @@ func _make_figure(values: Dictionary) -> Control:
 	var portrait := Control.new()
 	portrait.custom_minimum_size = Vector2(TILE, 112)
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Lichte achtergrond, zodat donkere lijnen en kleding goed te zien zijn
+	var backdrop := Panel.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("8f89ab")
+	style.set_corner_radius_all(8)
+	backdrop.add_theme_stylebox_override("panel", style)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.add_child(backdrop)
 	var figure := Figure.new()
 	figure.position = Vector2(TILE / 2, 58)
 	figure.scale = Vector2.ONE * (1.8 if member.is_don else 1.5)
