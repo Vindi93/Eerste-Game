@@ -4,9 +4,11 @@ extends ColorRect
 ## Schermvullende lijst met een titel erboven en een knop Close eronder.
 
 const ICON := 80.0
+const MARGIN := 24
 
 var list := VBoxContainer.new()
 var scroll := ScrollContainer.new()
+var heading: Label
 
 func _init(title: String, title_color: Color, screen: Vector2, on_close: Callable) -> void:
 	color = Color(0.08, 0.08, 0.1)
@@ -15,14 +17,14 @@ func _init(title: String, title_color: Color, screen: Vector2, on_close: Callabl
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
+		margin.add_theme_constant_override("margin_" + side, MARGIN)
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 16)
 	margin.add_child(vbox)
 
-	var heading := make_label(title, 34, title_color)
+	heading = make_label(title, 34, title_color)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(heading)
 
@@ -40,6 +42,12 @@ func _init(title: String, title_color: Color, screen: Vector2, on_close: Callabl
 	close.add_theme_font_size_override("font_size", 30)
 	close.pressed.connect(on_close)
 	vbox.add_child(close)
+
+## Houdt rechts naast de titel ruimte vrij, gemeten vanaf de rand van het scherm
+func keep_right_free(width: float) -> void:
+	var space := StyleBoxEmpty.new()
+	space.content_margin_right = maxf(0, width - MARGIN)
+	heading.add_theme_stylebox_override("normal", space)
 
 ## Zet iets tussen de titel en de lijst, dat blijft staan tijdens het scrollen
 func add_header(header: Control) -> void:
