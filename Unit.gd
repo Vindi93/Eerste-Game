@@ -26,6 +26,15 @@ const PROP_RANGE_HOLDING := 80.0  # of als hij de linie vasthoudt
 const PICK_UP_RANGE := 22.0
 const THROW_RANGE := 260.0
 const GIANT_SCALE := 1.25
+const STUMBLE_CHANCE := 0.4       # in het gedrang over de drempel struikelen
+const STUMBLE_SPEED := 260.0
+const STUMBLE_TIME := 0.7         # zo lang kan iemand daarna niet slaan
+const RUSH_TAKEN := 0.35          # deel van de schade dat aankomt bij de eersten binnen, anders vallen die een voor een
+const WAIT_RANGE := 150.0         # wie op de rest wacht, gaat alleen af op vijanden die zo dichtbij zijn
+const DOORWAY := 110.0
+# Samen verdedigen in de minderheid
+const HELP_RANGE := 120.0         # zo dicht bij zijn staplek valt iemand vijanden aan
+const AT_POST := 16.0             # zo dichtbij staat iemand op zijn plek
 const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
 const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
 
@@ -35,6 +44,7 @@ var battle: Battle
 var attack_cooldown := 0.0
 var target: Unit = null
 var pursuers := 0                 # hoeveel vijanden op deze eenheid afgaan
+var post := Vector2.INF           # staplek als de bende in de minderheid is, INF = geen
 var inside := true                # nog buiten voor de deur doet iemand niet mee
 
 var _think_wait := 0.0
@@ -131,7 +141,11 @@ func _enter(delta: float) -> void:
 	position.y -= ENTER_SPEED * delta
 	if feet().y < battle.room.door.y:
 		inside = true
-		battle.raise_alarm(self)
+		if battle.comes_as_crowd() and randf() < STUMBLE_CHANCE:
+			figure.take_hit()
+			_knock = Vector2.UP.rotated(randf_range(-1, 1)) * STUMBLE_SPEED
+			attack_cooldown = STUMBLE_TIME
+		battle.has_entered(self)
 
 # ---------- Nadenken ----------
 
@@ -199,7 +213,7 @@ func _is_distracted(enemy: Unit) -> bool:
 
 ## Wie de linie vasthoudt, gaat niet achter vijanden aan maar wacht ze op bij zijn bende
 func _holds_line() -> bool:
-	return battle.is_holding(gang) and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
+	return battle.is_holding(gang) and post != Vector2.INF and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
 
 # ---------- Voorwerpen ----------
 
@@ -277,14 +291,26 @@ func _choose_move() -> Vector2:
 			_attack(target)
 			attack_cooldown = _attack_pause()
 		if _holds_line():
-			return Vector2.ZERO
+			# Onderweg naar de groep al vechtend doorlopen
+			return _walk_to(post) if _is_far_from_post() else Vector2.ZERO
 		# Tussen twee klappen om de vijand heen draaien
 		return to_target.normalized().orthogonal() * _circle * member.agility * CIRCLE_SPEED
 	if _holds_line():
-		var rally := battle.rally_point()
-		if _distance_to(target) > ATTACK_RANGE * scale.x * 1.8 or target.feet().distance_to(rally) > battle.line_radius() * 1.6:
-			return _walk_to(rally) if feet().distance_to(rally) > battle.line_radius() else Vector2.ZERO
+		# Een vijand die bij de groep komt, pakken ze samen aan. Anders blijven ze bij elkaar.
+		if _is_far_from_post() or target.feet().distance_to(post) > HELP_RANGE * scale.x:
+			return _walk_to(post) if not _is_at_post() else Vector2.ZERO
+	if battle.waits_for_others(gang) and _distance_to(target) > WAIT_RANGE * scale.x:
+		# Een stukje doorlopen, zodat de deur vrij blijft
+		var door := battle.room.door
+		var too_close := door.y - feet().y < DOORWAY * scale.x
+		return (feet() - door + Vector2(0, -60)).normalized() * _walk_speed() if too_close else Vector2.ZERO
 	return _walk_to(target.feet())
+
+func _is_at_post() -> bool:
+	return feet().distance_to(post) < AT_POST * scale.x
+
+func _is_far_from_post() -> bool:
+	return feet().distance_to(post) > HELP_RANGE * scale.x
 
 ## Loopt naar een plek op de vloer, zo nodig om de meubels heen
 func _walk_to(goal: Vector2) -> Vector2:
@@ -304,8 +330,9 @@ func _push() -> Vector2:
 	var push := Vector2.ZERO
 	var space := PERSONAL_SPACE * scale.x
 	var place := position
+	var settled := _holds_line() and _is_at_post()   # wie op zijn plek staat, wordt niet door vrienden weggeduwd
 	for u in _near:
-		if not is_instance_valid(u) or not u.is_alive:
+		if not is_instance_valid(u) or not u.is_alive or (settled and u.gang == gang):
 			continue
 		# Hetzelfde als _distance_to(), maar dit wordt het vaakst van alles uitgerekend
 		var away := place - u.position
@@ -365,6 +392,8 @@ func _damage_taken() -> float:
 		factor *= Perk.DIE_HARD_TAKEN
 	if _holds_line() and _fall_back_left <= 0:
 		factor *= GUARD_TAKEN
+	elif battle.waits_for_others(gang):
+		factor *= RUSH_TAKEN
 	return factor
 
 func _attack(enemy: Unit) -> void:
