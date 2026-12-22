@@ -37,11 +37,11 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 
-[node name="StartButton" type="Button" parent="Main"]
+[node name="NewGameButton" type="Button" parent="Main"]
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_override_font_sizes/font_size = 40
-text = "Start"
+text = "Nieuw spel"
 
 [node name="LoadButton" type="Button" parent="Main"]
 custom_minimum_size = Vector2(0, 110)
@@ -94,7 +94,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 40
 text = "Terug"
 
-[node name="Settings" type="VBoxContainer" parent="." unique_id=420071241]
+[node name="NewGame" type="VBoxContainer" parent="." unique_id=420071241]
 visible = false
 layout_mode = 1
 anchors_preset = 8
@@ -110,70 +110,117 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 20
 
-[node name="Title" type="Label" parent="Settings"]
+[node name="Title" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 56
-text = "Instellingen"
+text = "Nieuw spel"
 horizontal_alignment = 1
 
-[node name="WidthLabel" type="Label" parent="Settings" unique_id=1790032011]
+[node name="WidthLabel" type="Label" parent="NewGame" unique_id=1790032011]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "Breedte: 10"
 
-[node name="WidthSlider" type="HSlider" parent="Settings" unique_id=927495334]
+[node name="WidthSlider" type="HSlider" parent="NewGame" unique_id=927495334]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 min_value = 6.0
 max_value = 20.0
 value = 10.0
 
-[node name="HeightLabel" type="Label" parent="Settings" unique_id=341789016]
+[node name="HeightLabel" type="Label" parent="NewGame" unique_id=341789016]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "Hoogte: 8"
 
-[node name="HeightSlider" type="HSlider" parent="Settings" unique_id=602681922]
+[node name="HeightSlider" type="HSlider" parent="NewGame" unique_id=602681922]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 min_value = 6.0
 max_value = 16.0
 value = 8.0
 
-[node name="AILabel" type="Label" parent="Settings" unique_id=1684346823]
+[node name="AILabel" type="Label" parent="NewGame" unique_id=1684346823]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "Aantal AI: 2"
 
-[node name="AISlider" type="HSlider" parent="Settings" unique_id=942377112]
+[node name="AISlider" type="HSlider" parent="NewGame" unique_id=942377112]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 min_value = 1.0
 max_value = 4.0
 value = 2.0
 
-[node name="TroopsLabel" type="Label" parent="Settings"]
+[node name="TroopsLabel" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "Starttroepen: 10"
 
-[node name="TroopsSlider" type="HSlider" parent="Settings"]
+[node name="TroopsSlider" type="HSlider" parent="NewGame"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 min_value = 3.0
 max_value = 30.0
 value = 10.0
 
-[node name="ReinforceLabel" type="Label" parent="Settings"]
+[node name="ReinforceLabel" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "Nieuwe troepen per beurt: 2"
 
-[node name="ReinforceSlider" type="HSlider" parent="Settings"]
+[node name="ReinforceSlider" type="HSlider" parent="NewGame"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 max_value = 5.0
 value = 2.0
+
+[node name="Buttons" type="HBoxContainer" parent="NewGame"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="BackButton" type="Button" parent="NewGame/Buttons"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 40
+text = "Terug"
+
+[node name="StartButton" type="Button" parent="NewGame/Buttons"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 40
+text = "Start"
+
+[node name="Settings" type="VBoxContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -200.0
+offset_right = 280.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 40
+alignment = 1
+
+[node name="Title" type="Label" parent="Settings"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 56
+text = "Instellingen"
+horizontal_alignment = 1
+
+[node name="Info" type="Label" parent="Settings"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Dit scherm wordt later uitgewerkt."
+horizontal_alignment = 1
 
 [node name="BackButton" type="Button" parent="Settings"]
 custom_minimum_size = Vector2(0, 110)
@@ -181,8 +228,10 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 40
 text = "Terug"
 
-[connection signal="pressed" from="Main/StartButton" to="." method="_on_start_pressed"]
+[connection signal="pressed" from="Main/NewGameButton" to="." method="_on_new_game_pressed"]
 [connection signal="pressed" from="Main/LoadButton" to="." method="_on_load_pressed"]
 [connection signal="pressed" from="Main/SettingsButton" to="." method="_on_settings_pressed"]
 [connection signal="pressed" from="Load/BackButton" to="." method="_show_main"]
-[connection signal="pressed" from="Settings/BackButton" to="." method="_on_settings_back_pressed"]
+[connection signal="pressed" from="NewGame/Buttons/BackButton" to="." method="_on_new_game_back_pressed"]
+[connection signal="pressed" from="NewGame/Buttons/StartButton" to="." method="_on_start_pressed"]
+[connection signal="pressed" from="Settings/BackButton" to="." method="_show_main"]
