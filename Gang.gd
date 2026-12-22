@@ -14,6 +14,7 @@ static func create(gang_type: String) -> Gang:
 	gang.type = gang_type
 	gang.gang_name = GangType.title(gang_type)
 	gang.color = GangType.INFO[gang_type].color
+	gang.money = gang.adjusted(gang.money, "start_money")
 	return gang
 
 func get_total_strength() -> int:
