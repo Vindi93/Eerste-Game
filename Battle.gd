@@ -4,21 +4,29 @@ class_name Battle
 ## Gevecht tussen twee bendes. De kaart maakt dit gevecht aan, wacht op
 ## battle_finished en verwerkt dan zelf de uitslag. Het gevecht ruimt zichzelf op.
 
-## attacker_remaining en defender_remaining zijn de levenspunten van de overlevenden
-signal battle_finished(winner: Gang, attacker_remaining: Array[int], defender_remaining: Array[int])
+## attacker_remaining en defender_remaining zijn de personages die het overleefden.
+## Hun levenspunten zijn tijdens het gevecht al bijgewerkt.
+signal battle_finished(winner: Gang, attacker_remaining: Array[GangMember], defender_remaining: Array[GangMember])
+
+const TOP := 150.0             # ruimte voor de titel
+const BOTTOM := 70.0
+const CELL := Vector2(66, 90)  # ruimte per eenheid in de beginopstelling
 
 var attacker_gang: Gang
 var defender_gang: Gang
-var attacker_units: Array[Node2D] = []
-var defender_units: Array[Node2D] = []
+var units: Array[Unit] = []   # iedereen die nog leeft
+var _attackers: Array[GangMember] = []
+var _defenders: Array[GangMember] = []
 var _finished := false
 var _title: Label
 
 var unit_scene = preload("res://Unit.tscn")
 
-func start_battle(attacker: Gang, defender: Gang, attacker_hp: Array[int], defender_hp: Array[int]) -> void:
+func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember]) -> void:
 	attacker_gang = attacker
 	defender_gang = defender
+	_attackers = attackers
+	_defenders = defenders
 
 	var screen := get_viewport_rect().size
 
@@ -37,59 +45,90 @@ func start_battle(attacker: Gang, defender: Gang, attacker_hp: Array[int], defen
 	_title.add_theme_font_size_override("font_size", 36)
 	add_child(_title)
 
-	_spawn_side(attacker, attacker_hp, true)
-	_spawn_side(defender, defender_hp, false)
+	var unit_scale := _fitting_scale(maxi(attackers.size(), defenders.size()))
+	_spawn_side(attacker, attackers, true, unit_scale)
+	_spawn_side(defender, defenders, false, unit_scale)
 
 	print("Gevecht gestart: ", attacker.gang_name, " vs ", defender.gang_name)
 
-func _spawn_side(gang: Gang, hp_list: Array[int], is_attacker: bool) -> void:
-	# Eenheden in kolommen zetten, zodat ze altijd binnen het scherm passen
-	var screen := get_viewport_rect().size
-	var top := 120.0
-	var spacing := 60.0
-	var per_column := maxi(1, int((screen.y - top - 60) / spacing))
-	for i in range(hp_list.size()):
-		var unit = unit_scene.instantiate()
-		var column := i / per_column
-		var row := i % per_column
-		var x := 40.0 + column * 55.0
+func _rows(unit_scale: float) -> int:
+	return maxi(1, int((get_viewport_rect().size.y - TOP - BOTTOM) / (CELL.y * unit_scale)))
+
+func _fitting_scale(biggest_side: int) -> float:
+	# Kleine groepen staan groot in beeld. Bij grote groepen worden de eenheden kleiner, zodat elke kant op zijn eigen helft past
+	var unit_scale := 1.5
+	while unit_scale > 0.3:
+		var columns := ceilf(float(biggest_side) / _rows(unit_scale))
+		if columns * CELL.x * unit_scale <= get_viewport_rect().size.x * 0.4:
+			break
+		unit_scale -= 0.05
+	return unit_scale
+
+func _spawn_side(gang: Gang, members: Array[GangMember], is_attacker: bool, unit_scale: float) -> void:
+	# Eenheden in kolommen zetten, de eerste kolom staat het dichtst bij de rand
+	var cell := CELL * unit_scale
+	var per_column := _rows(unit_scale)
+	for i in range(members.size()):
+		var x := cell.x * (i / per_column + 0.6)
 		if not is_attacker:
-			x = screen.x - 80.0 - column * 55.0
-		unit.position = Vector2(x, top + row * spacing)
-		add_child(unit)               # eerst toevoegen
-		unit.setup(gang, is_attacker, hp_list[i]) # daarna setup, met de huidige levenspunten
-		if is_attacker:
-			attacker_units.append(unit)
-		else:
-			defender_units.append(unit)
+			x = get_viewport_rect().size.x - x
+		var unit: Unit = unit_scene.instantiate()
+		unit.position = Vector2(x, TOP + cell.y * (i % per_column + 0.5))
+		unit.scale = Vector2.ONE * unit_scale
+		add_child(unit)                  # eerst toevoegen
+		unit.setup(members[i], gang, self)   # daarna setup
+		units.append(unit)
+
+## Houdt een eenheid binnen het scherm
+func keep_inside(pos: Vector2) -> Vector2:
+	var screen := get_viewport_rect().size
+	return pos.clamp(Vector2(30, TOP), Vector2(screen.x - 30, screen.y - BOTTOM))
 
 func _process(_delta: float) -> void:
 	if _finished:
 		return
-	# Check of er nog units leven
-	attacker_units = attacker_units.filter(func(u): return is_instance_valid(u) and u.health > 0)
-	defender_units = defender_units.filter(func(u): return is_instance_valid(u) and u.health > 0)
-
-	if attacker_units.is_empty() or defender_units.is_empty():
+	units = units.filter(func(u): return is_instance_valid(u) and u.is_alive)
+	if _survivors(_attackers).is_empty() or _survivors(_defenders).is_empty():
 		_end_battle()
+
+func _survivors(members: Array[GangMember]) -> Array[GangMember]:
+	return members.filter(func(m): return m.health > 0)
 
 func _end_battle() -> void:
 	_finished = true   # zorgt dat het einde maar één keer gebeurt
-	var winner = attacker_gang if not attacker_units.is_empty() else defender_gang
-	var att_rem: Array[int] = []
-	for u in attacker_units:
-		att_rem.append(u.health)
-	var def_rem: Array[int] = []
-	for u in defender_units:
-		def_rem.append(u.health)
+	var att_rem := _survivors(_attackers)
+	var def_rem := _survivors(_defenders)
+	var winner := attacker_gang if not att_rem.is_empty() else defender_gang
 
 	print("Winnaar: ", winner.gang_name)
 	_title.text = "Winnaar: " + winner.gang_name
 
 	# Overgebleven eenheden laten stoppen met vechten
-	for u in attacker_units + defender_units:
+	for u in units:
 		u.set_process(false)
 
-	await get_tree().create_timer(1.5).timeout
+	var fallen := _show_fallen()
+	await get_tree().create_timer(3.0 if fallen else 1.5).timeout
 	battle_finished.emit(winner, att_rem, def_rem)
 	queue_free()
+
+## Laat zien wie de speler voorgoed kwijt is. Geeft terug of er iemand gevallen is.
+func _show_fallen() -> bool:
+	if not attacker_gang.is_player and not defender_gang.is_player:
+		return false
+	var own := _attackers if attacker_gang.is_player else _defenders
+	var names := own.filter(func(m): return m.health <= 0).map(func(m): return m.first_name)
+	if names.is_empty():
+		return false
+	var label := Label.new()
+	label.text = "Gevallen: " + ", ".join(names)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.position = Vector2(20, 82)
+	label.size = Vector2(get_viewport_rect().size.x - 40, 60)
+	label.add_theme_font_size_override("font_size", 22)
+	label.add_theme_color_override("font_color", Color(1, 0.6, 0.55))
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 6)
+	add_child(label)
+	return true

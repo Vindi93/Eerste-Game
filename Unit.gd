@@ -1,70 +1,83 @@
+class_name Unit
 extends Node2D
 
+## Een personage in een gevecht. De positie is het midden van het figuurtje.
+
+const ATTACK_RANGE := 62.0
+const PERSONAL_SPACE := 50.0   # binnen deze afstand duwen eenheden elkaar opzij
+const HEIGHT_FACTOR := 0.62     # figuurtjes zijn hoger dan breed, dus boven elkaar is meer ruimte nodig
+const PUSH_SPEED := 200.0
+const BAR_WIDTH := 44.0
+
+var member: GangMember
 var gang: Gang
-var is_attacker: bool = true
-var health: int = 100
-var strength: int = 10
-var speed: float = 160.0
-var attack_range: float = 50.0
-var attack_cooldown: float = 0.0
+var battle: Battle
+var attack_cooldown := 0.0
 
-@onready var visual: ColorRect = $ColorRect
-@onready var hp_label: Label = $Label
+var is_alive: bool:
+	get: return member.health > 0
 
-func setup(g: Gang, attacker: bool, hp: int) -> void:
+@onready var figure: Figure = $Figure
+@onready var name_label: Label = $Name
+@onready var hp_bar: ColorRect = $HpBar
+
+func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
+	member = m
 	gang = g
-	is_attacker = attacker
-	health = hp   # begint met de levenspunten die het character nog had
-	strength = 8 + randi_range(0, 6)
-	
-	# Wacht tot de node klaar is voordat we de visual aanpassen
-	if is_node_ready():
-		_apply_visuals()
-	else:
-		ready.connect(_apply_visuals, CONNECT_ONE_SHOT)
-
-func _apply_visuals() -> void:
-	if visual:
-		visual.color = gang.color
+	battle = in_battle
+	figure.show_member(member, gang.color)
+	name_label.text = member.first_name
 	_update_hp()
 
 func _process(delta: float) -> void:
-	attack_cooldown = max(0, attack_cooldown - delta)
-	
-	var enemies = get_tree().get_nodes_in_group("units")
-	var target = _find_nearest_enemy(enemies)
-	
-	if target:
-		var dist = global_position.distance_to(target.global_position)
-		if dist > attack_range:
-			# Bewegen
-			var dir = (target.global_position - global_position).normalized()
-			position += dir * speed * delta
-		elif attack_cooldown <= 0:
-			# Aanvallen
-			target.take_damage(strength)
-			attack_cooldown = 1.0
+	if not is_alive:
+		return
+	attack_cooldown = maxf(0, attack_cooldown - delta)
 
-func _find_nearest_enemy(units: Array) -> Node2D:
-	var nearest = null
-	var best_dist = INF
-	for u in units:
-		if u == self or u.gang == gang or u.health <= 0:
+	# In één ronde de dichtstbijzijnde vijand zoeken en afstand houden van de rest
+	var target: Unit = null
+	var best_dist := INF
+	var push := Vector2.ZERO
+	for u in battle.units:
+		if u == self or not u.is_alive:
 			continue
-		var d = global_position.distance_to(u.global_position)
-		if d < best_dist:
-			best_dist = d
-			nearest = u
-	return nearest
+		var away: Vector2 = position - u.position
+		var dist := Vector2(away.x, away.y * HEIGHT_FACTOR).length()
+		if u.gang != gang and dist < best_dist:
+			best_dist = dist
+			target = u
+		var space := PERSONAL_SPACE * scale.x
+		if dist < space:
+			var dir := away.normalized() if dist > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)
+			push += dir * (1.0 - dist / space)
+
+	if target:
+		if best_dist > ATTACK_RANGE * scale.x:
+			position += (target.position - position).normalized() * _walk_speed() * delta
+		elif attack_cooldown <= 0:
+			target.take_damage(_roll_damage(target.member))
+			attack_cooldown = _attack_pause()
+	position = battle.keep_inside(position + push.limit_length(1.0) * PUSH_SPEED * delta)
+
+# Een gemiddeld personage (alles 10) doet ongeveer 15 schade per seconde
+
+func _walk_speed() -> float:
+	return 100.0 + member.speed * 6.0
+
+func _attack_pause() -> float:
+	return clampf(1.4 - member.speed * 0.04, 0.4, 1.4)
+
+func _roll_damage(enemy: GangMember) -> int:
+	var hit := member.strength * randf_range(1.7, 2.7)
+	return maxi(1, roundi(hit / (1.0 + enemy.defense * 0.05)))
 
 func take_damage(amount: int) -> void:
-	health -= amount
+	member.health = maxi(0, member.health - amount)
 	_update_hp()
-	if health <= 0:
+	if not is_alive:
 		queue_free()
 
 func _update_hp() -> void:
-	hp_label.text = str(health)
-
-func _ready() -> void:
-	add_to_group("units")
+	var ratio := member.health_ratio()
+	hp_bar.size.x = BAR_WIDTH * ratio
+	hp_bar.color = Color.RED.lerp(Color.GREEN, ratio)

@@ -5,7 +5,9 @@ extends RefCounted
 ## opslag van de browser, die blijft bestaan na het sluiten en na een update.
 
 const SAVE_DIR := "user://saves"
-const VERSION := 1   # ophogen als de inhoud van een opgeslagen spel verandert
+const VERSION := 2   # ophogen als de inhoud van een opgeslagen spel verandert
+# Versie 1: troepen waren alleen levenspunten. Versie 2: troepen zijn personages.
+# MapController zet troepen uit versie 1 om bij het laden.
 
 static func _path(id: int) -> String:
 	return "%s/spel_%d.json" % [SAVE_DIR, id]
@@ -59,7 +61,7 @@ static func load_save(id: int) -> Dictionary:
 	if json.parse(FileAccess.get_file_as_string(_path(id))) != OK or not json.data is Dictionary:
 		return {}
 	var data: Dictionary = json.data
-	if int(data.get("version", 0)) != VERSION or not data.has_all(["id", "saved_at", "saved_text", "turn", "grid_width", "grid_height", "gangs", "nodes"]):
+	if int(data.get("version", 0)) not in range(1, VERSION + 1) or not data.has_all(["id", "saved_at", "saved_text", "turn", "grid_width", "grid_height", "gangs", "nodes"]):
 		return {}
 	return data
 

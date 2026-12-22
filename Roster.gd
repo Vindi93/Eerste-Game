@@ -1,0 +1,93 @@
+class_name Roster
+extends ColorRect
+
+## Scherm met alle personages uit een groep: hun portret, naam en waarden.
+
+const STATS := [["Kracht", "strength"], ["Snelheid", "speed"], ["Verdediging", "defense"]]
+
+static func create(title: String, members: Array[GangMember], gang_color: Color, screen: Vector2, on_close: Callable) -> Roster:
+	var roster := Roster.new()
+	roster.color = Color(0.08, 0.08, 0.1)
+	roster.size = screen
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	roster.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 16)
+	margin.add_child(vbox)
+
+	var heading := _make_label("%s (%d)" % [title, members.size()], 34, gang_color)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(heading)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.mouse_filter = Control.MOUSE_FILTER_PASS
+	list.add_theme_constant_override("separation", 10)
+	scroll.add_child(list)
+	for member in members:
+		list.add_child(_make_row(member, gang_color))
+
+	var close := Button.new()
+	close.text = "Sluiten"
+	close.custom_minimum_size = Vector2(0, 100)
+	close.add_theme_font_size_override("font_size", 30)
+	close.pressed.connect(on_close)
+	vbox.add_child(close)
+	return roster
+
+static func _make_label(text: String, font_size: int, color := Color.WHITE) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+static func _make_row(member: GangMember, gang_color: Color) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS   # zodat je overal kunt scrollen
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.17, 0.17, 0.22)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	panel.add_child(row)
+
+	var portrait := Control.new()
+	portrait.custom_minimum_size = Vector2(80, 112)
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(portrait)
+	var figure := Figure.new()
+	figure.position = Vector2(40, 58)
+	figure.scale = Vector2.ONE * 1.6
+	figure.show_member(member, gang_color)
+	portrait.add_child(figure)
+
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(info)
+	info.add_child(_make_label(member.name, 28))
+	info.add_child(_make_label("Leven %d van %d" % [member.health, member.max_health], 22,
+		Color.RED.lerp(Color.GREEN, member.health_ratio()).lightened(0.35)))
+
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 22)
+	info.add_child(stats)
+	for stat in STATS:
+		var value: int = member.get(stat[1])
+		# Opvallend goed is groen, opvallend zwak is oranje
+		var color := Color("7ee08a") if value >= 12 else Color("f0a35e") if value <= 8 else Color(0.8, 0.8, 0.85)
+		stats.add_child(_make_label("%s %d" % [stat[0], value], 22, color))
+	return panel
