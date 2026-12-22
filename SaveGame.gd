@@ -5,10 +5,12 @@ extends RefCounted
 ## opslag van de browser, die blijft bestaan na het sluiten en na een update.
 
 const SAVE_DIR := "user://saves"
-const VERSION := 4   # ophogen als oude opgeslagen spellen omgezet moeten worden
+const VERSION := 5   # ophogen als oude opgeslagen spellen omgezet moeten worden
 # Versie 1: troepen waren alleen levenspunten. Versie 2: troepen zijn personages.
 # Versie 3: elke bende heeft een Don.
-# Versie 4: de kaart is een stad met gebouwen. MapController zet oudere versies om bij het laden.
+# Versie 4: de kaart is een stad met gebouwen.
+# Versie 5: alleen een Capo of Underboss volgt de Don op, dus elke bende heeft er minstens één.
+# MapController zet oudere versies om bij het laden.
 
 static func _path(id: int) -> String:
 	return "%s/spel_%d.json" % [SAVE_DIR, id]

@@ -52,8 +52,8 @@ func _ready() -> void:
 
 func _fill() -> void:
 	var box := _add_section("Goal")
-	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every member of every other gang to win. If your own gang has nobody left, you lose.")
-	_add_text(box, "Defeating an enemy Don does not end the game. The rest of the gang fights on.")
+	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every other gang to win. If your own gang is defeated, you lose.")
+	_add_text(box, "A gang is defeated when it has nobody left, or when its Don falls and there is no Capo or Underboss to take over.")
 
 	box = _add_section("The gangs")
 	_add_text(box, "Choose your gang when you start a new game. Your rivals are picked at random from the other gangs. Each gang has its own strengths and weaknesses, and they count for rivals too.")
@@ -186,15 +186,18 @@ func _fill() -> void:
 
 	box = _add_section("Ranks")
 	_add_text(box, "Higher ranks are tougher. The bonuses below are compared to a Runner.")
-	_add_row(box, _make_figure({}), "Runner: everyone starts here.")
+	_add_row(box, _make_figure({}), "Runner: new recruits start here.")
 	_add_rank(box, GangMember.Rank.SOLDIER, "No limit on how many you have.")
 	_add_rank(box, GangMember.Rank.CAPO, "One for every %d gang members, and always at least one." % MapController.MEMBERS_PER_CAPO)
 	_add_rank(box, GangMember.Rank.UNDERBOSS, "Only one per gang.")
 	_add_text(box, "When someone is ready, the Troops button turns gold. Open it and tap Promote. If all spots are taken, they have to wait. Rival gangs promote their people too.")
+	_add_text(box, "At the start of the game, every gang has one Don, one Capo for every %d members (at least one) and %d Soldiers for every Capo. The rest are Runners." % [
+		MapController.START_MEMBERS_PER_CAPO, MapController.START_SOLDIERS_PER_CAPO])
 
 	box = _add_section("The Don")
 	_add_row(box, _make_figure({"rank": GangMember.Rank.DON}), "Every gang has one Don: the boss, and the strongest fighter at the start. A Don starts at level %d, with %s." % [GangMember.DON_START_LEVEL, _bonus_text(GangMember.Rank.DON)])
-	_add_text(box, "If a Don falls, the highest-ranked member takes over and gets the Don's bonuses. If ranks are equal, the one with the most aura goes first.")
+	_add_text(box, "If a Don falls, the Underboss takes over and gets the Don's bonuses. Without an Underboss, the Capo with the most aura takes over, and a Soldier fills that Capo's place.")
+	_add_text(box, "Without an Underboss or Capo, nobody can take over. The gang falls apart: everyone leaves and all its blocks become free. This counts for rivals and for you, so always keep a Capo alive.")
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
 	box = _add_section("Saving")

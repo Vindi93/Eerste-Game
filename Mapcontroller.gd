@@ -11,7 +11,9 @@ const BUTTON_BOTTOM := 130.0    # afstand van de bovenkant van de knoppen tot de
 const SIDE_MARGIN := 16.0
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
-const MEMBERS_PER_CAPO := 5     # een bende mag één Capo hebben per zoveel leden
+const MEMBERS_PER_CAPO := 5     # tijdens het spel mag een bende één Capo hebben per zoveel leden
+const START_MEMBERS_PER_CAPO := 10   # een bende begint met één Capo per zoveel leden, de Don meegeteld...
+const START_SOLDIERS_PER_CAPO := 2   # ...en met zoveel Soldiers per Capo
 const AI_MOVES := 2             # zetten per beurt voor de computer
 const AI_TRAINEES := 2          # zoveel leden laat de computer in een gym trainen
 const AI_WOUNDED := 0.5         # onder dit deel van zijn gezondheid gaat iemand naar het ziekenhuis
@@ -55,6 +57,7 @@ var money_label: Label
 var in_battle := false
 var ending_turn := false
 var game_over := false
+var lost_without_heir := false   # de Don van de speler viel en niemand kon hem opvolgen
 var start_troops := 10      # troepen waarmee elke bende begint
 var villa_troops := 1       # nieuwe troepen die elke villa per beurt voor haar eigenaar maakt
 var turn_number := 0        # hoeveelste beurt van de speler dit is
@@ -246,9 +249,18 @@ func _generate_grid() -> void:
 		var don := GangMember.create_don()
 		gang.shape_member(don)
 		base_node.add_troops([don] as Array[GangMember])
-		base_node.add_troops(_recruit(gang, gang.adjusted(start_troops, "start_troops")))
+		var crew := _recruit(gang, gang.adjusted(start_troops, "start_troops"))
+		_give_start_ranks(crew)
+		base_node.add_troops(crew)
 
 	_refresh_all_tiles()
+
+## Verdeelt de rangen onder de troepen waarmee een bende naast de Don begint. Ook een kleine
+## bende krijgt een Capo, anders is die meteen verslagen als de Don valt.
+func _give_start_ranks(crew: Array[GangMember]) -> void:
+	var capos := maxi(1, (crew.size() + 1) / START_MEMBERS_PER_CAPO)
+	for i in range(mini(crew.size(), capos * (1 + START_SOLDIERS_PER_CAPO))):
+		crew[i].start_as(GangMember.Rank.CAPO if i < capos else GangMember.Rank.SOLDIER)
 
 func _place_buildings() -> void:
 	# Elke bende heeft een villa op de startplek. De andere gebouwen komen verspreid over de
@@ -380,6 +392,8 @@ func _load_game(data: Dictionary) -> void:
 		_add_missing_dons()
 	if int(data.version) < 4:
 		_place_buildings()   # spellen van voor de stad
+	if int(data.version) < 5:
+		_add_missing_heirs()
 	randomize()
 
 	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
@@ -414,6 +428,14 @@ func _add_missing_dons() -> void:
 					home = node
 		if home.owner == gang and home.troop_count > 0:
 			home.add_troops([GangMember.create_don(_used_names(gang))] as Array[GangMember])
+
+func _add_missing_heirs() -> void:
+	# In oudere spellen kon iedereen de Don opvolgen. Een bende zonder opvolger krijgt er een:
+	# de hoogste in rang wordt Capo.
+	for gang in gangs:
+		var others := _members_of(gang).filter(func(m): return not m.is_don)
+		if not others.is_empty() and not others.any(func(m): return m.is_heir):
+			_highest(others).set_rank(GangMember.Rank.CAPO)
 
 func _save_game(id: int) -> void:
 	if SaveGame.write_save(id, _to_save_data()):
@@ -527,6 +549,11 @@ func _on_roster_pressed() -> void:
 	_hide_menu()
 	menu_ui = Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu,
 		_promotion_status.bind(current_gang), _on_promote, _member_options)
+	if not _members_of(current_gang).any(func(m): return m.is_heir):
+		var warning := ListScreen.make_text("You have no Capo. If your Don falls now, you lose.", 24, Color(1, 0.6, 0.55))
+		warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		menu_ui.list.add_child(warning)
+		menu_ui.list.move_child(warning, 0)
 	add_child(menu_ui)
 
 func _on_promote(member: GangMember) -> void:
@@ -1217,19 +1244,49 @@ func _promote_ai(gang: Gang) -> void:
 		while _promotion_status(member, gang) == "ready":
 			member.set_rank(member.rank + 1)
 
+## Is de Don gevallen, dan volgt een Underboss of anders een Capo hem op. Op de plek van die
+## Capo komt een Soldier. Is er geen opvolger, dan is de bende verslagen.
 func _appoint_new_don(gang: Gang) -> void:
-	# Is de Don gevallen, dan volgt de hoogste in rang hem op (bij gelijke rang wie de meeste aura heeft, en dan het hoogste level)
 	var members := _members_of(gang)
 	if members.is_empty() or members.any(func(m): return m.is_don):
 		return
-	var heir: GangMember = members[0]
-	for m in members:
-		if [m.rank, m.aura, m.level] > [heir.rank, heir.aura, heir.level]:
-			heir = m
+	var heirs := members.filter(func(m): return m.is_heir)
+	if heirs.is_empty():
+		_disband(gang)
+		return
+	var heir := _highest(heirs)
+	var old_rank := heir.rank
 	heir.set_rank(GangMember.Rank.DON)
 	print("New Don of ", gang.gang_name, ": ", heir.name)
+	var news := "Your Don has fallen.\n%s takes over as the new Don." % heir.name
+
+	var soldiers := members.filter(func(m): return m.rank == GangMember.Rank.SOLDIER)
+	if old_rank == GangMember.Rank.CAPO and not soldiers.is_empty():
+		var capo := _highest(soldiers)
+		capo.set_rank(GangMember.Rank.CAPO)
+		news += "\n%s is the new Capo." % capo.name
 	if gang.is_player:
-		_notify("Your Don has fallen.\n%s takes over as the new Don." % heir.name)
+		if not members.any(func(m): return m.is_heir):
+			news += "\nYou have no Capo left. If this Don falls too, you lose."
+		_notify(news)
+
+## De hoogste in rang. Bij gelijke rang gaat de meeste aura voor, en dan het hoogste level.
+func _highest(members: Array[GangMember]) -> GangMember:
+	return members.reduce(func(best, m):
+		return m if [m.rank, m.aura, m.level] > [best.rank, best.aura, best.level] else best)
+
+## Een bende zonder leider valt uit elkaar: iedereen vertrekt en alle tegels komen vrij
+func _disband(gang: Gang) -> void:
+	for node: MapNode in nodes.values():
+		if node.owner == gang:
+			node.troops = []
+			node.patients = []
+			_change_owner(node, null)
+	print(gang.gang_name, " has no heir and is defeated")
+	if gang.is_player:
+		lost_without_heir = true
+	else:
+		_notify("The Don of the %s has fallen, and they have no Capo to take over.\nThe gang is defeated." % gang.gang_name)
 
 func _gang_is_alive(gang: Gang) -> bool:
 	for n in nodes.values():
@@ -1262,7 +1319,9 @@ func _show_game_over(text: String) -> void:
 	info_label.add_theme_color_override("font_color", CityMap.INK)
 	roster_button.visible = false
 	money_button.visible = false
-	info_card.show_message(text, "The city belongs to you." if text == "You won!" else "Your gang has nobody left.")
+	info_card.show_message(text, "The city belongs to you." if text == "You won!"
+		else "Your Don has fallen and there was no Capo to take over." if lost_without_heir
+		else "Your gang has nobody left.")
 
 	var screen := get_viewport_rect().size
 	var again := _make_button(CityMap.INK, Color.WHITE)
