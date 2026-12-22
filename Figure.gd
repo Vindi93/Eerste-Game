@@ -123,7 +123,7 @@ func _process(delta: float) -> void:
 	if walking:
 		_step += delta * (7.0 + _member.speed * 0.4)
 	_guard_amount = move_toward(_guard_amount, 1.0 if guard and not _cheering else 0.0, delta * 6)
-	_since_draw += delta
+	_since_draw += delta / Engine.time_scale   # versneld niet vaker tekenen
 	if _since_draw >= frame_time:
 		_since_draw = fmod(_since_draw, frame_time)
 		queue_redraw()
