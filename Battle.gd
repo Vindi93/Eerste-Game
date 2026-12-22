@@ -8,7 +8,7 @@ class_name Battle
 ## Hun levenspunten zijn tijdens het gevecht al bijgewerkt.
 signal battle_finished(winner: Gang, attacker_remaining: Array[GangMember], defender_remaining: Array[GangMember])
 
-const TOP := 150.0             # ruimte voor de titel
+const TOP := 180.0             # ruimte voor de titel
 const BOTTOM := 70.0
 const CELL := Vector2(66, 90)  # ruimte per eenheid in de beginopstelling
 
@@ -33,12 +33,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	var screen := get_viewport_rect().size
 
-	# Donkere achtergrond over het hele scherm
-	var bg := ColorRect.new()
-	bg.color = Color(0.08, 0.08, 0.1)
-	bg.size = screen
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	add_child(BattleGround.new(screen, TOP - 70))
+	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
 	_title.text = attacker.gang_name + "  vs  " + defender.gang_name
@@ -46,6 +42,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_title.size = Vector2(screen.x, 60)
 	_title.position = Vector2(0, 30)
 	_title.add_theme_font_size_override("font_size", 36)
+	_title.add_theme_color_override("font_outline_color", Color.BLACK)
+	_title.add_theme_constant_override("outline_size", 8)
 	add_child(_title)
 
 	var unit_scale := _fitting_scale(maxi(attackers.size(), defenders.size()))
@@ -82,6 +80,12 @@ func _spawn_side(gang: Gang, members: Array[GangMember], is_attacker: bool, unit
 		unit.setup(members[i], gang, self)   # daarna setup
 		units.append(unit)
 
+## In grote gevechten bewegen de figuurtjes in minder tekeningen per seconde (24 tot 12),
+## zodat het op een telefoon soepel blijft lopen
+func figure_frame_time() -> float:
+	var count := clampf(_attackers.size() + _defenders.size(), 10, 30)
+	return 1.0 / remap(count, 10, 30, 24, 12)
+
 ## Houdt een eenheid binnen het scherm
 func keep_inside(pos: Vector2) -> Vector2:
 	var screen := get_viewport_rect().size
@@ -106,9 +110,9 @@ func _end_battle() -> void:
 	print("Winnaar: ", winner.gang_name)
 	_title.text = "Winnaar: " + winner.gang_name
 
-	# Overgebleven eenheden laten stoppen met vechten
+	# Overgebleven eenheden laten stoppen met vechten en juichen
 	for u in units:
-		u.set_process(false)
+		u.celebrate()
 
 	var has_news := _show_summary()
 	await get_tree().create_timer(3.0 if has_news else 1.5).timeout
