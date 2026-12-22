@@ -206,6 +206,11 @@ func _fill() -> void:
 	_add_text(box, "Without an Underboss or Capo, nobody can take over. The gang falls apart: everyone leaves and all its blocks become free. This counts for rivals and for you, so always keep a Capo alive.")
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
+	box = _add_section("The police")
+	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")
+	for rank in Police.RANK_NAMES:
+		_add_row(box, _make_figure({"rank": rank}, Police.COLOR, Police.TYPE), Police.RANK_NAMES[rank])
+
 	box = _add_section("Saving")
 	_add_text(box, "The game does not save by itself. During your turn, tap Menu and then Save game. You can keep several games and continue them with Load game in the main menu.")
 	_add_text(box, "Saved games are stored on this device, in this browser. Clearing the browser data also deletes them.")
@@ -302,7 +307,7 @@ func _make_props(kinds: Array) -> Control:
 	return frame
 
 ## Een voorbeeldpersonage dat alleen in de gegeven waarden van het gemiddelde afwijkt
-func _make_figure(values: Dictionary) -> Control:
+func _make_figure(values: Dictionary, color := PLAYER_COLOR, type := "") -> Control:
 	var member := GangMember.new()
 	member.look = {"skin": 1, "hair": 1, "hair_color": 1}
 	for key in values:
@@ -323,6 +328,6 @@ func _make_figure(values: Dictionary) -> Control:
 	var figure := Figure.new()
 	figure.position = Vector2(TILE / 2, 58)
 	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
-	figure.show_member(member, PLAYER_COLOR)
+	figure.show_member(member, color, type)
 	portrait.add_child(figure)
 	return portrait
