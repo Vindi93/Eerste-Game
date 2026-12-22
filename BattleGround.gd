@@ -1,36 +1,211 @@
 class_name BattleGround
 extends Node2D
 
-## Tekent de straat waarop gevochten wordt, met bovenaan een muur waar de titel op staat.
+## Tekent de arena: een vloer en bovenaan een muur waar de titel op staat. Hoe die eruitzien
+## hangt af van het gebouw waar gevochten wordt. Alles is plat, dus niets staat in de weg.
+## Een nieuwe plek toevoegen: zet de kleuren in STYLES en teken de inrichting in _draw().
 
-const WALL := Color("4a3f63")
-const WALL_DOTS := Color("5b4e78")
-const CURB := Color("c9c4dd")
 const STREET := Color("8f89ab")
-const PUDDLES := Color("7f799b")
+# muur, stippen op de muur, plint, vloer
+const STYLES := {
+	"": [Color("4a3f63"), Color("5b4e78"), Color("c9c4dd"), STREET],
+	Building.VILLA: [Color("6b2f3f"), Color("7c3b4c"), Color("e6cf9a"), Color("cfc3b4")],
+	Building.GYM: [Color("3f4a5c"), Color("4c596e"), Color("f0b53a"), Color("878d99")],
+	Building.HOSPITAL: [Color("4f8f8b"), Color("5f9f9b"), Color("e8f4f2"), Color("bcd3d1")],
+	Building.YOUTH_CENTER: [Color("35558c"), Color("42649e"), Color("e9e2d0"), Color("cf9f68")],
+	Building.CAFE: [Color("5c3d2e"), Color("6d4a38"), Color("d8b88c"), Color("b58f6b")],
+	Building.SHOP: [Color("3f7a5a"), Color("4c8b69"), Color("f0ead8"), Color("cfc7ae")],
+	Building.NIGHTCLUB: [Color("2a1a45"), Color("3b2560"), Color("c23b9a"), Color("6a5a94")],
+}
+const CURB_HEIGHT := 22.0
 
 var _size: Vector2
 var _wall_height: float
+var _place: String
+var _floor_top: float
 
-func _init(size: Vector2, wall_height: float) -> void:
+func _init(size: Vector2, wall_height: float, place := "") -> void:
 	_size = size
 	_wall_height = wall_height
+	_place = place
+	_floor_top = wall_height + CURB_HEIGHT + 2
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, _size), STREET)
-	draw_rect(Rect2(0, 0, _size.x, _wall_height), WALL)
+	var style: Array = STYLES[_place]
+	draw_rect(Rect2(Vector2.ZERO, _size), style[3])
+	match _place:
+		Building.VILLA: _draw_villa_floor()
+		Building.GYM: _draw_gym_floor()
+		Building.HOSPITAL: _checker(80, Color("c9dedc"))
+		Building.YOUTH_CENTER: _draw_court()
+		Building.CAFE: _planks(46, Color("9c7756"))
+		Building.SHOP: _checker(120, Color("dad3bc"))
+		Building.NIGHTCLUB: _draw_dance_floor()
+		_: _draw_puddles()
+
+	draw_rect(Rect2(0, 0, _size.x, _wall_height), style[0])
 	# Stippen zoals in gedrukte strips, naar onderen steeds kleiner
 	var row := 0
 	for y in range(8, int(_wall_height), 16):
 		for x in range(8 * (row % 2), int(_size.x) + 8, 16):
-			draw_circle(Vector2(x, y), 6.0 * (1.0 - y / _wall_height), WALL_DOTS)
+			draw_circle(Vector2(x, y), 6.0 * (1.0 - y / _wall_height), style[1])
 		row += 1
-	draw_rect(Rect2(0, _wall_height, _size.x, 22), CURB)
+	draw_rect(Rect2(0, _wall_height, _size.x, CURB_HEIGHT), style[2])
 	draw_rect(Rect2(0, _wall_height - 4, _size.x, 5), Figure.INK)
 	draw_rect(Rect2(0, _wall_height + 20, _size.x, 4), Figure.INK)
-	# Plassen, steeds op dezelfde plek
+
+	# De inrichting staat links en rechts tegen de muur, zodat de titel leesbaar blijft
+	for side in [-1.0, 1.0]:
+		var x: float = _size.x / 2 + side * (_size.x / 2 - 62)
+		draw_set_transform(Vector2(x, _wall_height + CURB_HEIGHT), 0, Vector2(side, 1))
+		match _place:
+			Building.VILLA: _draw_column()
+			Building.GYM: _draw_weight_rack()
+			Building.HOSPITAL: _draw_bed()
+			Building.YOUTH_CENTER: _draw_hoop()
+			Building.CAFE: _draw_bar_counter()
+			Building.SHOP: _draw_shelf()
+			Building.NIGHTCLUB: _draw_speaker()
+			_: _draw_street_lamp()
+	draw_set_transform(Vector2.ZERO)
+
+# ---------- Vloeren ----------
+
+func _floor_rect(margin := 0.0) -> Rect2:
+	return Rect2(margin, _floor_top + margin, _size.x - margin * 2, _size.y - _floor_top - margin * 2)
+
+func _checker(tile: float, color: Color) -> void:
+	for y in range(ceili((_size.y - _floor_top) / tile)):
+		for x in range(y % 2, ceili(_size.x / tile), 2):
+			draw_rect(Rect2(x * tile, _floor_top + y * tile, tile, tile), color)
+
+func _planks(height: float, line: Color) -> void:
+	for y in range(ceili((_size.y - _floor_top) / height)):
+		var top := _floor_top + y * height
+		draw_line(Vector2(0, top), Vector2(_size.x, top), line, 2)
+		var x := fmod(y * 173.0, 300)
+		while x < _size.x:
+			draw_line(Vector2(x, top), Vector2(x, top + height), line, 2)
+			x += 300
+
+func _draw_puddles() -> void:
+	# Steeds op dezelfde plek
 	for i in range(14):
 		var place := Vector2(fmod(i * 211.0 + 60, _size.x), _wall_height + 70 + fmod(i * 167.0, _size.y - _wall_height - 100))
 		draw_set_transform(place, 0, Vector2(1, 0.2))
-		draw_circle(Vector2.ZERO, 34, PUDDLES)
+		draw_circle(Vector2.ZERO, 34, Color("7f799b"))
 	draw_set_transform(Vector2.ZERO)
+
+func _draw_villa_floor() -> void:
+	_checker(90, Color("ddd2c4"))
+	var carpet := _floor_rect(80)
+	draw_rect(carpet, Color("a34a52"))
+	draw_rect(carpet.grow(-12), Color("d9b45f"), false, 5)
+	draw_rect(carpet.grow(-26), Color("b05a61"))
+
+func _draw_gym_floor() -> void:
+	# Trainingsmatten
+	var rows := maxi(1, int((_size.y - _floor_top) / 270))
+	var height := (_size.y - _floor_top) / rows
+	for y in range(rows):
+		for x in range(2):
+			var mat := Rect2(_size.x / 2 * x, _floor_top + height * y, _size.x / 2, height).grow(-26)
+			draw_rect(mat, Color("5d7fa6") if (x + y) % 2 == 0 else Color("a66a63"))
+			draw_rect(mat.grow(-10), Color(1, 1, 1, 0.25), false, 3)
+
+func _draw_court() -> void:
+	_planks(40, Color("bd8d57"))
+	var line := Color(1, 1, 1, 0.75)
+	var court := _floor_rect(28)
+	var middle := court.get_center()
+	draw_rect(court, line, false, 5)
+	draw_line(Vector2(middle.x, court.position.y), Vector2(middle.x, court.end.y), line, 5)
+	draw_arc(middle, 90, 0, TAU, 40, line, 5)
+	for side in [-1.0, 1.0]:
+		var edge: float = middle.x + side * court.size.x / 2
+		draw_arc(Vector2(edge, middle.y), 190, PI / 2 if side > 0 else -PI / 2, PI * 1.5 if side > 0 else PI / 2, 40, line, 5)
+
+func _draw_dance_floor() -> void:
+	var colors := [Color("8a5fb0"), Color("5f78b8"), Color("a85c9a"), Color("5a94a8")]
+	var columns := maxi(1, roundi(_size.x / 120))
+	var tile := _size.x / columns
+	for y in range(ceili((_size.y - _floor_top) / tile)):
+		for x in range(columns):
+			draw_rect(Rect2(x * tile, _floor_top + y * tile, tile, tile).grow(-4), colors[(x * 3 + y * 5 + x * y) % 4])
+
+# ---------- Inrichting ----------
+
+# Elk stuk staat met zijn onderkant op y = 0 en is rechts in spiegelbeeld te zien
+
+func _box(rect: Rect2, color: Color) -> void:
+	draw_rect(rect.grow(2), Figure.INK)
+	draw_rect(rect, color)
+
+func _ball(center: Vector2, radius: float, color: Color) -> void:
+	draw_circle(center, radius + 2, Figure.INK)
+	draw_circle(center, radius, color)
+
+func _draw_street_lamp() -> void:
+	_box(Rect2(-4, -108, 7, 108), Color("5c6370"))
+	_box(Rect2(-4, -112, 34, 7), Color("5c6370"))
+	_ball(Vector2(26, -100), 8, Color("ffe58a"))
+
+func _draw_column() -> void:
+	_box(Rect2(-16, -112, 32, 112), Color("efe6d6"))
+	for x in [-7, 0, 7]:
+		draw_line(Vector2(x, -100), Vector2(x, -12), Color("cdbfa8"), 2)
+	_box(Rect2(-24, -10, 48, 10), Color("efe6d6"))
+	_box(Rect2(-24, -112, 48, 10), Color("efe6d6"))
+
+func _draw_weight_rack() -> void:
+	for y in [-58, -22]:
+		_box(Rect2(-50, y, 100, 7), Color("70798a"))
+		for i in range(3):
+			var x := -34 + i * 34
+			_box(Rect2(x - 9, y - 11, 18, 4), Prop.METAL)
+			_box(Rect2(x - 13, y - 17, 6, 16), Color("2f3542"))
+			_box(Rect2(x + 7, y - 17, 6, 16), Color("2f3542"))
+	for x in [-50, 44]:
+		_box(Rect2(x, -80, 6, 80), Color("70798a"))
+
+func _draw_bed() -> void:
+	_box(Rect2(-22, -104, 28, 28), Color.WHITE)
+	draw_rect(Rect2(-11, -100, 6, 20), Color("d8453e"))
+	draw_rect(Rect2(-18, -93, 20, 6), Color("d8453e"))
+	_box(Rect2(-52, -44, 6, 44), Prop.METAL)
+	_box(Rect2(46, -30, 6, 30), Prop.METAL)
+	_box(Rect2(-46, -26, 92, 14), Color.WHITE)
+	_box(Rect2(-44, -36, 24, 10), Color("dcecf5"))
+	_box(Rect2(-14, -30, 60, 16), Color("6fb3cf"))
+
+func _draw_hoop() -> void:
+	_box(Rect2(-34, -112, 68, 50), Color.WHITE)
+	draw_rect(Rect2(-14, -92, 28, 20), Color("d8453e"), false, 3)
+	for i in range(5):
+		draw_line(Vector2(-16 + i * 8, -68), Vector2(-9 + i * 4.5, -40), Color.WHITE, 2)
+	_box(Rect2(-18, -70, 36, 4), Color("e8843a"))
+
+func _draw_bar_counter() -> void:
+	_box(Rect2(-46, -110, 92, 38), Color("2b3a35"))   # menubord
+	for i in range(3):
+		draw_line(Vector2(-36, -101 + i * 10), Vector2(18 - i * 8, -101 + i * 10), Color(1, 1, 1, 0.7), 2)
+	_box(Rect2(-56, -36, 112, 36), Color("8a5a3a"))
+	_box(Rect2(-60, -42, 120, 8), Color("d8b88c"))
+	for x in [-30, 24]:
+		_box(Rect2(x, -54, 12, 10), Color.WHITE)
+
+func _draw_shelf() -> void:
+	var goods := [Color("d8453e"), Color("e9b93a"), Color("4f86c6"), Color("62a85a"), Color("e8843a")]
+	_box(Rect2(-54, -108, 108, 108), Color("8a6a48"))
+	for y in range(3):
+		draw_rect(Rect2(-49, -103 + y * 34, 98, 29), Color("5a4430"))
+		for x in range(5):
+			_box(Rect2(-45 + x * 19, -94 + y * 34, 12, 19), goods[(x + y * 2) % 5])
+
+func _draw_speaker() -> void:
+	draw_colored_polygon([Vector2(26, -120), Vector2(60, -10), Vector2(120, -10)], Color(1, 0.4, 0.85, 0.25))
+	_box(Rect2(-44, -104, 54, 104), Color("1f1a2b"))
+	_ball(Vector2(-17, -78), 14, Color("6b6480"))
+	_ball(Vector2(-17, -32), 21, Color("6b6480"))
+	draw_circle(Vector2(-17, -32), 8, Color("c23b9a"))
+	draw_circle(Vector2(-17, -78), 5, Color("c23b9a"))

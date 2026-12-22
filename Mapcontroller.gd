@@ -887,7 +887,7 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft
 	visible = false
 	get_parent().add_child(battle)
-	battle.start_battle(attacker, defender, attacker_troops, target.troops, _cover_at(target))
+	battle.start_battle(attacker, defender, attacker_troops, target.troops, _cover_at(target), target.building)
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
 	var result = await battle.battle_finished

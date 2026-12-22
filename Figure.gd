@@ -38,6 +38,7 @@ const KNOCKOUT_WORDS := ["BAM!", "POW!", "WHAM!"]
 var animated := false: set = _set_animated
 var frame_time := 1.0 / 24   # tijd tussen twee tekeningen, langer kost minder rekenkracht
 var walking := false
+var held := ""        # voorwerp in de hand, zie Prop
 var guard := false   # vuisten omhoog
 
 var _member: GangMember
@@ -273,14 +274,22 @@ func _draw_body(base: Transform2D) -> void:
 	draw_set_transform_matrix(body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath)))
 	_draw_head(skin)
 	draw_set_transform_matrix(body)
-	_draw_weapon(front_hand)
+	if held == "":
+		_draw_weapon(front_hand)
+	else:
+		draw_set_transform_matrix(body * Transform2D(_swing_angle(), front_hand))
+		Prop.draw_prop(self, held)
+		draw_set_transform_matrix(body)
 	_draw_arm(Vector2(w * 0.85, -SHOULDER + 3 + breath), front_hand, coat, skin, 1)
-	if _member.weapon == "knuckles":
+	if _member.weapon == "knuckles" and held == "":
 		_box(Rect2(front_hand + Vector2(_arm * 0.3, -4), Vector2(3.5, 8)), GOLD, 1.6)
+
+func _swing_angle() -> float:
+	return lerpf(lerpf(-0.7, -1.25, _guard_amount), -0.1, _punch)
 
 ## Het wapen steekt uit de voorste vuist en zwaait naar voren bij een klap
 func _draw_weapon(hand: Vector2) -> void:
-	var forward := Vector2.from_angle(lerpf(lerpf(-0.7, -1.25, _guard_amount), -0.1, _punch))
+	var forward := Vector2.from_angle(_swing_angle())
 	match _member.weapon:
 		"knife":
 			_draw_blade(hand, forward, 15, 4)
