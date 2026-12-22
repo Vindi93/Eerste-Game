@@ -566,7 +566,7 @@ func _show_menu_panel(message: String, buttons: Array) -> void:
 		button.pressed.connect(entry[1])
 		vbox.add_child(button)
 
-func _on_roster_pressed() -> void:
+func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	if not _player_can_act() or move_ui:
 		return
 	# Met een geselecteerde tegel zie je wie daar staat, anders je hele bende
@@ -580,21 +580,36 @@ func _on_roster_pressed() -> void:
 			return a.rank > b.rank
 		return a.level > b.level if a.level != b.level else a.name < b.name)
 	_hide_menu()
+	var warning := "" if _members_of(current_gang).any(func(m): return m.is_heir) \
+		else "You have no Capo. If your Don falls now, you lose."
 	menu_ui = Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu,
-		_promotion_status.bind(current_gang), _on_promote, _member_options)
-	if not _members_of(current_gang).any(func(m): return m.is_heir):
-		var warning := ListScreen.make_text("You have no Capo. If your Don falls now, you lose.", 24, Color(1, 0.6, 0.55))
-		warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		menu_ui.list.add_child(warning)
-		menu_ui.list.move_child(warning, 0)
+		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab)
 	add_child(menu_ui)
+
+## Wat je kunt doen voor de troepen in een tab van het scherm met troepen
+func _roster_hints() -> Dictionary:
+	var hints := {Roster.Tab.UNARMED: "You have $%d. Weapons start at $%d." % [
+		current_gang.money, current_gang.adjusted(Weapon.INFO.values()[0].price, "weapon_cost")]}
+	if _owns_building(current_gang, Building.HOSPITAL):
+		var beds := 0
+		for node: MapNode in nodes.values():
+			if node.owner == current_gang and node.building == Building.HOSPITAL:
+				beds += node.free_beds
+		hints[Roster.Tab.WOUNDED] = "Free hospital beds: %d" % beds
+	else:
+		hints[Roster.Tab.WOUNDED] = "Capture a hospital to heal them faster."
+	return hints
+
+## Bouwt het scherm met troepen opnieuw op, met dezelfde tab open
+func _reopen_roster(tab: Roster.Tab, scroll_value: int) -> void:
+	_reopen(_on_roster_pressed.bind(tab), scroll_value)
 
 func _on_promote(member: GangMember) -> void:
 	member.set_rank(member.rank + 1)
 	unsaved = true
 	_refresh_all_tiles()
 	_update_roster_button()
-	_reopen(_on_roster_pressed, menu_ui.scroll.scroll_vertical)
+	_reopen_roster(menu_ui.tab, menu_ui.scroll.scroll_vertical)
 
 ## Bouwt een lijst opnieuw op na een verandering, op dezelfde plek in de lijst
 func _reopen(open: Callable, scroll_value: int) -> void:
@@ -621,7 +636,7 @@ func _member_options(member: GangMember) -> Dictionary:
 
 func _show_weapons(member: GangMember) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
-	var back := _reopen.bind(_on_roster_pressed, scroll_value)
+	var back := _reopen_roster.bind(menu_ui.tab, scroll_value)
 	var buttons := []
 	for type in Weapon.better_than(member.weapon):
 		var cost := _weapon_cost(current_gang, member, type)
@@ -637,12 +652,13 @@ func _show_weapons(member: GangMember) -> void:
 
 func _on_hospital_pressed(member: GangMember) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
+	var tab: Roster.Tab = menu_ui.tab
 	_send_to_hospital(current_gang, member)
 	if selected_pos != Vector2i(-1, -1) and nodes[selected_pos].unmoved_count == 0:
 		selected_pos = Vector2i(-1, -1)
 		_highlight_selection()
 	_after_purchase()
-	_reopen(_on_roster_pressed, scroll_value)
+	_reopen_roster(tab, scroll_value)
 
 func _after_purchase() -> void:
 	unsaved = true
@@ -676,7 +692,7 @@ func _on_money_pressed() -> void:
 		post.best_talker() if post else null, _on_recruit_pressed)
 	screen.add_weapons(gang, func():
 		_hide_menu()
-		_on_roster_pressed())
+		_on_roster_pressed(Roster.Tab.UNARMED))
 	for node in owned:
 		_add_building_to(screen, node)
 	if owned.is_empty() and screen.list.get_child_count() == 2:

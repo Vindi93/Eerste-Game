@@ -1,10 +1,26 @@
 class_name Roster
 extends ListScreen
 
-## Scherm met alle personages uit een groep: hun portret, naam en waarden.
+## Scherm met alle personages uit een groep: hun portret, naam, waarden en wat ze nodig hebben.
+## Met de tabs bovenaan zie je alleen wie een bepaalde rang heeft of iets nodig heeft.
 ## promotion_status(member) geeft terug wat er met de volgende rang kan:
 ## "" = nog niet, "full" = geen plek vrij, "ready" = kan nu.
 ## options(member) geeft {"note": tekst, "buttons": [[tekst, actie, kan het nu], ...]}.
+
+enum Tab { ALL, CAPOS, SOLDIERS, RUNNERS, ARMED, UNARMED, WOUNDED, READY }
+const TAB_NAMES := {
+	Tab.ALL: "All", Tab.CAPOS: "Capos", Tab.SOLDIERS: "Soldiers", Tab.RUNNERS: "Runners",
+	Tab.ARMED: "Armed", Tab.UNARMED: "Unarmed", Tab.WOUNDED: "Wounded", Tab.READY: "Ready to upgrade",
+}
+const TAB_ROWS := [
+	[Tab.ALL, Tab.CAPOS, Tab.SOLDIERS, Tab.RUNNERS],
+	[Tab.ARMED, Tab.UNARMED, Tab.WOUNDED, Tab.READY],
+]
+const EMPTY_TEXTS := {
+	Tab.ALL: "Nobody is here.", Tab.CAPOS: "No Capos here.", Tab.SOLDIERS: "No Soldiers here.",
+	Tab.RUNNERS: "No Runners here.", Tab.ARMED: "Nobody has a weapon yet.", Tab.UNARMED: "Everyone has a weapon.",
+	Tab.WOUNDED: "Nobody is wounded.", Tab.READY: "Nobody can be promoted right now.",
+}
 
 # Naam, waarde, en vanaf en tot welke waarde die opvallend goed of zwak is
 const STATS := [
@@ -14,33 +30,167 @@ const STATS := [
 ]
 
 const PERK_COLOR := Color("d3a6ff")
+const WEAPON_COLOR := Color("8fd0ff")
+const WOUND_COLOR := Color("ff9a8f")
+const GRAY := Color(0.7, 0.7, 0.75)
 
-static func create(title: String, members: Array[GangMember], gang_color: Color, screen: Vector2, on_close: Callable,
-		promotion_status: Callable, on_promote: Callable, options: Callable) -> Roster:
-	var roster := Roster.new("%s (%d)" % [title, members.size()], gang_color, screen, on_close)
-	for member in members:
-		var row := make_row(member, gang_color)
-		roster.list.add_child(row)
-		var info := _info_of(row)
-		for perk in member.perks:
-			info.add_child(make_text("%s: %s" % [Perk.title(perk), Perk.description(perk)], 20, PERK_COLOR))
-		var next_rank: String = GangMember.RANK_NAMES.get(member.rank + 1, "")
-		match promotion_status.call(member):
-			"full":
-				info.add_child(make_label("Ready for %s, but there is no free spot" % next_rank, 20, Color(0.7, 0.7, 0.75)))
-			"ready":
-				info.add_child(make_button("Promote to " + next_rank, on_promote.bind(member), true, Figure.GOLD))
+var tab := Tab.ALL
+var members: Array[GangMember] = []
+var gang_color: Color
+var hints: Dictionary   # tab -> uitleg boven de lijst
+var warning: String     # staat bij alle troepen en bij de Capo's, "" = geen
+var on_promote: Callable
+var options: Callable
+var _statuses := {}     # personage -> uitkomst van promotion_status
+var _tab_buttons := {}  # tab -> knop
 
-		var option: Dictionary = options.call(member)
-		if option.note != "":
-			info.add_child(make_label(option.note, 20, Color("8fd0ff")))
-		if not option.buttons.is_empty():
-			var buttons := HBoxContainer.new()
-			buttons.add_theme_constant_override("separation", 12)
-			info.add_child(buttons)
-			for entry in option.buttons:
-				buttons.add_child(make_button(entry[0], entry[1], entry[2]))
+static func create(title: String, group: Array[GangMember], color_of_gang: Color, screen: Vector2, on_close: Callable,
+		promotion_status: Callable, promote: Callable, member_options: Callable, tab_hints := {}, warning_text := "",
+		start_tab := Tab.ALL) -> Roster:
+	var roster := Roster.new("%s (%d)" % [title, group.size()], color_of_gang, screen, on_close)
+	roster.members = group
+	roster.gang_color = color_of_gang
+	roster.on_promote = promote
+	roster.options = member_options
+	roster.hints = tab_hints
+	roster.warning = warning_text
+	for member in group:
+		roster._statuses[member] = promotion_status.call(member)
+	roster._add_tabs()
+	roster.show_tab(start_tab)
 	return roster
+
+func _add_tabs() -> void:
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 8)
+	add_header(rows)
+	for tabs in TAB_ROWS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		rows.add_child(row)
+		for type in tabs:
+			var button := make_button("%s\n%d" % [TAB_NAMES[type], _members_in(type).size()], show_tab.bind(type))
+			button.custom_minimum_size.y = 84
+			button.add_theme_font_size_override("font_size", 22)
+			row.add_child(button)
+			_tab_buttons[type] = button
+
+## Laat alleen de personages zien die bij deze tab horen
+func show_tab(type: Tab) -> void:
+	tab = type
+	for other in _tab_buttons:
+		_style_tab(_tab_buttons[other], other == tab, other == Tab.READY and not _members_in(other).is_empty())
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
+	scroll.scroll_vertical = 0
+
+	if warning != "" and tab in [Tab.ALL, Tab.CAPOS]:
+		_add_line(warning, Color(1, 0.6, 0.55))
+	if hints.has(tab):
+		_add_line(hints[tab], Color("ffd76a"))
+	if tab == Tab.READY:
+		var waiting := _statuses.values().count("full")
+		if waiting > 0:
+			_add_line("%d more reached the level, but there is no free spot in the next rank." % waiting, GRAY)
+	var shown := _members_in(tab)
+	if shown.is_empty():
+		_add_line(EMPTY_TEXTS[tab], GRAY)
+	for member in shown:
+		_add_member(member)
+
+func _members_in(type: Tab) -> Array[GangMember]:
+	var found := members.filter(func(m: GangMember) -> bool:
+		match type:
+			Tab.CAPOS: return m.rank == GangMember.Rank.CAPO
+			Tab.SOLDIERS: return m.rank == GangMember.Rank.SOLDIER
+			Tab.RUNNERS: return m.rank == GangMember.Rank.RUNNER
+			Tab.ARMED: return m.weapon != ""
+			Tab.UNARMED: return m.weapon == ""
+			Tab.WOUNDED: return m.is_wounded
+			Tab.READY: return _statuses[m] == "ready"
+		return true)
+	if type == Tab.WOUNDED:   # wie er het slechtst aan toe is, staat bovenaan
+		found.sort_custom(func(a, b): return a.health_ratio() < b.health_ratio())
+	return found
+
+func _add_line(text: String, text_color: Color) -> void:
+	var line := make_text(text, 24, text_color)
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	list.add_child(line)
+
+## De gekozen tab krijgt de kleur van de bende, en goud valt op als er iemand bevorderd kan worden
+func _style_tab(button: Button, selected: bool, gold: bool) -> void:
+	var background := gang_color.darkened(0.35) if selected else Color(0.17, 0.17, 0.22)
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = background.lightened(0.1) if state == "pressed" else background
+		style.border_color = Color.WHITE if selected else Color(0.32, 0.32, 0.4)
+		style.set_border_width_all(3 if selected else 1)
+		style.set_corner_radius_all(10)
+		style.set_content_margin_all(6)
+		style.content_margin_left = 12
+		style.content_margin_right = 12
+		button.add_theme_stylebox_override(state, style)
+	button.focus_mode = Control.FOCUS_NONE
+	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, Figure.GOLD if gold else Color.WHITE)
+
+func _add_member(member: GangMember) -> void:
+	var row := make_row(member, gang_color)
+	list.add_child(row)
+	var info := _info_of(row)
+	var needs := _needs_of(member)
+	if needs.get_child_count() > 0:
+		info.add_child(needs)
+		info.move_child(needs, 1)   # meteen onder de naam
+	for perk in member.perks:
+		info.add_child(make_text("%s: %s" % [Perk.title(perk), Perk.description(perk)], 20, PERK_COLOR))
+	if _statuses[member] == "ready":
+		info.add_child(make_button("Promote to " + GangMember.RANK_NAMES[member.rank + 1], on_promote.bind(member), true, Figure.GOLD))
+
+	var option: Dictionary = options.call(member)
+	if option.note != "":
+		info.add_child(make_label(option.note, 20, WEAPON_COLOR))
+	if not option.buttons.is_empty():
+		var buttons := HBoxContainer.new()
+		buttons.add_theme_constant_override("separation", 12)
+		info.add_child(buttons)
+		for entry in option.buttons:
+			buttons.add_child(make_button(entry[0], entry[1], entry[2]))
+
+## Labels met wat dit personage nodig heeft: genezing, een wapen of een hogere rang
+func _needs_of(member: GangMember) -> HFlowContainer:
+	var needs := HFlowContainer.new()
+	needs.mouse_filter = Control.MOUSE_FILTER_PASS
+	needs.add_theme_constant_override("h_separation", 8)
+	needs.add_theme_constant_override("v_separation", 6)
+	if member.is_wounded:
+		needs.add_child(_make_tag("Needs %d health" % (member.max_health - member.health), WOUND_COLOR))
+	if member.weapon == "":
+		needs.add_child(_make_tag("Needs a weapon", WEAPON_COLOR))
+	if member.rank < GangMember.Rank.UNDERBOSS:
+		var next_rank: String = GangMember.RANK_NAMES[member.rank + 1]
+		match _statuses[member]:
+			"ready":
+				needs.add_child(_make_tag("Ready for " + next_rank, Figure.GOLD))
+			"full":
+				needs.add_child(_make_tag("Needs a free %s spot" % next_rank, GRAY))
+			_:
+				needs.add_child(_make_tag("%s at level %d" % [next_rank, GangMember.RANK_LEVELS[member.rank + 1]], GRAY))
+	return needs
+
+static func _make_tag(text: String, tag_color: Color) -> Label:
+	var tag := make_label(text, 20, tag_color)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(tag_color, 0.14)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	tag.add_theme_stylebox_override("normal", style)
+	return tag
 
 static func _info_of(row: PanelContainer) -> Control:
 	return row.find_child("Info", true, false)
