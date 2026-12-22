@@ -1355,7 +1355,7 @@ func _draw_mafia_hat() -> void:
 	else:
 		_draw_fedora(_mafia_suit(), _color)
 
-# ---------- Miami Vice ----------
+# ---------- Miami Gangsters ----------
 
 const MIAMI_WHITE := Color("fbf6ec")
 const MIAMI_LEAF := Color("5fb3a8")

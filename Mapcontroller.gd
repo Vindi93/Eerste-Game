@@ -489,6 +489,7 @@ func _stats_of(gang: Gang) -> Dictionary:
 	var owned := nodes.values().filter(func(n): return n.owner == gang)
 	return {
 		"name": gang.gang_name,
+		"short": GangType.short_title(gang.type),
 		"color": gang.color,
 		"alive": not members.is_empty(),
 		"troops": members.size(),
