@@ -3,7 +3,7 @@ extends RefCounted
 
 ## De speciale gebouwen in de stad en wat ze doen. Een nieuw gebouw toevoegen:
 ## 1. zet het hier in INFO (tiles_per = één per zoveel tegels),
-## 2. geef het een tekening in CityTile._draw_building(),
+## 2. geef het een tekening in BuildingIcon.draw(),
 ## 3. doet het meer dan geld opbrengen, voeg dat dan toe in MapController._use_buildings().
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
 

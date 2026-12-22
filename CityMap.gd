@@ -1,0 +1,245 @@
+class_name CityMap
+extends Control
+
+## Tekent de stad als plattegrond van bovenaf. Gewone huizen blijven rustig op de
+## achtergrond, het gebied van een bende is één vlak met één rand eromheen, en alleen
+## gebouwen en troepen springen eruit. Kleur betekent altijd: van welke bende is dit.
+
+signal tapped(pos: Vector2i)
+
+enum Highlight { NONE, NEIGHBOR, SELECTED, VIEWED }
+
+const INK := Color("262233")
+const STREET := Color("fbf9f4")
+const BLOCK := Color("ded8cb")
+const ROOF := Color("cfc8b9")
+const PARK := Color("cfdcb9")
+const TREE := Color("bccda3")
+const RED_CROSS := Color("d8383a")
+const HURT := Color("ff6a5c")
+const SIDES := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+
+# Daken per soort blok: x, y, breedte en hoogte als deel van het blok
+const ROOFS := [
+	[[0.14, 0.14, 0.32, 0.72], [0.56, 0.14, 0.30, 0.32], [0.56, 0.56, 0.30, 0.30]],
+	[[0.14, 0.14, 0.72, 0.30], [0.14, 0.56, 0.40, 0.30]],
+	[[0.14, 0.14, 0.30, 0.30], [0.56, 0.14, 0.30, 0.72]],
+]
+const TREES := [Vector2(0.3, 0.34), Vector2(0.68, 0.3), Vector2(0.5, 0.7)]
+
+const DEFAULTS := {
+	"building": "",             # zie Building, leeg = gewone huizen
+	"look": 0,                  # willekeurig getal dat bepaalt welke huizen er staan
+	"owner": Color.TRANSPARENT, # kleur van de eigenaar, doorzichtig = van niemand
+	"text": "",                 # aantal troepen
+	"home": false,              # de villa van de eigenaar zelf, waar nieuwe troepen aankomen
+	"crown": false,             # hier staat de Don
+	"health": 1.0,              # gemiddelde gezondheid, onder de 1 komt er een balkje
+	"highlight": Highlight.NONE,
+}
+
+var tile_size := 48.0
+var _blocks: Dictionary = {}   # positie -> eigenschappen, zie DEFAULTS
+var _font := FontVariation.new()
+
+func _init(columns: int, rows: int, block_size: float) -> void:
+	tile_size = block_size
+	size = Vector2(columns, rows) * block_size
+	custom_minimum_size = size
+	_font.base_font = ThemeDB.fallback_font
+	_font.variation_embolden = 0.7
+	for x in range(columns):
+		for y in range(rows):
+			_blocks[Vector2i(x, y)] = DEFAULTS.duplicate()
+
+## Past alleen de genoemde eigenschappen aan (zie DEFAULTS), en tekent alleen opnieuw als dat nodig is
+func change(pos: Vector2i, values: Dictionary) -> void:
+	var updated: Dictionary = _blocks[pos].merged(values, true)
+	if updated != _blocks[pos]:
+		_blocks[pos] = updated
+		queue_redraw()
+
+func _gui_input(event: InputEvent) -> void:
+	# Werkt met muis én met aanraken (aanraken wordt als muisklik doorgegeven)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var pos := Vector2i((event.position / tile_size).floor())
+		if _blocks.has(pos):
+			tapped.emit(pos)
+
+# ---------- Tekenen ----------
+
+func _draw() -> void:
+	var edge := tile_size * 0.12
+	_box(Rect2(Vector2.ZERO, size).grow(edge), STREET, tile_size * 0.3)
+
+	var owners := {}
+	for block in _blocks.values():
+		if block.owner.a > 0:
+			owners[block.owner] = true
+	var borders := {}
+	for color in owners:
+		borders[color] = _draw_territory(color)
+	for pos in _blocks:
+		_draw_block(pos, _blocks[pos])
+	for color in borders:
+		for line in borders[color]:
+			draw_polyline(line, color.lerp(INK, 0.38), tile_size * 0.09, true)
+	for pos in _blocks:
+		_draw_highlight(pos, _blocks[pos].highlight)
+	for pos in _blocks:
+		_draw_token(pos, _blocks[pos])
+
+func _box(rect: Rect2, color: Color, radius: float, line := 0.0, line_color := Color.WHITE) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(roundi(radius))
+	if line > 0:
+		style.border_color = line_color
+		style.set_border_width_all(maxi(1, roundi(line)))
+	draw_style_box(style, rect)
+
+func _draw_block(pos: Vector2i, block: Dictionary) -> void:
+	var gap := tile_size * 0.055
+	var rect := Rect2(Vector2(pos) * tile_size, Vector2.ONE * tile_size).grow(-gap)
+	var owned: bool = block.owner.a > 0
+	var park: bool = block.look % 7 == 0
+	_box(rect, block.owner.lerp(Color.WHITE, 0.36) if owned else PARK if park else BLOCK, tile_size * 0.14)
+	if block.building != "" or block.text != "":
+		return   # hier komt een gebouw of een aantal te staan
+	# De daken hebben bijna dezelfde kleur als het blok
+	var color: Color = block.owner.lerp(Color.WHITE, 0.25) if owned else TREE if park else ROOF
+	if park:
+		for tree in TREES:
+			draw_circle(rect.position + rect.size * tree, rect.size.x * 0.13, color, true, -1, true)
+	else:
+		for roof in ROOFS[block.look / 7 % ROOFS.size()]:
+			draw_rect(Rect2(rect.position + rect.size * Vector2(roof[0], roof[1]), rect.size * Vector2(roof[2], roof[3])), color)
+
+func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
+	var rect := Rect2(Vector2(pos) * tile_size, Vector2.ONE * tile_size)
+	match highlight:
+		Highlight.SELECTED:
+			_box(rect.grow(tile_size * 0.05), Color.TRANSPARENT, tile_size * 0.22, tile_size * 0.12, INK)
+		Highlight.VIEWED:
+			_box(rect, Color.TRANSPARENT, tile_size * 0.2, tile_size * 0.06, INK)
+		Highlight.NEIGHBOR:
+			_box(rect.grow(-tile_size * 0.05), Color.TRANSPARENT, tile_size * 0.16, tile_size * 0.09, Color.WHITE)
+			_box(rect.grow(-tile_size * 0.05), Color.TRANSPARENT, tile_size * 0.16, tile_size * 0.05, INK)
+
+func _draw_token(pos: Vector2i, block: Dictionary) -> void:
+	var center := (Vector2(pos) + Vector2(0.5, 0.5)) * tile_size
+	var dark: Color = block.owner.lerp(INK, 0.6)
+	if block.building != "":
+		var radius: float = tile_size * (0.42 if block.home else 0.36)
+		var back: Color = dark if block.home else Color.WHITE
+		var place := center - Vector2(0, tile_size * 0.1 if block.text != "" else 0.0)
+		draw_circle(place, radius, back, true, -1, true)
+		var icon_color := Color.WHITE if block.home else RED_CROSS if block.building == Building.HOSPITAL else INK
+		if block.text != "":
+			place.y -= tile_size * 0.06
+		BuildingIcon.draw(self, block.building, place, tile_size * (0.48 if block.home else 0.44), icon_color, back)
+	if block.text != "":
+		_draw_count(center + Vector2(0, tile_size * 0.29 if block.building != "" else 0.0),
+			block, tile_size * (0.36 if block.building != "" else 0.42), dark)
+	if block.crown:
+		var crown := MapController.crown_points(tile_size * 0.17)
+		crown = Transform2D(0, center - Vector2(0, tile_size * 0.48)) * crown
+		var line := crown.duplicate()
+		line.append_array([crown[0], crown[1]])
+		draw_polyline(line, INK, tile_size * 0.09, true)
+		draw_colored_polygon(crown, Figure.GOLD)
+
+func _draw_count(center: Vector2, block: Dictionary, height: float, back: Color) -> void:
+	var font_size := maxi(10, roundi(height))
+	var text_width := _font.get_string_size(block.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var pill := Vector2(maxf(text_width + height * 0.6, height * 1.3), height * 1.24)
+	var rect := Rect2(center - pill / 2, pill)
+	_box(rect, back, pill.y / 2, height * 0.11)
+	var baseline := center.y + (_font.get_ascent(font_size) - _font.get_descent(font_size)) / 2
+	draw_string(_font, Vector2(rect.position.x, baseline), block.text, HORIZONTAL_ALIGNMENT_CENTER, pill.x, font_size)
+	if block.health < 1.0:
+		var bar := Rect2(center.x - tile_size * 0.32, rect.end.y - height * 0.08, tile_size * 0.64, maxf(5, height * 0.32))
+		_box(bar, INK, bar.size.y / 2)
+		bar = bar.grow(-1.5)
+		bar.size.x *= block.health
+		_box(bar, HURT, bar.size.y / 2)
+
+# ---------- Gebied van een bende ----------
+
+func _owned_by(pos: Vector2i, color: Color) -> bool:
+	return _blocks.has(pos) and _blocks[pos].owner == color
+
+## Vult het gebied en geeft de afgeronde randen terug, om later over de blokken te tekenen
+func _draw_territory(color: Color) -> Array[PackedVector2Array]:
+	var fill := color.lerp(Color.WHITE, 0.18)
+	var radius := tile_size * 0.26
+	for pos in _blocks:
+		if not _owned_by(pos, color):
+			continue
+		# Alleen een hoek die naar buiten steekt wordt rond, de rest sluit aan op de buren
+		var side := SIDES.map(func(d): return _owned_by(pos + d, color))
+		var style := StyleBoxFlat.new()
+		style.bg_color = fill
+		style.anti_aliasing = false   # anders zie je naden tussen de blokken
+		style.corner_radius_top_left = 0 if side[3] or side[0] else roundi(radius)
+		style.corner_radius_top_right = 0 if side[0] or side[1] else roundi(radius)
+		style.corner_radius_bottom_right = 0 if side[1] or side[2] else roundi(radius)
+		style.corner_radius_bottom_left = 0 if side[2] or side[3] else roundi(radius)
+		draw_style_box(style, Rect2(Vector2(pos) * tile_size, Vector2.ONE * tile_size))
+
+	var lines: Array[PackedVector2Array] = []
+	for outline in _outlines(color):
+		var line := PackedVector2Array()
+		for i in range(outline.size()):
+			var corner := Vector2(outline[i]) * tile_size
+			var from := Vector2(outline[i - 1] - outline[i]).normalized() * radius
+			var to := Vector2(outline[(i + 1) % outline.size()] - outline[i]).normalized() * radius
+			var arc := PackedVector2Array()
+			for step in range(7):
+				# Kwart cirkel van de ene kant van de hoek naar de andere
+				var angle := step / 6.0 * PI / 2
+				arc.append(corner + from * (1 - sin(angle)) + to * (1 - cos(angle)))
+			line.append_array(arc)
+			if from.cross(to) > 0:   # hoek naar binnen: ook het stukje buiten het blok inkleuren
+				var wedge := arc.duplicate()
+				wedge.append(corner)
+				draw_colored_polygon(wedge, fill)
+		line.append_array([line[0], line[1]])
+		lines.append(line)
+	return lines
+
+## De hoekpunten van alle randen rond het gebied, met de klok mee
+func _outlines(color: Color) -> Array:
+	# Elke zijde van een blok zonder buur van dezelfde bende is een stukje rand
+	var next := {}   # beginpunt -> lijst met eindpunten
+	for pos in _blocks:
+		if not _owned_by(pos, color):
+			continue
+		var corners := [pos, pos + Vector2i(1, 0), pos + Vector2i(1, 1), pos + Vector2i(0, 1)]
+		for i in range(4):
+			if not _owned_by(pos + SIDES[i], color):
+				next.get_or_add(corners[i], []).append(corners[(i + 1) % 4])
+
+	var outlines := []
+	while not next.is_empty():
+		var point: Vector2i = next.keys()[0]
+		var points: Array[Vector2i] = []
+		var direction := Vector2i.ZERO
+		while next.has(point):
+			var options: Array = next[point]
+			# Raken twee blokken elkaar alleen met de punt, dan hoort de bocht naar rechts erbij
+			var pick := maxi(0, options.find(point + Vector2i(-direction.y, direction.x)))
+			var target: Vector2i = options.pop_at(pick)
+			if options.is_empty():
+				next.erase(point)
+			if target - point != direction:
+				points.append(point)   # rechtdoor is geen hoek
+			direction = target - point
+			point = target
+		if points.size() > 1 and _in_line(points[-1], points[0], points[1]):
+			points.remove_at(0)   # het beginpunt lag midden op een rechte rand
+		outlines.append(points)
+	return outlines
+
+func _in_line(a: Vector2i, b: Vector2i, c: Vector2i) -> bool:
+	return (a.x == b.x and b.x == c.x) or (a.y == b.y and b.y == c.y)

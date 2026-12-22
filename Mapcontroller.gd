@@ -5,8 +5,9 @@ class_name MapController
 @export var grid_height: int = 10
 @export var tile_size: int = 48   # wordt automatisch aangepast aan het scherm
 
-const TOP_MARGIN := 140.0      # ruimte voor de tekst bovenaan
-const BOTTOM_MARGIN := 160.0   # ruimte voor de knop onderaan
+const TOP_MARGIN := 110.0      # ruimte voor de tekst bovenaan
+const BOTTOM_MARGIN := 326.0   # ruimte voor het kaartje en de knoppen onderaan
+const BUTTON_BOTTOM := 130.0    # afstand van de bovenkant van de knoppen tot de onderrand
 const SIDE_MARGIN := 16.0
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
@@ -17,6 +18,12 @@ const AI_WOUNDED := 0.5         # onder dit deel van zijn gezondheid gaat iemand
 const AI_ATTACK_RATIO := 1.2    # zoveel sterker wil de computer zijn voor hij aanvalt
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const MIN_START_DISTANCE := 3   # minimale afstand (in stappen) tussen startplekken
+const BACKGROUND := Color("ece7dc")
+# Ook voor opgeslagen spellen, zodat die de rustigere kleuren van de plattegrond krijgen
+const GANG_COLORS := {
+	"Player": Color("28b3c4"), "Rivals": Color("df4a42"), "Shadows": Color("8d5fd3"),
+	"Crows": Color("ee9a2b"), "Wolves": Color("6cb644"),
+}
 # In spellen die zijn opgeslagen toen het spel nog Nederlands was, staan deze namen
 const OLD_GANG_NAMES := {
 	"Speler": "Player", "Rivalen": "Rivals", "Schaduwen": "Shadows", "Kraaien": "Crows", "Wolven": "Wolves",
@@ -28,10 +35,11 @@ var current_gang_index: int = 0
 var current_gang: Gang:
 	get: return gangs[current_gang_index] if gangs.size() > 0 else null
 
-var tile_nodes: Dictionary = {}   # positie -> CityTile
+var city_map: CityMap
 var city_seed := 0                # bepaalt welke gewone huizen waar staan
 var grid_offset: Vector2 = Vector2.ZERO
 var selected_pos: Vector2i = Vector2i(-1, -1)
+var viewed_pos: Vector2i = Vector2i(-1, -1)   # aangetikt om te bekijken, niet om te verplaatsen
 var move_ui: PanelContainer
 var amount_slider: HSlider
 var amount_label: Label
@@ -39,7 +47,7 @@ var confirm_button: Button
 var _pending_move = {}
 var end_turn_button: Button
 var info_label: Label
-var hint_label: Label
+var info_card: InfoCard
 var money_label: Label
 var in_battle := false
 var ending_turn := false
@@ -84,6 +92,10 @@ func _ready() -> void:
 	_generate_grid()
 	_start_turn()
 
+func _exit_tree() -> void:
+	# De andere schermen houden hun eigen achtergrond
+	RenderingServer.set_default_clear_color(ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color"))
+
 # ---------- Opbouw ----------
 
 func _fit_grid_to_screen() -> void:
@@ -95,7 +107,11 @@ func _fit_grid_to_screen() -> void:
 	tile_size = clampi(tile_size, 24, 120)
 	var grid_px := Vector2(grid_width, grid_height) * tile_size
 	grid_offset = Vector2((screen.x - grid_px.x) / 2.0, TOP_MARGIN + (free_h - grid_px.y) / 2.0)
-	add_child(CityGround.new(screen, Rect2(grid_offset, grid_px), tile_size))
+	RenderingServer.set_default_clear_color(BACKGROUND)
+	city_map = CityMap.new(grid_width, grid_height, tile_size)
+	city_map.position = grid_offset
+	city_map.tapped.connect(_on_tile_tapped)
+	add_child(city_map)
 
 func _create_ui() -> void:
 	var screen := get_viewport_rect().size
@@ -107,33 +123,28 @@ func _create_ui() -> void:
 	info_label.add_theme_font_size_override("font_size", 34)
 	add_child(info_label)
 
-	hint_label = Label.new()
-	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_label.position = Vector2(20, 76)
-	hint_label.size = Vector2(screen.x - 40, 60)
-	hint_label.add_theme_font_size_override("font_size", 22)
-	hint_label.modulate = Color(1, 1, 1, 0.75)
-	add_child(hint_label)
+	info_card = InfoCard.new(screen.x - SIDE_MARGIN * 2)
+	info_card.position = Vector2(SIDE_MARGIN, screen.y - BUTTON_BOTTOM - 16 - InfoCard.HEIGHT)
+	add_child(info_card)
 
 	money_label = Label.new()
 	money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	money_label.position = Vector2(screen.x - 216, 28)
 	money_label.size = Vector2(200, 40)
 	money_label.add_theme_font_size_override("font_size", 26)
-	money_label.add_theme_color_override("font_color", Color("8fe08a"))
+	money_label.add_theme_color_override("font_color", CityMap.INK)
 	add_child(money_label)
 
-	end_turn_button = Button.new()
+	end_turn_button = _make_button(CityMap.INK, Color.WHITE)
 	end_turn_button.text = "End turn"
 	end_turn_button.add_theme_font_size_override("font_size", 30)
-	end_turn_button.size = Vector2(min(420.0, screen.x - 256), 100)
-	end_turn_button.position = Vector2((screen.x - end_turn_button.size.x) / 2.0, screen.y - BOTTOM_MARGIN + 30)
+	end_turn_button.size = Vector2(min(472.0, screen.x - 248), 100)
+	end_turn_button.position = Vector2((screen.x - end_turn_button.size.x) / 2.0, screen.y - BUTTON_BOTTOM)
 	end_turn_button.pressed.connect(_on_end_turn_pressed)
 	add_child(end_turn_button)
 	end_turn_button.visible = false
 
-	roster_button = Button.new()
+	roster_button = _make_button(CityMap.INK, Color.WHITE)
 	roster_button.text = "Troops"
 	roster_button.add_theme_font_size_override("font_size", 30)
 	roster_button.size = Vector2(200, 100)
@@ -146,7 +157,7 @@ func _create_ui() -> void:
 	roster_button.position = Vector2((screen.x - row_width) / 2.0, end_turn_button.position.y)
 	end_turn_button.position.x = roster_button.position.x + roster_button.size.x + 16
 
-	menu_button = Button.new()
+	menu_button = _make_button(Color.WHITE, CityMap.INK)
 	menu_button.text = "Menu"
 	menu_button.add_theme_font_size_override("font_size", 26)
 	menu_button.position = Vector2(SIDE_MARGIN, 14)
@@ -155,23 +166,30 @@ func _create_ui() -> void:
 	add_child(menu_button)
 	menu_button.visible = false
 
+func _make_button(color: Color, text_color: Color) -> Button:
+	var button := Button.new()
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = color.lerp(Color.GRAY, 0.25) if state == "pressed" else color
+		style.draw_center = state != "focus"
+		style.set_corner_radius_all(22)
+		button.add_theme_stylebox_override(state, style)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, text_color)
+	return button
+
 func _create_gangs(ai_count: int) -> void:
 	var player = Gang.new()
 	player.gang_name = "Player"
-	player.color = Color.CYAN
+	player.color = GANG_COLORS[player.gang_name]
 	player.is_player = true
 	gangs.append(player)
 
-	var ai_setup = [
-		["Rivals", Color.RED],
-		["Shadows", Color.PURPLE],
-		["Crows", Color.ORANGE],
-		["Wolves", Color.LIME_GREEN],
-	]
-	for i in range(clampi(ai_count, 1, ai_setup.size())):
+	var ai_names := ["Rivals", "Shadows", "Crows", "Wolves"]
+	for i in range(clampi(ai_count, 1, ai_names.size())):
 		var ai = Gang.new()
-		ai.gang_name = ai_setup[i][0]
-		ai.color = ai_setup[i][1]
+		ai.gang_name = ai_names[i]
+		ai.color = GANG_COLORS[ai.gang_name]
 		gangs.append(ai)
 
 	_pick_start_positions()
@@ -208,7 +226,6 @@ func _generate_grid() -> void:
 			var map_node = MapNode.new()
 			map_node.position = pos
 			nodes[pos] = map_node
-			_create_tile(pos)
 	_place_buildings()
 
 	for gang in gangs:
@@ -262,14 +279,6 @@ func _nearest_distance(from: Vector2i, places: Array[Vector2i]) -> float:
 		nearest = minf(nearest, d.x + d.y)
 	return nearest
 
-func _create_tile(pos: Vector2i) -> void:
-	var tile := CityTile.new()
-	tile.size = Vector2(tile_size, tile_size)
-	tile.position = grid_offset + Vector2(pos * tile_size)
-	tile.gui_input.connect(_on_tile_input.bind(pos))
-	add_child(tile)
-	tile_nodes[pos] = tile
-
 # ---------- Opslaan en laden ----------
 
 func _to_save_data() -> Dictionary:
@@ -318,7 +327,7 @@ func _load_game(data: Dictionary) -> void:
 	for g in data.gangs:
 		var gang := Gang.new()
 		gang.gang_name = OLD_GANG_NAMES.get(g.name, g.name)
-		gang.color = Color.html(g.color)
+		gang.color = GANG_COLORS.get(gang.gang_name, Color.html(g.color))
 		gang.is_player = g.is_player
 		gang.money = int(g.money)
 		gang.base_position = Vector2i(int(g.base[0]), int(g.base[1]))
@@ -334,7 +343,6 @@ func _load_game(data: Dictionary) -> void:
 		map_node.building = n.get("building", "")
 		map_node.progress = int(n.get("progress", 0))
 		nodes[map_node.position] = map_node
-		_create_tile(map_node.position)
 
 	# Bij het omzetten van oude spellen zorgt het vaste begingetal ervoor dat je bij
 	# opnieuw laden steeds dezelfde nieuwe personages krijgt
@@ -500,48 +508,31 @@ func _update_roster_button() -> void:
 	# Goud met een uitroepteken als je iemand kunt bevorderen
 	var can_promote := _members_of(gangs[0]).any(func(m): return _promotion_status(m, gangs[0]) == "ready")
 	roster_button.text = "Troops!" if can_promote else "Troops"
-	if can_promote:
-		roster_button.add_theme_color_override("font_color", Figure.GOLD)
-	else:
-		roster_button.remove_theme_color_override("font_color")
+	roster_button.add_theme_color_override("font_color", Figure.GOLD if can_promote else Color.WHITE)
 
 # ---------- Invoer van de speler ----------
 
-func _on_tile_input(event: InputEvent, pos: Vector2i) -> void:
-	# Werkt met muis én met aanraken (aanraken wordt als muisklik doorgegeven)
-	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
-		return
+func _on_tile_tapped(pos: Vector2i) -> void:
 	if not _player_can_act() or move_ui:
 		return
+	var node: MapNode = nodes[pos]
+	viewed_pos = Vector2i(-1, -1)
 
-	var node = nodes[pos]
-
-	# Nogmaals op de geselecteerde tegel tikken = selectie opheffen
 	if pos == selected_pos:
+		# Nogmaals op de geselecteerde tegel tikken = selectie opheffen
 		selected_pos = Vector2i(-1, -1)
-		_clear_highlight()
-		_update_hint()
-		return
-
-	var building_text := _building_text(node)
-
-	# Verplaatsen naar een buurtegel
-	if selected_pos != Vector2i(-1, -1) and _is_adjacent(selected_pos, pos):
+	elif selected_pos != Vector2i(-1, -1) and _is_adjacent(selected_pos, pos):
+		# Verplaatsen naar een buurtegel
 		_ask_and_move(selected_pos, pos)
 		return
-
-	# Selecteer eigen tegel
-	if node.owner == current_gang and node.unmoved_count > 0:
+	elif node.owner == current_gang and node.unmoved_count > 0:
+		# Eigen tegel selecteren
 		selected_pos = pos
-		_highlight_selection()
-		_update_hint()
-		return
-
-	# Verder kun je elk gebouw aantikken om te lezen wat het doet
-	if building_text != "":
-		hint_label.text = building_text
-	elif selected_pos != Vector2i(-1, -1):
-		hint_label.text = "Only tiles directly next to it (up, down, left, right)."
+	else:
+		# Elke andere plek kun je bekijken
+		viewed_pos = pos
+	_highlight_selection()
+	_update_info()
 
 func _player_can_act() -> bool:
 	return menu_ui == null and not in_battle and not game_over and not ending_turn and current_gang != null and current_gang.is_player
@@ -586,7 +577,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	var building_text := _building_text(nodes[_pending_move.to])
 	if building_text != "":
 		var building_label := Label.new()
-		building_label.text = building_text
+		building_label.text = "%s: %s" % [Building.title(nodes[_pending_move.to].building), building_text]
 		building_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		building_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		building_label.add_theme_font_size_override("font_size", 22)
@@ -707,8 +698,9 @@ func _hide_move_ui(reset_selection: bool = true) -> void:
 	_pending_move.clear()
 	if reset_selection:
 		selected_pos = Vector2i(-1, -1)
+		viewed_pos = Vector2i(-1, -1)
 		_clear_highlight()
-		_update_hint()
+		_update_info()
 
 func _on_end_turn_pressed() -> void:
 	if _player_can_act():
@@ -790,12 +782,26 @@ func _cover_at(node: MapNode) -> float:
 func _building_text(node: MapNode) -> String:
 	if node.building == "":
 		return ""
-	var heading := Building.title(node.building)
-	if node.owner:
-		heading += " (%s)" % ("yours" if node.owner.is_player else node.owner.gang_name)
-	var text := "%s: %s" % [heading, Building.description(node.building)]
-	if node.building == Building.YOUTH_CENTER and node.owner == current_gang:
+	var text := Building.description(node.building)
+	if node.owner == null:
+		return text
+	if node.building == Building.VILLA and node.owner.base_position == node.position:
+		text += " New troops arrive here."
+	elif node.building == Building.YOUTH_CENTER and node.owner.is_player:
 		text += " Turns to go: %d." % (Building.RECRUIT_TURNS - node.progress)
+	return text
+
+## Van wie deze tegel is en wie er staat
+func _owner_text(node: MapNode) -> String:
+	if node.owner == null:
+		return "Nobody owns this yet"
+	var text := "Yours" if node.owner.is_player else node.owner.gang_name
+	if node.troop_count > 0:
+		text += ", 1 troop" if node.troop_count == 1 else ", %d troops" % node.troop_count
+		if node.troops.any(func(m): return m.is_don):
+			text += " with the Don"
+		if node.average_health_ratio() < 1.0:
+			text += ", %d%% health" % clampi(roundi(node.average_health_ratio() * 100), 1, 99)
 	return text
 
 ## Alles wat gebouwen aan het begin van de beurt doen, behalve sneller herstellen (zie _regenerate).
@@ -922,15 +928,16 @@ func _show_game_over(text: String) -> void:
 	menu_button.visible = false
 	end_turn_button.visible = false
 	info_label.text = text
+	info_label.add_theme_color_override("font_color", CityMap.INK)
 	roster_button.visible = false
-	hint_label.text = ""
+	info_card.show_message(text, "The city belongs to you." if text == "You won!" else "Your gang has nobody left.")
 
 	var screen := get_viewport_rect().size
-	var again = Button.new()
+	var again := _make_button(CityMap.INK, Color.WHITE)
 	again.text = "Back to menu"
 	again.add_theme_font_size_override("font_size", 30)
 	again.size = Vector2(min(420.0, screen.x - 40), 100)
-	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - BOTTOM_MARGIN + 30)
+	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - BUTTON_BOTTOM)
 	again.pressed.connect(_go_to_main_menu)
 	add_child(again)
 
@@ -939,17 +946,19 @@ func _show_game_over(text: String) -> void:
 func _highlight_selection() -> void:
 	_clear_highlight()
 	if selected_pos != Vector2i(-1, -1):
-		tile_nodes[selected_pos].change({"highlight": CityTile.Highlight.SELECTED})
+		city_map.change(selected_pos, {"highlight": CityMap.Highlight.SELECTED})
 		for d in DIRECTIONS:
-			if tile_nodes.has(selected_pos + d):
-				tile_nodes[selected_pos + d].change({"highlight": CityTile.Highlight.NEIGHBOR})
+			if nodes.has(selected_pos + d):
+				city_map.change(selected_pos + d, {"highlight": CityMap.Highlight.NEIGHBOR})
+	if viewed_pos != Vector2i(-1, -1):
+		city_map.change(viewed_pos, {"highlight": CityMap.Highlight.VIEWED})
 
 func _clear_highlight() -> void:
-	for tile in tile_nodes.values():
-		tile.change({"highlight": CityTile.Highlight.NONE})
+	for pos in nodes:
+		city_map.change(pos, {"highlight": CityMap.Highlight.NONE})
 
 func _refresh_all_tiles() -> void:
-	for pos in tile_nodes.keys():
+	for pos in nodes:
 		_update_tile_visual(pos)
 	money_label.text = "$%d (+%d)" % [gangs[0].money, _income_of(gangs[0])]
 
@@ -958,13 +967,12 @@ func _update_tile_visual(pos: Vector2i) -> void:
 	var text := str(node.troop_count) if node.troop_count > 0 else ""
 	if node.owner == current_gang and current_gang.is_player and node.unmoved_count > 0 and node.unmoved_count < node.troop_count:
 		text = "%d/%d" % [node.unmoved_count, node.troop_count]
-	tile_nodes[pos].change({
+	city_map.change(pos, {
 		"building": node.building,
 		"look": absi(hash([city_seed, pos.x, pos.y])),
 		"owner": node.owner.color if node.owner else Color.TRANSPARENT,
 		"text": text,
-		# Sterretje op een startplek: hier komen elke beurt nieuwe troepen bij
-		"star": node.owner != null and node.owner.base_position == pos,
+		"home": node.building == Building.VILLA and node.owner != null and node.owner.base_position == pos,
 		# Kroontje: hier staat de Don
 		"crown": node.troops.any(func(m): return m.is_don),
 		"health": node.average_health_ratio() if node.troop_count > 0 else 1.0,
@@ -976,24 +984,26 @@ static func crown_points(radius: float) -> PackedVector2Array:
 		points.append(point * radius)
 	return points
 
-static func star_points(radius: float) -> PackedVector2Array:
-	# Zelf getekend, want het lettertype van de webversie heeft geen ster-teken
-	var points := PackedVector2Array()
-	for i in range(10):
-		var r := radius if i % 2 == 0 else radius * 0.45
-		points.append(Vector2.UP.rotated(i * PI / 5) * r)
-	return points
-
-func _update_hint() -> void:
+func _update_info() -> void:
 	if game_over or current_gang == null:
 		return
 	if not current_gang.is_player:
-		hint_label.text = "Your opponent is making a move..."
-	elif selected_pos == Vector2i(-1, -1):
-		hint_label.text = "Tap one of your tiles with troops."
-	else:
-		var building_text := _building_text(nodes[selected_pos])
-		hint_label.text = building_text if building_text != "" else "Tap a neighboring tile to move or attack."
+		info_card.show_message("Please wait", "The %s are making a move." % current_gang.gang_name)
+		return
+	var pos := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
+	if pos == Vector2i(-1, -1):
+		info_card.show_message("What will you do?", "Tap a block with your troops to move them, or any other place to see what it is.")
+		return
+	var node: MapNode = nodes[pos]
+	var text := _building_text(node)
+	if text == "":
+		if pos == selected_pos:
+			text = "Tap a block next to it to move or attack."
+		elif selected_pos != Vector2i(-1, -1):
+			text = "Too far. You can only move to a block directly next to you."
+		elif node.owner and node.owner.is_player and node.troop_count > 0:
+			text = "These troops have already moved this turn."
+	info_card.show_place(node.building, node.owner.color if node.owner else Color.TRANSPARENT, _owner_text(node), text)
 
 # ---------- Beurten ----------
 
@@ -1069,12 +1079,14 @@ func _start_turn() -> void:
 
 func _show_turn() -> void:
 	_update_roster_button()
-	info_label.text = "Turn: " + current_gang.gang_name
-	info_label.add_theme_color_override("font_color", current_gang.color)
+	viewed_pos = Vector2i(-1, -1)
+	_highlight_selection()
+	info_label.text = "Your turn" if current_gang.is_player else "Turn: " + current_gang.gang_name
+	info_label.add_theme_color_override("font_color", current_gang.color.lerp(CityMap.INK, 0.4))
 	end_turn_button.visible = current_gang.is_player
 	roster_button.visible = current_gang.is_player
 	menu_button.visible = current_gang.is_player
-	_update_hint()
+	_update_info()
 
 func _end_turn() -> void:
 	if ending_turn:
