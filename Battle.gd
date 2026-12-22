@@ -20,6 +20,16 @@ const MAX_PROP_PAIRS := 7
 const THROW_SPEED := 700.0
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
+# In een gebouw komen de aanvallers door de ingang binnen, de verdedigers zijn verspreid over de zaak
+const STREET_HEIGHT := 130.0   # de voorste muur en de stoep, met daarop de snelheidsknoppen
+const MAX_ROOM_SCALE := 1.25   # niet groter, anders passen er te weinig meubels in
+# Verdedigers kennen de weg en krijgen in een gebouw wat minder schade. Zo is een gevecht tussen gelijke
+# groepen eerlijk. Verspreid staan is voor een kleine groep het lastigst, dus die krijgt het meest.
+const HOME_COVER := 1.2        # gedeeld door het aantal verdedigers...
+const MIN_HOME_COVER := 0.03   # ...en binnen deze grenzen
+const MAX_HOME_COVER := 0.09
+const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger doorheeft wat er gebeurt
+
 const SPEEDS: Array[int] = [1, 2, 4]
 const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
@@ -38,18 +48,21 @@ var _start_levels: Dictionary = {}   # personage -> level aan het begin van het 
 var _start_reputations: Dictionary = {}   # personage -> aanzien aan het begin
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
+var _home_cover := 0.0       # hetzelfde, omdat ze in hun eigen gebouw de weg kennen
 var _cover_label: Label
 var _title: Label
 var _speed_bar: HBoxContainer
 var _tactic_label: Label
 var _holding: Gang = null    # de bende die de linie vasthoudt
 var _leader: Unit = null     # bij wie de linie zich verzamelt
-var _rally := Vector2.ZERO   # de plek waar dat gebeurt
+var _rally := Vector2.ZERO   # de plek op de vloer waar dat gebeurt
 var _line_radius := 0.0
 var _tactics_wait := 0.0
 var _shout_wait := 0.0
 var _unit_scale := 1.0
 var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
+var room: Room = null         # het gebouw met de meubels, of null op straat
+var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
 
 var unit_scene = preload("res://Unit.tscn")
 
@@ -65,7 +78,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	var screen := get_viewport_rect().size
 
-	add_child(BattleGround.new(screen, TOP - 70, place))
+	add_child(BattleGround.new(screen, TOP - 70, screen.y if place == "" else screen.y - STREET_HEIGHT, place))
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
@@ -94,8 +107,17 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
 
 	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
-	_spawn_side(attacker, attackers, true, _unit_scale)
-	_spawn_side(defender, defenders, false, _unit_scale)
+	if place == "":
+		alarm = true   # op straat zie je elkaar aankomen
+		_spawn_side(attacker, attackers, true, _unit_scale)
+		_spawn_side(defender, defenders, false, _unit_scale)
+	else:
+		_home_cover = clampf(HOME_COVER / maxi(1, defenders.size()), MIN_HOME_COVER, MAX_HOME_COVER)
+		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
+		room = Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale)
+		for piece in room.furniture:
+			add_child(piece)
+		_spawn_in_room()
 	# Wie eerder in de lijst staat, beweegt net iets eerder. Door elkaar is dat eerlijk voor beide kanten.
 	units.shuffle()
 	for unit in units:
@@ -125,22 +147,57 @@ func _spawn_side(gang: Gang, members: Array[GangMember], is_attacker: bool, unit
 		var x := cell.x * (i / per_column + 0.6)
 		if not is_attacker:
 			x = get_viewport_rect().size.x - x
-		var unit: Unit = unit_scene.instantiate()
-		unit.position = Vector2(x, TOP + cell.y * (i % per_column + 0.5))
-		unit.scale = Vector2.ONE * unit_scale
-		add_child(unit)                  # eerst toevoegen
-		unit.setup(members[i], gang, self)   # daarna setup
-		units.append(unit)
+		_spawn_unit(members[i], gang, Vector2(x, TOP + cell.y * (i % per_column + 0.5)))
+
+func _spawn_unit(member: GangMember, gang: Gang, place: Vector2) -> Unit:
+	var unit: Unit = unit_scene.instantiate()
+	unit.position = place
+	unit.scale = Vector2.ONE * _unit_scale
+	add_child(unit)                  # eerst toevoegen
+	unit.setup(member, gang, self)   # daarna setup
+	units.append(unit)
+	return unit
+
+func _spawn_in_room() -> void:
+	var to_middle := Vector2(0, Figure.FEET * _unit_scale)   # van de voeten naar het midden
+	# De Don zit het verst van de ingang, en komt als aanvaller als laatste binnen
+	var defenders := _defenders.duplicate()
+	defenders.shuffle()
+	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
+	var places := room.spread_out(defenders.size())
+	for i in range(defenders.size()):
+		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle).relax(randf_range(0.1, SURPRISE_TIME))
+	var attackers := _attackers.duplicate()
+	attackers.shuffle()
+	attackers.sort_custom(func(a, b): return b.is_don and not a.is_don)
+	places = room.queue_outside(attackers.size(), get_viewport_rect().size.y)
+	for i in range(attackers.size()):
+		_spawn_unit(attackers[i], attacker_gang, places[i] - to_middle).wait_outside()
+
+## De eerste aanvaller is binnen
+func raise_alarm(by: Unit) -> void:
+	if not alarm:
+		alarm = true
+		by.shout("This is our place now!")
 
 ## Welk deel van de schade bij deze bende aankomt
 func damage_factor(gang: Gang) -> float:
-	return 1.0 - _cover if gang == defender_gang else 1.0
+	if gang != defender_gang:
+		return 1.0
+	return (1.0 - _cover) * (1.0 - _home_cover)
 
 ## In grote gevechten bewegen de figuurtjes in minder tekeningen per seconde (24 tot 12),
 ## zodat het op een telefoon soepel blijft lopen
 func figure_frame_time() -> float:
 	var count := clampf(_attackers.size() + _defenders.size(), 10, 30)
 	return 1.0 / remap(count, 10, 30, 24, 12)
+
+## Waar een eenheid uitkomt na deze stap: binnen het scherm en niet door meubels heen
+func step(from: Vector2, to: Vector2) -> Vector2:
+	if room == null:
+		return keep_inside(to)
+	var feet := Vector2(0, Figure.FEET * _unit_scale)
+	return room.step(from + feet, to + feet) - feet
 
 ## Houdt een eenheid binnen het scherm
 func keep_inside(pos: Vector2) -> Vector2:
@@ -188,12 +245,17 @@ func _exit_tree() -> void:
 
 # ---------- Voorwerpen ----------
 
-## Voorwerpen die bij de plek passen, in spiegelbeeld zodat beide kanten er evenveel aan hebben
+## Voorwerpen die bij de plek passen. Op straat in spiegelbeeld, zodat beide kanten er evenveel aan hebben
 func _scatter_props(place: String) -> void:
 	var pairs := clampi((_attackers.size() + _defenders.size()) / 8, 1, MAX_PROP_PAIRS)
 	var screen := get_viewport_rect().size
 	var kinds: Array = Prop.PLACES[place]
 	var first := randi()
+	if room:
+		# In een gebouw slingeren ze overal rond
+		for i in range(pairs * 2):
+			drop_prop(Prop.new(kinds[(first + i) % kinds.size()]), room.random_spot())
+		return
 	for i in range(pairs):
 		var type: String = kinds[(first + i) % kinds.size()]
 		var x := screen.x * randf_range(0.27, 0.42)
@@ -248,9 +310,11 @@ func rally_point() -> Vector2:
 func line_radius() -> float:
 	return _line_radius
 
-## Aan welke kant van het scherm deze bende begon: -1 is links, 1 is rechts
-func home_direction(gang: Gang) -> float:
-	return -1.0 if gang == attacker_gang else 1.0
+## De kant op waar deze bende vandaan kwam. In een gebouw is dat de ingang of juist achterin.
+func home_direction(gang: Gang) -> Vector2:
+	if room:
+		return Vector2.DOWN if gang == attacker_gang else Vector2.UP
+	return Vector2.LEFT if gang == attacker_gang else Vector2.RIGHT
 
 func may_shout() -> bool:
 	if _shout_wait > 0:
@@ -282,12 +346,17 @@ func _choose_rally_point() -> void:
 	for u in units:
 		if u.gang == _holding and (_leader == null or u.member.is_don or (not _leader.member.is_don and u.member.aura > _leader.member.aura)):
 			_leader = u
-	var width := get_viewport_rect().size.x
-	var home := width * (0.5 + home_direction(_holding) * 0.32)
-	_rally = keep_inside(Vector2(lerpf(_leader.position.x, home, 0.6), _leader.position.y))
+	var screen := get_viewport_rect().size
+	var home := screen * (Vector2(0.5, 0.5) + home_direction(_holding) * 0.32)
+	if room:
+		_rally = room.nearest_free(Vector2(_leader.feet().x, lerpf(_leader.feet().y, home.y, 0.6)))
+	else:
+		_rally = keep_inside(Vector2(lerpf(_leader.position.x, home.x, 0.6), _leader.position.y)) + _leader.feet() - _leader.position
 	_leader.shout("Hold the line!")
 
 func _process(delta: float) -> void:
+	if room:
+		room.new_frame()
 	delta = minf(delta, MAX_STEP * MAX_STEPS)   # delta is al versneld
 	var steps := ceili(delta / MAX_STEP)
 	for i in range(steps):
@@ -302,7 +371,7 @@ func _step(delta: float) -> void:
 	if _survivors(_attackers).is_empty() or _survivors(_defenders).is_empty():
 		_end_battle()
 		return
-	if _tactics_wait <= 0:
+	if alarm and _tactics_wait <= 0:
 		_tactics_wait = TACTICS_TIME
 		_update_tactics()
 	for unit in units:

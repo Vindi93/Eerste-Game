@@ -1,0 +1,277 @@
+class_name Furniture
+extends Node2D
+
+## Een meubel dat in de weg staat. Een nieuw meubel toevoegen: zet in SIZES hoeveel vloer het
+## inneemt, teken het in _draw() en zet het in een groepje in Room.LAYOUTS.
+
+# Breedte en diepte op de vloer
+const SIZES := {
+	"bar": Vector2(240, 24), "dining_table": Vector2(240, 30), "reception": Vector2(240, 26),
+	"checkout": Vector2(240, 26), "dj_booth": Vector2(240, 30), "dumbbells": Vector2(240, 20), "arcade": Vector2(240, 24),
+	"stool": Vector2(16, 10), "chair_left": Vector2(20, 14), "chair_right": Vector2(20, 14), "chair_back": Vector2(20, 12),
+	"round_table": Vector2(50, 28), "high_table": Vector2(32, 18), "table": Vector2(96, 30),
+	"sofa": Vector2(94, 24), "coffee_table": Vector2(54, 18), "piano": Vector2(86, 32), "plant": Vector2(26, 16),
+	"pool_table": Vector2(100, 46), "ping_pong": Vector2(100, 46), "foosball": Vector2(74, 34), "beanbag": Vector2(32, 20),
+	"bench_press": Vector2(76, 36), "treadmill": Vector2(34, 58), "punching_bag": Vector2(34, 16), "weight_stack": Vector2(34, 22),
+	"bed": Vector2(74, 32), "cabinet": Vector2(20, 14), "screen": Vector2(90, 8), "waiting_chairs": Vector2(96, 16),
+	"shelf": Vector2(112, 22), "freezer": Vector2(100, 34), "crates": Vector2(36, 24), "speaker": Vector2(42, 24),
+}
+const WOOD := Color("8a5a3a")
+const LIGHT_WOOD := Color("d8b88c")
+const STEEL := Color("70798a")
+const DARK := Color("2f3542")
+const GOODS := [Color("d8453e"), Color("e9b93a"), Color("4f86c6"), Color("62a85a"), Color("e8843a")]
+
+var type: String
+var footprint: Rect2   # het stuk vloer dat bezet is, in het scherm
+var _size: Vector2
+var _base: Rect2       # hetzelfde stuk vloer in de tekening
+var _tint: Color
+
+func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> void:
+	type = kind
+	_size = SIZES[kind]
+	if width > 0:
+		_size.x = width
+	footprint = Rect2(place - _size * unit_scale / 2, _size * unit_scale)
+	# Een eenheid staat met zijn voeten FEET onder zijn positie. Met dezelfde verschuiving
+	# hier klopt het wie voor en wie achter het meubel staat.
+	position = place - Vector2(0, Figure.FEET * unit_scale)
+	scale = Vector2.ONE * unit_scale
+	_base = Rect2(Vector2(0, Figure.FEET) - _size / 2, _size)
+	_tint = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")].pick_random()
+
+func _draw() -> void:
+	var b := _base
+	var mid := b.get_center()
+	match type:
+		"bar": _draw_bar(b)
+		"dining_table":
+			_legs(b, 20)
+			_block(b, 20, 6, Color("7a4a32"), Color("5c3626"))
+			for x in range(int(b.size.x / 46)):
+				_oval(b.position + Vector2(24 + x * 46, b.size.y / 2 - 20), Vector2(9, 5), Color.WHITE)
+			_rect(Rect2(mid.x - 3, mid.y - 40, 6, 18), Figure.GOLD)
+		"reception":
+			_block(b, 34, 34, Color.WHITE, Color("6fb3cf"))
+			_cross(Vector2(mid.x, b.end.y - 17), 9)
+			_rect(Rect2(mid.x - 60, b.position.y - 50, 28, 20), DARK)
+			_rect(Rect2(mid.x + 40, b.position.y - 32, 18, 10), Color("f4f0dc"))
+		"checkout":
+			_block(b, 28, 28, Color("e8e2cc"), Color("3f7a5a"))
+			for side in [-1.0, 1.0]:
+				var x: float = mid.x + side * b.size.x / 4
+				draw_rect(Rect2(x - 44, b.position.y - 23, 60, b.size.y - 10), DARK)   # lopende band
+				_rect(Rect2(x + 22, b.position.y - 42, 24, 24), STEEL)
+				draw_rect(Rect2(x + 26, b.position.y - 38, 16, 8), Color("9fe0b0"))
+		"dj_booth":
+			_block(b, 36, 36, DARK, Color("3b2560"))
+			for i in range(int(b.size.x / 24)):
+				var bar := 8.0 + (i * 7) % 18
+				draw_rect(Rect2(b.position.x + 8 + i * 24, b.end.y - 5 - bar, 14, bar), [Color("e84fb8"), Color("5fc8e8")][i % 2])
+			for side in [-1.0, 1.0]:
+				_oval(Vector2(mid.x + side * 34, mid.y - 36), Vector2(20, 10), Color("14121a"))
+				_oval(Vector2(mid.x + side * 34, mid.y - 36), Vector2(6, 3), Color("e84fb8"))
+			_rect(Rect2(mid.x - 9, mid.y - 42, 18, 12), STEEL)
+		"dumbbells":
+			for y in [40, 14]:
+				_rect(Rect2(b.position.x, b.end.y - y, b.size.x, 7), STEEL)
+				for i in range(int(b.size.x / 30)):
+					_dumbbell(Vector2(b.position.x + 15 + i * 30, b.end.y - y - 7), 7 + i % 3)
+			for x in [b.position.x, b.end.x - 6]:
+				_rect(Rect2(x, b.end.y - 54, 6, 54), STEEL)
+		"arcade":
+			var count := int(b.size.x / 40)
+			for i in range(count):
+				var cabinet := Rect2(b.position.x + i * b.size.x / count, b.position.y, b.size.x / count - 3, b.size.y)
+				var color: Color = GOODS[i % GOODS.size()]
+				_block(cabinet, 58, 58, color.darkened(0.3), color)
+				_rect(Rect2(cabinet.position.x + 6, b.end.y - 50, cabinet.size.x - 12, 18), Color("1b2a4a"))
+				draw_circle(Vector2(cabinet.get_center().x + (i * 5) % 9 - 4, b.end.y - 41), 3, Color("9fe0b0"))
+				_rect(Rect2(cabinet.position.x + 4, b.end.y - 26, cabinet.size.x - 8, 5), DARK)
+		"stool":
+			_rect(Rect2(mid.x - 2, mid.y - 18, 4, 20), STEEL)
+			_oval(mid + Vector2(0, 2), Vector2(8, 4), STEEL)
+			_oval(mid - Vector2(0, 20), Vector2(11, 6), Color("c2473f"))
+		"chair_left", "chair_right":
+			var back: float = b.end.x - 5 if type == "chair_left" else b.position.x
+			_legs(b, 14)
+			_rect(Rect2(back, b.end.y - 40, 5, 28), WOOD)
+			_block(b, 16, 5, LIGHT_WOOD, WOOD)
+		"chair_back":
+			_legs(b, 14)
+			_block(b, 16, 5, LIGHT_WOOD, WOOD)
+			_rect(Rect2(b.position.x, b.end.y - 40, b.size.x, 22), WOOD)
+		"round_table":
+			_rect(Rect2(mid.x - 4, mid.y - 20, 8, 24), DARK)
+			_oval(mid + Vector2(0, 5), Vector2(15, 6), DARK)
+			_oval(mid - Vector2(0, 19), Vector2(29, 16), Color("5c3626"))
+			_oval(mid - Vector2(0, 23), Vector2(29, 16), LIGHT_WOOD)
+			_rect(Rect2(mid.x - 13, mid.y - 34, 7, 9), Color.WHITE)
+			_rect(Rect2(mid.x + 6, mid.y - 30, 7, 9), Color("e9b93a"))
+		"high_table":
+			_rect(Rect2(mid.x - 3, mid.y - 36, 6, 40), STEEL)
+			_oval(mid + Vector2(0, 4), Vector2(12, 5), STEEL)
+			_oval(mid - Vector2(0, 38), Vector2(20, 10), Color("e84fb8"))
+			_oval(mid - Vector2(0, 40), Vector2(20, 10), Color("3b2560"))
+			_rect(Rect2(mid.x - 4, mid.y - 56, 6, 15), Color("4f9a5b"))
+		"table":
+			_legs(b, 20)
+			_block(b, 22, 6, LIGHT_WOOD, WOOD)
+			for x in [-32, 2, 30]:
+				_rect(Rect2(mid.x + x, mid.y - 34, 7, 10), Color("e9b93a"))
+		"sofa":
+			_block(Rect2(b.position, Vector2(b.size.x, 8)), 40, 40, _tint.lightened(0.15), _tint.darkened(0.15))
+			_block(b, 16, 16, _tint.lightened(0.1), _tint)
+			draw_line(Vector2(mid.x, b.position.y - 14), Vector2(mid.x, b.end.y), Figure.INK, 2)
+			for x in [b.position.x - 3, b.end.x - 9]:
+				_block(Rect2(x, b.position.y, 12, b.size.y), 26, 26, _tint.lightened(0.2), _tint.darkened(0.1))
+		"coffee_table":
+			_legs(b, 10)
+			_block(b, 12, 4, LIGHT_WOOD, WOOD)
+			_rect(Rect2(mid.x - 14, mid.y - 16, 16, 7), Color("f4f0dc"))
+		"piano":
+			_legs(b, 22)
+			_block(b, 34, 18, Color("33323f"), Color("1f1e28"))
+			_rect(Rect2(b.position.x + 6, b.end.y - 26, b.size.x - 12, 7), Color.WHITE)
+			for x in range(int(b.position.x) + 12, int(b.end.x) - 8, 8):
+				draw_line(Vector2(x, b.end.y - 26), Vector2(x, b.end.y - 22), Figure.INK, 3)
+		"plant":
+			for leaf in [Vector2(-15, -42), Vector2(15, -42), Vector2(-8, -56), Vector2(9, -57), Vector2(0, -44)]:
+				_oval(mid + leaf, Vector2(12, 12), Color("4f8f55"))
+			_block(Rect2(mid.x - 11, mid.y - 6, 22, 12), 20, 20, Color("5a4430"), Color("c9774f"))
+		"pool_table":
+			_legs(b, 18)
+			_block(b, 22, 10, WOOD, Color("5c3626"))
+			var cloth := Rect2(b.position - Vector2(0, 22), b.size).grow(-6)
+			draw_rect(cloth, Color("3c8a5c"))
+			for i in range(5):
+				draw_circle(cloth.position + Vector2(20 + (i * 29) % 60, 8 + (i * 11) % 22), 3, GOODS[i])
+		"ping_pong":
+			_legs(b, 20)
+			_block(b, 22, 5, Color("3a6ea8"), Color("2a4f7c"))
+			var top := Rect2(b.position - Vector2(0, 22), b.size)
+			draw_rect(top.grow(-3), Color.WHITE, false, 2)
+			_rect(Rect2(mid.x - 1.5, top.position.y - 8, 3, b.size.y + 6), Color.WHITE)
+		"foosball":
+			_legs(b, 20)
+			_block(b, 28, 14, Color("3c8a5c"), WOOD)
+			for i in range(4):
+				var x := b.position.x + 13 + i * 16
+				draw_line(Vector2(x, b.position.y - 32), Vector2(x, b.end.y - 22), Prop.METAL, 2.5)
+				_rect(Rect2(x - 3, mid.y - 34 + (i % 2) * 6, 6, 9), GOODS[(i % 2) * 2])
+		"beanbag":
+			_oval(mid - Vector2(0, 5), Vector2(20, 14), _tint)
+			_oval(mid - Vector2(0, 13), Vector2(14, 9), _tint.lightened(0.15))
+		"bench_press":
+			for x in [b.position.x + 14, b.end.x - 19]:
+				_rect(Rect2(x, b.position.y - 36, 5, 44), STEEL)
+			_block(Rect2(mid.x - 11, b.position.y, 22, b.size.y), 14, 7, Color("c2473f"), DARK)
+			_rect(Rect2(b.position.x, b.position.y - 32, b.size.x, 4), Prop.METAL)
+			for x in [b.position.x, b.end.x - 7]:
+				_rect(Rect2(x, b.position.y - 44, 7, 28), DARK)
+		"treadmill":
+			_block(b, 8, 8, DARK, STEEL)
+			draw_rect(Rect2(b.position - Vector2(0, 8), b.size).grow(-6), Color("14121a"))
+			for x in [b.position.x, b.end.x - 4]:
+				_rect(Rect2(x, b.position.y - 42, 4, 42), STEEL)
+			_rect(Rect2(b.position.x - 1, b.position.y - 52, b.size.x + 2, 13), DARK)
+			draw_rect(Rect2(mid.x - 8, b.position.y - 49, 16, 7), Color("9fe0b0"))
+		"punching_bag":
+			_block(b, 4, 4, STEEL, DARK)
+			_rect(Rect2(b.position.x, b.position.y - 76, 5, 84), STEEL)
+			_rect(Rect2(b.position.x, b.position.y - 78, 24, 5), STEEL)
+			_rect(Rect2(mid.x - 5, b.position.y - 64, 18, 48), Color("c2473f"))
+			draw_rect(Rect2(mid.x - 5, b.position.y - 46, 18, 5), Color.WHITE)
+		"weight_stack":
+			_block(b, 6, 6, STEEL, DARK)
+			for i in range(4):
+				_oval(mid - Vector2(0, 10 + i * 7), Vector2(15 - i * 2, 7), [DARK, Color("4b5262")][i % 2])
+		"bed":
+			_legs(b, 10)
+			_block(b, 18, 9, Color.WHITE, Prop.METAL)
+			_rect(Rect2(b.position.x - 3, b.end.y - 46, 5, 44), Prop.METAL)
+			_rect(Rect2(b.position.x + 5, b.position.y - 14, 16, b.size.y - 8), Color("dcecf5"))
+			_rect(Rect2(b.position.x + 28, b.position.y - 18, b.size.x - 28, b.size.y), Color("6fb3cf"))
+		"cabinet":
+			_block(b, 24, 24, Color.WHITE, Color("dcecf5"))
+			draw_line(Vector2(b.position.x, b.end.y - 12), Vector2(b.end.x, b.end.y - 12), Figure.INK, 1.5)
+			_rect(Rect2(mid.x - 4, b.position.y - 30, 7, 11), Color("f2913d"))
+		"screen":
+			for i in range(3):
+				_rect(Rect2(b.position.x + i * 30, b.end.y - 56 + i % 2 * 3, 30, 50), [Color("a9d6d0"), Color("c4e6e1")][i % 2])
+		"waiting_chairs":
+			_legs(b, 12)
+			for i in range(4):
+				_rect(Rect2(b.position.x + i * 24 + 1, b.position.y - 34, 21, 24), Color("e8843a"))
+				_block(Rect2(b.position.x + i * 24 + 1, b.position.y, 21, b.size.y), 14, 5, Color("f0a35e"), Color("e8843a"))
+		"shelf":
+			_block(b, 66, 66, Color("a5825b"), WOOD)
+			for y in range(3):
+				draw_rect(Rect2(b.position.x + 4, b.end.y - 63 + y * 21, b.size.x - 8, 18), Color("5a4430"))
+				for x in range(7):
+					_rect(Rect2(b.position.x + 8 + x * 14.5, b.end.y - 58 + y * 21, 9, 12), GOODS[(x + y * 2) % 5])
+		"freezer":
+			_block(b, 24, 24, Color("e8f4f2"), Color("4f86c6"))
+			draw_rect(Rect2(b.position - Vector2(0, 24), b.size).grow(-5), Color("a9d9ec"))
+			for i in range(6):
+				_rect(Rect2(b.position.x + 10 + i * 14, b.position.y - 14 + (i % 2) * 8, 9, 6), GOODS[i % 5])
+		"crates":
+			for i in range(2):
+				var crate := Rect2(b.position - Vector2(0, i * 22), b.size).grow_individual(-i * 4, 0, -i * 2, 0)
+				_block(crate, 20, 20, LIGHT_WOOD, Color("b07a45"))
+				draw_line(Vector2(crate.position.x, crate.end.y - 10), Vector2(crate.end.x, crate.end.y - 10), WOOD, 2)
+		"speaker":
+			_block(b, 70, 70, Color("3a3350"), Color("1f1a2b"))
+			for y in [18, 50]:
+				_oval(Vector2(mid.x, b.end.y - y), Vector2(14, 14) if y == 18 else Vector2(9, 9), Color("6b6480"))
+				draw_circle(Vector2(mid.x, b.end.y - y), 5, Color("c23b9a"))
+
+func _draw_bar(b: Rect2) -> void:
+	_block(b, 38, 38, LIGHT_WOOD, WOOD)
+	for x in range(int(b.position.x) + 20, int(b.end.x) - 6, 30):
+		draw_line(Vector2(x, b.end.y - 33), Vector2(x, b.end.y - 4), Color("6d4630"), 2)
+	draw_line(Vector2(b.position.x, b.end.y - 8), Vector2(b.end.x, b.end.y - 8), Figure.GOLD, 2.5)
+	var top := b.position.y - 38
+	for i in range(int(b.size.x / 34)):
+		var x := b.position.x + 16 + i * 34
+		if i % 3 == 1:
+			_rect(Rect2(x, top - 14, 6, 22), [Color("4f9a5b"), Color("b5533c")][i % 2])
+		else:
+			_rect(Rect2(x, top + 2, 8, 11), Color("e9b93a"))
+			draw_rect(Rect2(x, top + 1, 8, 4), Color.WHITE)
+	# Biertap
+	var mid := b.get_center().x
+	_rect(Rect2(mid - 3, top - 18, 6, 24), Figure.GOLD)
+	_rect(Rect2(mid - 13, top - 22, 26, 6), Figure.GOLD)
+
+# ---------- Vormen ----------
+
+func _rect(rect: Rect2, color: Color) -> void:
+	draw_rect(rect.grow(1.6), Figure.INK)
+	draw_rect(rect, color)
+
+func _oval(center: Vector2, radius: Vector2, color: Color) -> void:
+	draw_set_transform(center, 0, Vector2(1, radius.y / radius.x))
+	draw_circle(Vector2.ZERO, radius.x + 1.6, Figure.INK)
+	draw_circle(Vector2.ZERO, radius.x, color)
+	draw_set_transform(Vector2.ZERO)
+
+## Een blok op deze plek van de vloer: de bovenkant zit op deze hoogte, de voorkant is zo dik
+func _block(base: Rect2, height: float, thickness: float, top: Color, front: Color) -> void:
+	_rect(Rect2(base.position.x, base.end.y - height, base.size.x, thickness), front)
+	_rect(Rect2(base.position - Vector2(0, height), base.size), top)
+
+func _legs(base: Rect2, height: float) -> void:
+	draw_rect(Rect2(base.position, base.size), Color(0, 0, 0, 0.18))   # schaduw
+	for x in [base.position.x + 2, base.end.x - 6]:
+		_rect(Rect2(x, base.end.y - height, 4, height), DARK)
+
+func _cross(center: Vector2, size: float) -> void:
+	draw_rect(Rect2(center - Vector2(size, size / 3), Vector2(size * 2, size / 1.5)), Color.WHITE)
+	draw_rect(Rect2(center - Vector2(size / 3, size), Vector2(size / 1.5, size * 2)), Color.WHITE)
+
+func _dumbbell(center: Vector2, size: float) -> void:
+	_rect(Rect2(center - Vector2(9, 2), Vector2(18, 4)), Prop.METAL)
+	for x in [-10, 5]:
+		_rect(Rect2(center + Vector2(x, -size), Vector2(5, size * 2)), DARK)
