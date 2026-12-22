@@ -12,9 +12,11 @@ const TOP := 180.0             # ruimte voor de titel
 const BOTTOM := 160.0          # ruimte voor de snelheidsknoppen
 const CELL := Vector2(66, 90)  # ruimte per eenheid in de beginopstelling
 
-# Een bende die ver in de minderheid is, houdt samen de linie vast in plaats van aan te vallen
+# Een bende die ver in de minderheid is, vecht voorzichtig in plaats van overal op af te gaan.
+# Pas als ze ook mensen verliest, trekt ze samen op één plek.
 const HOLD_BELOW := 0.6        # vanaf zo weinig mensen vergeleken met de vijand...
 const CHARGE_ABOVE := 0.85     # ...tot het weer bijna gelijk is
+const LOSING_BELOW := 0.85     # hoogstens dit deel van de bende staat nog overeind
 const TACTICS_TIME := 0.5
 const MAX_PROP_PAIRS := 7
 const THROW_SPEED := 700.0
@@ -54,7 +56,7 @@ var _title: Label
 var title_space := 0.0       # zoveel ruimte blijft rechts naast de titel vrij, voor het geld
 var _speed_bar: HBoxContainer
 var _tactic_label: Label
-var _holding: Gang = null    # de bende die de linie vasthoudt
+var _holding: Gang = null    # de bende die voorzichtig vecht
 var _leader: Unit = null     # bij wie de linie zich verzamelt
 var _posts := PackedVector2Array()   # de staplekken van de linie, de best beschermde eerst
 var _guards: Array[Unit] = []        # wie op welke staplek hoort
@@ -203,6 +205,13 @@ func step(from: Vector2, to: Vector2) -> Vector2:
 	var feet := Vector2(0, Figure.FEET * _unit_scale)
 	return room.step(from + feet, to + feet) - feet
 
+## Of je in een rechte lijn van de ene naar de andere plek op de vloer kunt lopen
+func can_walk(from: Vector2, to: Vector2) -> bool:
+	if room:
+		return room.floor_rect.has_point(to) and room.is_clear(from, to)
+	var feet := Vector2(0, Figure.FEET * _unit_scale)
+	return keep_inside(to - feet).is_equal_approx(to - feet)
+
 ## Houdt een eenheid binnen het scherm
 func keep_inside(pos: Vector2) -> Vector2:
 	var screen := get_viewport_rect().size
@@ -337,17 +346,27 @@ func _update_tactics() -> void:
 	var ratio: float = float(sides[smallest]) / sides[biggest]
 	if _holding != null and (_holding != smallest or ratio > CHARGE_ABOVE):
 		_holding = null
-		_guards.clear()
+		_forget_line()
 		_tactic_label.text = ""
 	if _holding == null and ratio <= HOLD_BELOW:
 		_holding = smallest
-		_tactic_label.text = "Outnumbered! %s: stick together!" % smallest.gang_name
+		_forget_line()
+		_tactic_label.text = "Outnumbered! %s: watch out!" % smallest.gang_name
 		_tactic_label.add_theme_color_override("font_color", smallest.color.lightened(0.45))
-		_form_line()
 	if _holding != null:
+		var started := _attackers.size() if _holding == attacker_gang else _defenders.size()
+		if _guards.is_empty() and sides[_holding] > 1 and sides[_holding] <= started * LOSING_BELOW:
+			_tactic_label.text = "%s: stick together!" % _holding.gang_name
+			_form_line()
 		_close_ranks()
 
-## De bende zoekt elkaar op, op een plek die moeilijk te omsingelen is
+func _forget_line() -> void:
+	_guards.clear()
+	_leader = null
+	for u in units:
+		u.post = Vector2.INF
+
+## De bende trekt samen, op een plek in de buurt die moeilijk te omsingelen is
 func _form_line() -> void:
 	_leader = null
 	var waiting: Array[Unit] = []
