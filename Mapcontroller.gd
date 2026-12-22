@@ -56,7 +56,7 @@ var in_battle := false
 var ending_turn := false
 var game_over := false
 var start_troops := 10      # troepen waarmee elke bende begint
-var reinforcements := 2     # nieuwe troepen per beurt op de eigen startplek
+var villa_troops := 1       # nieuwe troepen die elke villa per beurt voor haar eigenaar maakt
 var turn_number := 0        # hoeveelste beurt van de speler dit is
 var save_id := 0            # nummer van het opgeslagen spel, 0 = nog niet opgeslagen
 var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan?
@@ -87,8 +87,8 @@ func _ready() -> void:
 		ai_count = tree.get_meta("ai_count")
 	if tree.has_meta("start_troops"):
 		start_troops = tree.get_meta("start_troops")
-	if tree.has_meta("reinforcements"):
-		reinforcements = tree.get_meta("reinforcements")
+	if tree.has_meta("villa_troops"):
+		villa_troops = tree.get_meta("villa_troops")
 
 	city_seed = randi()
 	_fit_grid_to_screen()
@@ -324,7 +324,7 @@ func _to_save_data() -> Dictionary:
 		"grid_height": grid_height,
 		"city_seed": city_seed,
 		"start_troops": start_troops,
-		"reinforcements": reinforcements,
+		"reinforcements": villa_troops,   # de oude naam, zodat eerder opgeslagen spellen blijven werken
 		"current_gang": current_gang_index,
 		"gangs": gang_list,
 		"nodes": node_list,
@@ -337,7 +337,7 @@ func _load_game(data: Dictionary) -> void:
 	grid_width = int(data.grid_width)
 	grid_height = int(data.grid_height)
 	start_troops = int(data.start_troops)
-	reinforcements = int(data.reinforcements)
+	villa_troops = int(data.reinforcements)
 	current_gang_index = int(data.current_gang)
 	city_seed = int(data.get("city_seed", save_id))
 
@@ -956,17 +956,20 @@ func _building_text(node: MapNode) -> String:
 	var note := _building_note(node)
 	return text if note == "" else text + " " + note
 
-## Hoe het er nu voor staat in een gebouw dat van iemand is, of ""
+## Wat er in dit spel of op dit moment voor dit gebouw geldt, of ""
 func _building_note(node: MapNode) -> String:
+	if node.building == Building.VILLA and villa_troops > 0:
+		return "Gives its owner %s per turn." % _new_troops_text(villa_troops)
 	if node.owner == null:
 		return ""
-	if node.building == Building.VILLA and node.owner.base_position == node.position:
-		return "New troops arrive here."
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
 		return "Turns to go: %d." % maxi(1, Building.at_level(Building.RECRUIT_TURNS, node.level) - node.progress)
 	if node.building == Building.HOSPITAL and not node.patients.is_empty():
 		return "Patients: %d." % node.patients.size()
 	return ""
+
+func _new_troops_text(amount: int) -> String:
+	return "1 new troop" if amount == 1 else "%d new troops" % amount
 
 ## Van wie deze tegel is en wie er staat
 func _owner_text(node: MapNode) -> String:
@@ -1017,6 +1020,11 @@ func _use_buildings(gang: Gang) -> Dictionary:
 					var recruits := _recruit(gang, 1)
 					node.add_troops(recruits)
 					news[pos] = "%s joins!" % recruits[0].first_name
+			Building.VILLA:
+				# Ook een veroverde villa maakt troepen, voor wie haar nu bezit
+				if villa_troops > 0:
+					node.add_troops(_recruit(gang, villa_troops))
+					news[pos] = "+%s" % _new_troops_text(villa_troops)
 	return news
 
 func _income_of(gang: Gang) -> int:
@@ -1356,12 +1364,6 @@ func _members_of(gang: Gang) -> Array[GangMember]:
 			members.append_array(node.patients)
 	return members
 
-func _reinforce(gang: Gang) -> void:
-	# Nieuwe troepen verschijnen op de startplek, zolang de bende die nog bezit
-	var base: MapNode = nodes[gang.base_position]
-	if base.owner == gang and reinforcements > 0:
-		base.add_troops(_recruit(gang, reinforcements))
-
 func _reset_unmoved_troops() -> void:
 	for node in nodes.values():
 		node.set_all_moved(node.owner != current_gang)
@@ -1376,7 +1378,6 @@ func _start_turn() -> void:
 		tries += 1
 
 	_regenerate(current_gang)
-	_reinforce(current_gang)
 	var news := _use_buildings(current_gang)
 	if current_gang.is_player:
 		_show_news(news)
@@ -1464,7 +1465,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 		if movable.is_empty():
 			continue
 		var group := movable
-		if from == gang.base_position:
+		if node.building == Building.VILLA:
 			group = movable.slice(0, maxi(1, movable.size() / 2))   # een deel bewaakt de villa
 		elif node.building != "" and movable.size() == node.troop_count:
 			group = movable.slice(0, -1)   # er blijft iemand achter om het gebouw te bewaken
