@@ -96,7 +96,10 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.size = Vector2(screen.x - title_space, 60)
 	_title.position = Vector2(0, 30)
-	_title.add_theme_font_size_override("font_size", 36)
+	var title_size := 36   # lange namen worden iets kleiner geschreven
+	while title_size > 20 and ThemeDB.fallback_font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > _title.size.x - 32:
+		title_size -= 1
+	_title.add_theme_font_size_override("font_size", title_size)
 	_title.add_theme_color_override("font_outline_color", Color.BLACK)
 	_title.add_theme_constant_override("outline_size", 8)
 	add_child(_title)

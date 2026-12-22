@@ -1501,7 +1501,7 @@ func _draw_blackthorn() -> void:
 	_oval(Vector2(25, 0), Vector2(5.2, 4.6), Color("4a2f1e"), 2.4)
 	_pen.draw_line(Vector2(23.4, -2), Vector2(26.4, -2), Color("8a6040"), 1.2)
 
-# ---------- Miami Vice ----------
+# ---------- Miami Gangsters ----------
 
 const MIAMI_WHITE := Color("fbf6ec")
 const MIAMI_LEAF := Color("5fb3a8")
