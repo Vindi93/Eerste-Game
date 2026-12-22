@@ -40,6 +40,13 @@ const TATTOO_RED := Color("ee6a5c")
 const TATTOO_FOAM := Color("dfeaf0")
 enum YakuzaCoat { RED_JACKET, BLACK_JACKET, KIMONO, DON }
 
+# Kleding van de Hooligans
+const CLUB_WHITE := Color("f4f1ea")
+const CLUB_NAVY := Color("2c3350")
+const CLUB_PANTS := [Color("2c3350"), Color("4d6a94"), Color("2c3350"), Color("36507a"), Color("3a3a42")]
+enum FanHat { NONE, CAP, BEANIE, BUCKET }
+const FAN_HATS := [FanHat.NONE, FanHat.CAP, FanHat.BEANIE, FanHat.BUCKET, FanHat.BUCKET, FanHat.NONE]   # per hat uit look
+
 const FEET := 29.0   # afstand van het midden tot de grond
 
 
@@ -296,6 +303,9 @@ func _draw_body(base: Transform2D) -> void:
 	elif _is_yakuza():
 		coat = _yakuza_color()
 		pants = KIMONO_BLACK
+	elif _is_hooligan():
+		coat = _club_color()
+		pants = CLUB_PANTS[0] if _member.is_don else _pick(CLUB_PANTS, "pants")
 	var w := _half
 	var hop := absf(sin(_time * 7)) * 6 if _cheering else 0.0
 	var breath := sin(_time * 2.6) * 0.5
@@ -381,6 +391,9 @@ func _draw_shoe() -> void:
 	if _is_yakuza():
 		_draw_sandal()
 		return
+	if _is_hooligan():
+		_draw_trainer()
+		return
 	var shoe := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -5)])
 	_curve(shoe, Vector2(3, -7), Vector2(8, -2))
 	shoe.append(Vector2(8, 0))
@@ -396,6 +409,8 @@ func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Col
 		_draw_bare_arm(shoulder, elbow, hand, skin)
 	elif _is_yakuza():
 		_draw_yakuza_arm(frame, shoulder, elbow, hand, sleeve, skin)
+	elif _is_hooligan():
+		_draw_shirt_arm(shoulder, elbow, hand, sleeve, skin)
 	elif _member.is_don:
 		_stroke(arm, sleeve, _arm)
 	else:
@@ -414,6 +429,9 @@ func _draw_torso(coat: Color) -> void:
 		return
 	if _is_yakuza():
 		_draw_yakuza_torso()
+		return
+	if _is_hooligan():
+		_draw_club_shirt()
 		return
 	var w := _half
 	var sh := -SHOULDER
@@ -455,6 +473,9 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		bare = hat == BikerHat.NONE
 	elif _is_yakuza():
 		bare = true
+	elif _is_hooligan():
+		hat = _fan_hat()
+		bare = hat == FanHat.NONE
 
 	# Haar achter het hoofd
 	if hair_style == 3:      # lang
@@ -491,6 +512,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		_draw_biker_hat(hat)
 	elif _is_yakuza():
 		_draw_headband()
+	elif _is_hooligan():
+		_draw_fan_hat(hat)
 	else:
 		_draw_hat(hat)
 	if _member.is_don:   # sigaar
@@ -858,6 +881,108 @@ func _draw_katana() -> void:
 	_curve(blade, Vector2(16, 0.4), Vector2(3, 1.6))
 	_shape(blade, Color("e8edf4"), 2)
 	_box(Rect2(1.2, -4, 2.2, 8), GOLD, 1.4)
+
+# ---------- Hooligans ----------
+
+func _is_hooligan() -> bool:
+	return _outfit == GangType.HOOLIGANS
+
+## Feller dan _color, anders lijkt oranje op bruin
+func _club_color() -> Color:
+	return GangType.INFO[GangType.HOOLIGANS].color
+
+## De Don draagt altijd een donker vissershoedje met een gouden band
+func _fan_hat() -> FanHat:
+	return FanHat.BUCKET if _member.is_don else FAN_HATS[_member.look.get("hat", 0) % FAN_HATS.size()]
+
+func _has_scarf() -> bool:
+	return _member.is_don or _member.look.get("glasses", 0) != 2
+
+## Gestreept clubshirt met een schildje, en bij de meesten een clubsjaal
+func _draw_club_shirt() -> void:
+	var w := _half
+	var sh := -SHOULDER
+	_shape(_torso, _club_color(), LINE * 1.5)
+	for i in range(-2, 3):
+		var x := i * w * 0.46
+		var stripe := PackedVector2Array([Vector2(x - w * 0.12, -30), Vector2(x + w * 0.12, -30), Vector2(x + w * 0.12, 5), Vector2(x - w * 0.12, 5)])
+		for part in Geometry2D.intersect_polygons(_torso, stripe):
+			_pen.draw_colored_polygon(part, CLUB_WHITE)
+	for part in _torso_shade:
+		_pen.draw_colored_polygon(part, Color(_shade(_club_color(), 1.0), 0.22))
+	if _member.defense >= 12:   # kogelvrij vest over het shirt, de strepen blijven eromheen zichtbaar
+		_box(Rect2(-w * 0.6, sh + 3, w * 1.25, 16), Color("353b47"), 1.6)
+		_pen.draw_line(Vector2(w * 0.05, sh + 3), Vector2(w * 0.05, -3), Color("6b7688"), 1.6)
+		_box(Rect2(-w * 0.48, -10, w * 0.42, 6), Color("525c6d"), 1)
+		_box(Rect2(w * 0.16, -10, w * 0.42, 6), Color("525c6d"), 1)
+	else:
+		_shape(PackedVector2Array([Vector2(-3.4, sh - 3), Vector2(8, sh - 3), Vector2(3, sh + 3.4)]), CLUB_NAVY, 1.2)
+	var badge := Vector2(w * 0.62, -14.5)
+	_shape(PackedVector2Array([badge + Vector2(-2.2, -2.4), badge + Vector2(2.2, -2.4), badge + Vector2(2.2, 0.6), badge + Vector2(0, 3), badge + Vector2(-2.2, 0.6)]),
+		GOLD if _member.is_don else CLUB_NAVY, 1)
+	_pen.draw_line(Vector2(-w * 0.82, 1.5), Vector2(w * 0.85, 1.5), INK, 3)
+	if _has_scarf():
+		_draw_scarf()
+	if not _member.is_don:
+		_draw_rank_mark()
+
+func _draw_scarf() -> void:
+	var sh := -SHOULDER
+	var tail := PackedVector2Array([Vector2(-4.6, sh + 2), Vector2(-6, -7)])
+	_stroke(tail, INK, 5.2 + LINE)
+	_stroke(tail, _club_color(), 5.2)
+	for y: float in [-15.0, -11.4, -7.8]:
+		_pen.draw_line(Vector2(-8.4, y), Vector2(-2.8, y), CLUB_WHITE, 1.8)
+	var around := PackedVector2Array([Vector2(-8.5, sh - 1.5)])
+	_curve(around, Vector2(1, sh + 3.6), Vector2(9.5, sh - 1.5))
+	_stroke(around, INK, 5 + LINE)
+	_stroke(around, _club_color(), 5)
+	for x: float in [-5.6, 0.2, 5.8]:
+		_pen.draw_line(Vector2(x, sh - 1.4), Vector2(x + 0.2, sh + 3.2), CLUB_WHITE, 2.2)
+
+## Korte mouw met witte rand. Vanaf Capo zit er een gouden aanvoerdersband om de voorste arm.
+func _draw_shirt_arm(shoulder: Vector2, elbow: Vector2, hand: Vector2, sleeve: Color, skin: Color) -> void:
+	_stroke(PackedVector2Array([shoulder, elbow, hand]), skin, _arm * 0.9)
+	_stroke(PackedVector2Array([shoulder, shoulder.lerp(elbow, 0.7)]), sleeve, _arm)
+	var captain := _member.is_don or _member.rank >= GangMember.Rank.CAPO
+	# De voorste arm begint rechts van het midden
+	if captain and shoulder.x > 0:
+		_band(shoulder.lerp(elbow, 0.72), elbow - shoulder, INK, 6)
+		_band(shoulder.lerp(elbow, 0.72), elbow - shoulder, GOLD, 3.6)
+	else:
+		_band(shoulder.lerp(elbow, 0.86), elbow - shoulder, CLUB_WHITE, 1.8)
+
+## Sportschoen met clubstrepen, geel bij wie snel is
+func _draw_trainer() -> void:
+	var fast := _member.speed >= 12
+	var shoe := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -5)])
+	_curve(shoe, Vector2(3, -7), Vector2(8, -2))
+	shoe.append(Vector2(8, 0))
+	_shape(shoe, Color("ffd92e") if fast else CLUB_WHITE)
+	for x: float in [-1.0, 1.7]:
+		_pen.draw_line(Vector2(x, -4.7), Vector2(x + 2.4, -1.2), CLUB_NAVY if fast else _club_color(), 1.2)
+
+func _draw_fan_hat(hat: FanHat) -> void:
+	var white: bool = _member.look.get("hat_color", 0) % 3 == 0
+	var color := CLUB_NAVY if _member.is_don else CLUB_WHITE if white else _club_color()
+	var trim := GOLD if _member.is_don else _club_color() if white else CLUB_WHITE
+	match hat:
+		FanHat.CAP:
+			_cap(12.8, color)
+			_box(Rect2(1, -6, 18, 3.4), trim)
+		FanHat.BEANIE:
+			_cap(13, color, -3)
+			_box(Rect2(-13.5, -8, 27, 5), trim)
+			_ball(Vector2(0, -17.5), 3, trim, 2.4)
+		FanHat.BUCKET:
+			var crown := PackedVector2Array([Vector2(-9.6, -9), Vector2(-8, -18.6)])
+			_curve(crown, Vector2(0, -21), Vector2(8, -18.6))
+			crown.append(Vector2(10, -9))
+			_shape(crown, color)
+			var brim := PackedVector2Array([Vector2(-10, -10), Vector2(10.4, -10), Vector2(16, -3.4)])
+			_curve(brim, Vector2(0, -7.6), Vector2(-15, -3.4))
+			_shape(brim, _shade(color, 0.12))
+			_pen.draw_line(Vector2(-9.4, -11.2), Vector2(9.8, -11.2), trim, 2.4)
 
 # ---------- Klappen ----------
 
