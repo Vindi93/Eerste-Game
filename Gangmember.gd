@@ -40,6 +40,7 @@ const RANK_STATS := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBO
 const RANK_AURA := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 3, Rank.UNDERBOSS: 5, Rank.DON: 10}
 const RANK_LOYALTY := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBOSS: 4, Rank.DON: 6}
 const DON_START_LEVEL := 5
+const HEIR_RANK := Rank.CAPO   # vanaf deze rang kan iemand een gevallen Don opvolgen
 
 const MAX_AURA := 40
 const AURA_PER_RANK := 2        # aura voor elke rang die een verslagen vijand hoger stond
@@ -146,10 +147,15 @@ func dodge_chance() -> float:
 ## Maakt de baas waarmee een bende begint
 static func create_don(used_names: Array[String] = []) -> GangMember:
 	var don := recruit(used_names)
-	while don.level < DON_START_LEVEL:
-		don._level_up()
-	don.set_rank(Rank.DON)
+	don.start_as(Rank.DON)
 	return don
+
+## Laat een nieuw lid meteen met deze rang beginnen, op het level dat daarbij hoort
+func start_as(start_rank: int) -> void:
+	var start_level: int = DON_START_LEVEL if start_rank == Rank.DON else RANK_LEVELS[start_rank]
+	while level < start_level:
+		_level_up()
+	set_rank(start_rank)
 
 func _adjust(stat: String, points: int) -> void:
 	# Eén punt van een andere waarde weegt ongeveer even zwaar als 6 levenspunten
@@ -178,6 +184,10 @@ var is_don: bool:
 
 var rank_name: String:
 	get: return RANK_NAMES[rank]
+
+## Of dit personage een gevallen Don mag opvolgen
+var is_heir: bool:
+	get: return rank >= HEIR_RANK and not is_don
 
 ## Korte naam voor in het gevecht en in meldingen
 var short_name: String:
