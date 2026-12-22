@@ -44,6 +44,8 @@ func add_standing(gang: Gang, stats: Dictionary) -> void:
 		grid.add_child(cell)
 	if stats.don:
 		box.add_child(make_text("Don: %s, level %d" % [stats.don.name, stats.don.level], 22, Figure.GOLD))
+	var heirs: Array = stats.heirs.map(func(m): return "%s (%s)" % [m.name, m.rank_name])
+	box.add_child(make_text("Next in line: " + ("nobody" if heirs.is_empty() else ", ".join(heirs)), 22, Figure.GOLD))
 	if gang.type != "":   # spellen van voor de gangtypes
 		_add_traits(box, gang.type)
 

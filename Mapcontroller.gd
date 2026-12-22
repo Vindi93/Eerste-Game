@@ -503,6 +503,7 @@ func _stats_of(gang: Gang) -> Dictionary:
 		"blocks": owned.size(),
 		"buildings": owned.filter(func(n): return n.building != "").size(),
 		"don": null if dons.is_empty() else dons[0],
+		"heirs": members.filter(func(m): return m.is_heir),
 	}
 
 func _on_quit_pressed() -> void:
@@ -1342,7 +1343,8 @@ func _promote_ai(gang: Gang) -> void:
 			member.set_rank(member.rank + 1)
 
 ## Is de Don gevallen, dan volgt een Underboss of anders een Capo hem op. Op de plek van die
-## Capo komt een Soldier. Is er geen opvolger, dan is de bende verslagen.
+## Capo komt een Soldier, en ook als er na een Underboss geen Capo meer over is. Is er geen
+## opvolger, dan is de bende verslagen.
 func _appoint_new_don(gang: Gang) -> void:
 	var members := _members_of(gang)
 	if members.is_empty() or members.any(func(m): return m.is_don):
@@ -1355,17 +1357,22 @@ func _appoint_new_don(gang: Gang) -> void:
 	var old_rank := heir.rank
 	heir.set_rank(GangMember.Rank.DON)
 	print("New Don of ", gang.gang_name, ": ", heir.name)
-	var news := "Your Don has fallen.\n%s takes over as the new Don." % heir.name
+	var whose := "Your Don" if gang.is_player else "The Don of the %s" % gang.gang_name
+	var news := "%s has fallen.\n%s takes over as the new Don." % [whose, heir.name]
 
-	var soldiers := members.filter(func(m): return m.rank == GangMember.Rank.SOLDIER)
-	if old_rank == GangMember.Rank.CAPO and not soldiers.is_empty():
-		var capo := _highest(soldiers)
+	# Een Runner die al Soldier had mogen worden, telt mee. Anders blijft de plek leeg als de
+	# speler hem nog niet heeft bevorderd.
+	var candidates := members.filter(func(m):
+		return m.rank == GangMember.Rank.SOLDIER or (m.rank == GangMember.Rank.RUNNER and m.is_ready_for_promotion()))
+	var needs_capo := old_rank == GangMember.Rank.CAPO or not members.any(func(m): return m.is_heir)
+	if needs_capo and not candidates.is_empty():
+		var capo := _highest(candidates)
+		news += "\n%s was a %s and is now a Capo." % [capo.name, capo.rank_name]
 		capo.set_rank(GangMember.Rank.CAPO)
-		news += "\n%s is the new Capo." % capo.name
-	if gang.is_player:
-		if not members.any(func(m): return m.is_heir):
-			news += "\nYou have no Capo left. If this Don falls too, you lose."
-		_notify(news)
+	if not members.any(func(m): return m.is_heir):
+		news += "\nYou have no Capo left. If this Don falls too, you lose." if gang.is_player \
+			else "\nThey have no Capo left. If this Don falls too, they are defeated."
+	_notify(news)
 
 ## De hoogste in rang. Bij gelijke rang gaat de meeste aura voor, en dan het hoogste level.
 func _highest(members: Array[GangMember]) -> GangMember:
