@@ -182,16 +182,16 @@ min_value = 3.0
 max_value = 30.0
 value = 10.0
 
-[node name="ReinforceLabel" type="Label" parent="NewGame"]
+[node name="VillaLabel" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "New troops per turn: 2"
+text = "New troops per villa each turn: 1"
 
-[node name="ReinforceSlider" type="HSlider" parent="NewGame"]
+[node name="VillaSlider" type="HSlider" parent="NewGame"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 max_value = 5.0
-value = 2.0
+value = 1.0
 
 [node name="Buttons" type="HBoxContainer" parent="NewGame"]
 layout_mode = 2
