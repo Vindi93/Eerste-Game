@@ -7,13 +7,40 @@ const ATTACK_RANGE := 62.0
 const PERSONAL_SPACE := 50.0   # binnen deze afstand duwen eenheden elkaar opzij
 const HEIGHT_FACTOR := 0.62     # figuurtjes zijn hoger dan breed, dus boven elkaar is meer ruimte nodig
 const PUSH_SPEED := 200.0
+const KNOCK_BRAKE := 600.0      # zo snel stopt iemand weer na een duw
+const CIRCLE_SPEED := 2.5        # draaien om de vijand, per punt agility
 const BAR_WIDTH := 44.0
 const DON_SCALE := 1.4
+
+# Gedrag
+const THINK_TIME := 0.25          # zo vaak kijkt iemand opnieuw om zich heen
+const AURA_RANGE := 170.0         # zo ver reikt de aura van een ander
+const ALONE_RANGE := 75.0          # zonder vriend binnen deze afstand staat iemand er alleen voor
+const AURA_DAMAGE := 0.01         # extra schade per punt aura van de sterkste vriend in de buurt
+const GUARD_TAKEN := 0.65         # deel van de schade dat aankomt bij wie de linie vasthoudt
+const LOYALTY_DAMAGE := 0.03      # verschil in schade per punt loyaliteit in de minderheid
+const FALL_BACK_HEALTH := 0.3     # onder dit deel van zijn gezondheid deinst iemand één keer terug
+const FALL_BACK_TIME := 2.0
+const NEVER_BACKS_OFF := 14       # vanaf deze loyaliteit blijft iemand altijd staan
+const GIANT_SCALE := 1.25
 
 var member: GangMember
 var gang: Gang
 var battle: Battle
 var attack_cooldown := 0.0
+var target: Unit = null
+var pursuers := 0                 # hoeveel vijanden op deze eenheid afgaan
+
+var _think_wait := 0.0
+var _near: Array[Unit] = []       # wie er zo dichtbij staan dat ze kunnen duwen
+var _aura := 0                    # sterkste aura van een vriend in de buurt
+var _alone := false
+var _knock := Vector2.ZERO        # snelheid waarmee een klap de eenheid wegduwt
+var _circle := 1.0 if randf() < 0.5 else -1.0   # kant op waar het om de vijand heen draait
+var _fall_back_left := 0.0
+var _has_fallen_back := false
+var _has_shouted := false
+var _streak := 0                  # kills in dit gevecht
 
 var is_alive: bool:
 	get: return member.health > 0
@@ -31,10 +58,12 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	figure.frame_time = battle.figure_frame_time()
 	figure.guard = true
 	figure.look_towards(get_viewport_rect().size.x / 2 - position.x)
-	if member.is_don:
-		# Groter, met de voeten op dezelfde hoogte
-		figure.scale = Vector2.ONE * DON_SCALE
-		figure.position.y = -Figure.FEET * (DON_SCALE - 1.0)
+	var size := (DON_SCALE if member.is_don else 1.0) * (GIANT_SCALE if member.has_perk(Perk.GIANT) else 1.0)
+	# Groter, met de voeten op dezelfde hoogte
+	figure.scale = Vector2.ONE * size
+	figure.position.y = -Figure.FEET * (size - 1.0)
+	_think_wait = randf() * THINK_TIME   # niet iedereen denkt in dezelfde frame na
+	attack_cooldown = randf() * 0.5      # anders slaat steeds dezelfde kant als eerste
 	_update_name()
 	_update_hp()
 
@@ -42,33 +71,123 @@ func _process(delta: float) -> void:
 	if not is_alive:
 		return
 	attack_cooldown = maxf(0, attack_cooldown - delta)
+	_fall_back_left = maxf(0, _fall_back_left - delta)
+	_think_wait -= delta
+	if _think_wait <= 0 or target == null or not is_instance_valid(target) or not target.is_alive:
+		_think()
+		_think_wait = THINK_TIME
 
-	# In één ronde de dichtstbijzijnde vijand zoeken en afstand houden van de rest
-	var target: Unit = null
-	var best_dist := INF
-	var push := Vector2.ZERO
-	for u in battle.units:
-		if u == self or not u.is_alive:
-			continue
-		var away: Vector2 = position - u.position
-		var dist := Vector2(away.x, away.y * HEIGHT_FACTOR).length()
-		if u.gang != gang and dist < best_dist:
-			best_dist = dist
-			target = u
-		var space := PERSONAL_SPACE * scale.x
-		if dist < space:
-			var dir := away.normalized() if dist > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)
-			push += dir * (1.0 - dist / space)
-
-	figure.walking = target != null and best_dist > ATTACK_RANGE * scale.x
+	var move := Vector2.ZERO
 	if target:
 		figure.look_towards(target.position.x - position.x)
-		if best_dist > ATTACK_RANGE * scale.x:
-			position += (target.position - position).normalized() * _walk_speed() * delta
-		elif attack_cooldown <= 0:
+		move = _choose_move()
+	figure.walking = move.length() > _walk_speed() * 0.5
+	if _fall_back_left > 0:
+		figure.look_towards(move.x)
+	position = battle.keep_inside(position + (move + _push() + _knock) * delta)
+	_knock = _knock.move_toward(Vector2.ZERO, KNOCK_BRAKE * delta)
+
+# ---------- Nadenken ----------
+
+func _distance_to(other: Unit) -> float:
+	var away := position - other.position
+	return Vector2(away.x, away.y * HEIGHT_FACTOR).length()
+
+## Kiest een vijand en onthoudt wie er in de buurt zijn
+func _think() -> void:
+	_near.clear()
+	_aura = 0
+	_alone = true
+	var best: Unit = null
+	var best_score := INF
+	for u in battle.units:
+		if u == self or not is_instance_valid(u) or not u.is_alive:
+			continue
+		var dist := _distance_to(u) / scale.x
+		if dist < PERSONAL_SPACE * 2:
+			_near.append(u)
+		if u.gang == gang:
+			if dist < AURA_RANGE:
+				_aura = maxi(_aura, u.member.aura)
+			if dist < ALONE_RANGE:
+				_alone = false
+		else:
+			var score := _target_score(u, dist)
+			if score < best_score:
+				best_score = score
+				best = u
+	_set_target(best)
+
+## Hoe lager, hoe liever iemand deze vijand aanvalt. Het begint met de afstand.
+func _target_score(enemy: Unit, dist: float) -> float:
+	var score := dist + enemy.member.health_ratio() * 40.0
+	if enemy == target:
+		score -= 40   # niet steeds wisselen
+	else:
+		# Niet met zijn allen op dezelfde af, en een Lone wolf zoekt er het liefst een voor zich alleen
+		score += enemy.pursuers * 60.0 if member.has_perk(Perk.LONE_WOLF) else maxi(0, enemy.pursuers - 1) * 25.0
+	if member.has_perk(Perk.OPPORTUNIST):
+		score += enemy.member.health_ratio() * 150.0 - (60.0 if _is_distracted(enemy) else 0.0)
+	var victim := enemy.target
+	if victim != null and is_instance_valid(victim) and victim != self and victim.is_alive:
+		# Een vriend te hulp schieten
+		if victim.member.is_don or victim.member.health_ratio() < 0.4:
+			score -= member.loyalty * (16.0 if member.has_perk(Perk.LOYAL_DOG) else 6.0)
+	return score
+
+func _set_target(enemy: Unit) -> void:
+	if enemy == target:
+		return
+	if target != null and is_instance_valid(target):
+		target.pursuers -= 1
+	target = enemy
+	if target:
+		target.pursuers += 1
+
+func _is_distracted(enemy: Unit) -> bool:
+	return enemy.target != self
+
+## Wie de linie vasthoudt, gaat niet achter vijanden aan maar wacht ze op bij zijn bende
+func _holds_line() -> bool:
+	return battle.is_holding(gang) and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
+
+# ---------- Bewegen ----------
+
+func _choose_move() -> Vector2:
+	var to_target := target.position - position
+	var in_range := _distance_to(target) <= ATTACK_RANGE * scale.x
+	if _fall_back_left > 0:
+		# Weg van de vijand en richting de eigen kant
+		return (Vector2(battle.home_direction(gang), 0) - to_target.normalized() * 0.6).normalized() * _walk_speed()
+	if in_range:
+		if attack_cooldown <= 0:
 			_attack(target)
 			attack_cooldown = _attack_pause()
-	position = battle.keep_inside(position + push.limit_length(1.0) * PUSH_SPEED * delta)
+		if _holds_line():
+			return Vector2.ZERO
+		# Tussen twee klappen om de vijand heen draaien
+		return to_target.normalized().orthogonal() * _circle * member.agility * CIRCLE_SPEED
+	if _holds_line():
+		var rally := battle.rally_point()
+		if _distance_to(target) > ATTACK_RANGE * scale.x * 1.8 or target.position.distance_to(rally) > battle.line_radius() * 1.6:
+			var back := rally - position
+			return back.normalized() * _walk_speed() if back.length() > battle.line_radius() else Vector2.ZERO
+	return to_target.normalized() * _walk_speed()
+
+## Afstand houden van iedereen die te dichtbij staat
+func _push() -> Vector2:
+	var push := Vector2.ZERO
+	var space := PERSONAL_SPACE * scale.x
+	for u in _near:
+		if not is_instance_valid(u) or not u.is_alive:
+			continue
+		var dist := _distance_to(u)
+		if dist < space:
+			var dir := (position - u.position).normalized() if dist > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)
+			push += dir * (1.0 - dist / space)
+	return push.limit_length(1.0) * PUSH_SPEED
+
+# ---------- Vechten ----------
 
 # Een gemiddeld personage (alles 10) doet ongeveer 15 schade per seconde
 
@@ -79,32 +198,92 @@ func _attack_pause() -> float:
 	return clampf(1.4 - member.hit_speed * 0.04, 0.4, 1.4)
 
 func _roll_damage(enemy: Unit) -> int:
-	var hit := member.hit_strength * randf_range(1.7, 2.7)
-	return maxi(1, roundi(hit / (1.0 + enemy.member.defense * 0.05) * battle.damage_factor(enemy.gang)))
+	var hit := member.hit_strength * randf_range(1.7, 2.7) * _damage_dealt(enemy)
+	return maxi(1, roundi(hit / (1.0 + enemy.member.defense * 0.05) * enemy._damage_taken()))
 
-func _attack(target: Unit) -> void:
+## Hoeveel harder of zachter deze eenheid nu slaat
+func _damage_dealt(enemy: Unit) -> float:
+	var factor := 1.0
+	if member.has_perk(Perk.LONE_WOLF):
+		if _alone:
+			factor *= Perk.LONE_WOLF_DAMAGE
+	else:
+		factor += _aura * AURA_DAMAGE
+	if member.has_perk(Perk.RECKLESS):
+		factor *= Perk.RECKLESS_DAMAGE
+	if member.has_perk(Perk.LOYAL_DOG) and _is_distracted(enemy) and enemy.target != null:
+		factor *= Perk.LOYAL_DAMAGE
+	if member.has_perk(Perk.OPPORTUNIST) and (_is_distracted(enemy) or enemy.member.health_ratio() < 0.5):
+		factor *= Perk.OPPORTUNIST_DAMAGE
+	if battle.is_holding(gang):
+		factor *= clampf(1.0 + (member.loyalty - 10) * LOYALTY_DAMAGE, 0.7, 1.4)
+	return factor
+
+## Welk deel van een klap nu bij deze eenheid aankomt
+func _damage_taken() -> float:
+	var factor := battle.damage_factor(gang)
+	if member.has_perk(Perk.RECKLESS):
+		factor *= Perk.RECKLESS_TAKEN
+	if member.has_perk(Perk.DIE_HARD) and member.health_ratio() < Perk.DIE_HARD_HEALTH:
+		factor *= Perk.DIE_HARD_TAKEN
+	if _holds_line() and _fall_back_left <= 0:
+		factor *= GUARD_TAKEN
+	return factor
+
+func _attack(enemy: Unit) -> void:
 	figure.punch()
-	target.take_damage(_roll_damage(target))
-	if not target.is_alive and member.register_kill(target.member) > 0:
+	if randf() < enemy.member.dodge_chance():
+		enemy.dodge(position)
+		return
+	if member.has_perk(Perk.LOYAL_DOG) and enemy.target != null and _is_distracted(enemy):
+		shout("Leave my friend!")
+	elif member.has_perk(Perk.RECKLESS):
+		shout("Come on!")
+	enemy.take_damage(_roll_damage(enemy))
+	if enemy.is_alive:
+		enemy.knock_back(position, member.hit_strength)
+	else:
+		_register_kill(enemy)
+
+func _register_kill(enemy: Unit) -> void:
+	_streak += 1
+	var aura := member.aura
+	var levels := member.register_kill(enemy.member, _streak)
+	var news: Array[String] = []
+	if levels > 0:
+		news.append("Level %d!" % member.level)
 		_update_name()
 		_update_hp()
-		_show_level_up()
+	if member.aura > aura:
+		news.append("+%d aura" % (member.aura - aura))
+	if not news.is_empty():
+		_float_text("\n".join(news), Color("ffd76a"), 20)
 
-func _show_level_up() -> void:
-	# Tekst die boven het hoofd omhoog zweeft
+## Roept iets, hoogstens één keer per gevecht
+func shout(text: String) -> void:
+	if not _has_shouted and battle.may_shout():
+		_has_shouted = true
+		_float_text(text, Color.WHITE, 17)
+
+## Tekst die boven het hoofd omhoog zweeft
+func _float_text(text: String, color: Color, font_size: int) -> void:
 	var label := Label.new()
-	label.text = "Level %d!" % member.level
+	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.size = Vector2(100, 24)
-	label.position = Vector2(-50, -62)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	label.size = Vector2(160, 50)
+	var edge := 80.0 + 4 / scale.x   # aan de zijkant van het scherm schuift de tekst naar binnen
+	var middle := clampf(0, edge - position.x / scale.x, (get_viewport_rect().size.x - position.x) / scale.x - edge)
+	label.position = Vector2(middle - 80, -88)
 	label.z_index = 2
-	label.add_theme_font_size_override("font_size", 20)
-	label.add_theme_color_override("font_color", Color("ffd76a"))
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_constant_override("line_spacing", -4)
+	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 6)
 	add_child(label)
 	var tween := label.create_tween()
-	tween.tween_property(label, "position:y", -90.0, 1.4)
+	tween.tween_property(label, "position:y", -116.0, 1.4)
 	tween.tween_callback(label.queue_free)
 
 func _update_name() -> void:
@@ -115,10 +294,30 @@ func _update_name() -> void:
 func take_damage(amount: int) -> void:
 	member.health = maxi(0, member.health - amount)
 	_update_hp()
-	if is_alive:
-		figure.take_hit()
-	else:
+	if not is_alive:
+		_set_target(null)
 		_fall_down()
+		return
+	figure.take_hit()
+	if member.health_ratio() < FALL_BACK_HEALTH:
+		if member.has_perk(Perk.DIE_HARD):
+			shout("Not today!")
+		elif not _has_fallen_back and _wants_to_fall_back():
+			_has_fallen_back = true
+			_fall_back_left = FALL_BACK_TIME
+			shout("Cover me!")
+
+func _wants_to_fall_back() -> bool:
+	return member.loyalty < NEVER_BACKS_OFF and not member.has_perk(Perk.RECKLESS) and not battle.is_holding(gang) and not _alone
+
+func dodge(from: Vector2) -> void:
+	figure.dodge()
+	_knock += (position - from).normalized().orthogonal() * _circle * 90 * scale.x
+
+## Een harde klap duwt iemand een stukje weg
+func knock_back(from: Vector2, power: int) -> void:
+	if not member.has_perk(Perk.GIANT):
+		_knock += (position - from).normalized() * power * 7 * scale.x
 
 ## Valt om, blijft even liggen en verdwijnt dan
 func _fall_down() -> void:

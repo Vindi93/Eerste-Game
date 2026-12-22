@@ -6,7 +6,7 @@ extends Node2D
 ## schoenen = snel. De trui heeft de bendekleur. De Don draagt een pak met hoed en sigaar.
 ##
 ## Zonder animated staat het figuurtje stil (voor een portret). In een gevecht stuurt Unit
-## het aan met walking, guard, look_towards(), punch(), take_hit(), fall() en cheer().
+## het aan met walking, guard, look_towards(), punch(), take_hit(), dodge(), fall() en cheer().
 ##
 ## Het midden ligt op (0, 0), het is ongeveer 44 breed en 64 hoog. Binnen de tekening is
 ## (0, 0) de grond tussen de voeten en kijkt het figuurtje altijd naar rechts.
@@ -20,6 +20,8 @@ const INK := Color("14121a")
 const SUIT := Color("33323f")
 const FEET := 29.0   # afstand van het midden tot de grond
 
+const STRONG_AURA := 10   # vanaf hier staat iemand in een gouden ring
+
 const DRAW_SCALE := 0.88
 const LINE := 3.2             # dikte van de inktlijn, de helft valt buiten de vorm
 const HIP := 21.0             # hoogte van de heup
@@ -27,6 +29,7 @@ const SHOULDER := 22.0        # van heup tot schouder
 
 const PUNCH_TIME := 0.32
 const HIT_TIME := 0.3
+const DODGE_TIME := 0.35
 const FALL_TIME := 0.4
 const BURST_TIME := 0.22
 const KNOCKOUT_TIME := 0.5
@@ -56,6 +59,7 @@ var _step := 0.0
 var _guard_amount := 0.0
 var _punch_time := INF   # tijd sinds de laatste klap, enzovoort
 var _hit_time := INF
+var _dodge_time := INF
 var _fall_time := INF
 var _cheering := false
 var _word := ""
@@ -64,6 +68,7 @@ var _burst := Node2D.new()
 var _walk: float
 var _punch: float
 var _hit: float
+var _dodge: float
 var _fall: float
 
 func _init() -> void:
@@ -96,6 +101,10 @@ func punch() -> void:
 func take_hit() -> void:
 	_hit_time = 0.0
 
+## Leunt naar achteren, de klap gaat ernaast
+func dodge() -> void:
+	_dodge_time = 0.0
+
 func fall() -> void:
 	_hit_time = 0.0
 	_fall_time = 0.0
@@ -109,6 +118,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_punch_time += delta
 	_hit_time += delta
+	_dodge_time += delta
 	_fall_time += delta
 	if walking:
 		_step += delta * (7.0 + _member.speed * 0.4)
@@ -206,6 +216,7 @@ func _draw() -> void:
 	_walk = 1.0 if walking else 0.0
 	_punch = _pulse(_punch_time, PUNCH_TIME)
 	_hit = _pulse(_hit_time, HIT_TIME)
+	_dodge = _pulse(_dodge_time, DODGE_TIME)
 	_fall = pow(clampf(_fall_time / FALL_TIME, 0, 1), 2) if is_finite(_fall_time) else 0.0
 
 	var ground := Transform2D(0, Vector2(_facing, 1) * DRAW_SCALE, 0, Vector2(0, FEET))
@@ -213,6 +224,9 @@ func _draw() -> void:
 		# Schaduw in de bendekleur
 		draw_set_transform_matrix(ground)
 		_oval(Vector2(0, 1), Vector2(_half + 11, 4.5), Color(_shade(_color, 0.35), 0.6), 0)
+		if _member.aura >= STRONG_AURA:
+			draw_set_transform_matrix(ground * Transform2D(0, Vector2(1, 0.34), 0, Vector2(0, 1)))
+			draw_arc(Vector2.ZERO, _half + 14, 0, TAU, 20, GOLD, 3)
 	var base := ground * Transform2D(-1.5 * _fall, Vector2(-8, -6) * _fall)
 	draw_set_transform_matrix(base)
 	_draw_body(base)
@@ -235,7 +249,7 @@ func _draw_body(base: Transform2D) -> void:
 	var swing := sin(_step) * 8 * _walk
 
 	# Benen
-	var hip := Vector2(_punch * 3 - _hit * 2, -HIP + _walk * absf(sin(_step)) * 1.8 - hop)
+	var hip := Vector2(_punch * 3 - _hit * 2 - _dodge * 5, -HIP + _walk * absf(sin(_step)) * 1.8 - hop)
 	var stand := (5 + w * 0.15) * (1 - _walk)
 	var back_foot := _foot(_step) + Vector2(-stand, -hop)
 	var front_foot := _foot(_step + PI) + Vector2(stand, -hop)
@@ -243,7 +257,7 @@ func _draw_body(base: Transform2D) -> void:
 	_draw_leg(hip + Vector2(w * 0.4, 0), front_foot, pants)
 
 	# Bovenlijf, leunt mee met een klap
-	var lean := _punch * 0.24 - _hit * 0.32 + _walk * 0.1
+	var lean := _punch * 0.24 - _hit * 0.32 - _dodge * 0.55 + _walk * 0.1
 	var body := base * Transform2D(lean, hip)
 	draw_set_transform_matrix(body)
 	var back_hand := Vector2(-w - 3 + swing, -SHOULDER + 23.5).lerp(Vector2(2, -SHOULDER + 6), _guard_amount)
