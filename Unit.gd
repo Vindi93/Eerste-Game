@@ -27,6 +27,10 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	gang = g
 	battle = in_battle
 	figure.show_member(member, gang.color)
+	figure.animated = true
+	figure.frame_time = battle.figure_frame_time()
+	figure.guard = true
+	figure.look_towards(get_viewport_rect().size.x / 2 - position.x)
 	if member.is_don:
 		# Groter, met de voeten op dezelfde hoogte
 		figure.scale = Vector2.ONE * DON_SCALE
@@ -56,7 +60,9 @@ func _process(delta: float) -> void:
 			var dir := away.normalized() if dist > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)
 			push += dir * (1.0 - dist / space)
 
+	figure.walking = target != null and best_dist > ATTACK_RANGE * scale.x
 	if target:
+		figure.look_towards(target.position.x - position.x)
 		if best_dist > ATTACK_RANGE * scale.x:
 			position += (target.position - position).normalized() * _walk_speed() * delta
 		elif attack_cooldown <= 0:
@@ -77,6 +83,7 @@ func _roll_damage(enemy: GangMember) -> int:
 	return maxi(1, roundi(hit / (1.0 + enemy.defense * 0.05)))
 
 func _attack(target: Unit) -> void:
+	figure.punch()
 	target.take_damage(_roll_damage(target.member))
 	if not target.is_alive and member.register_kill(target.member) > 0:
 		_update_name()
@@ -108,8 +115,25 @@ func _update_name() -> void:
 func take_damage(amount: int) -> void:
 	member.health = maxi(0, member.health - amount)
 	_update_hp()
-	if not is_alive:
-		queue_free()
+	if is_alive:
+		figure.take_hit()
+	else:
+		_fall_down()
+
+## Valt om, blijft even liggen en verdwijnt dan
+func _fall_down() -> void:
+	figure.fall()
+	name_label.hide()
+	hp_bar.hide()
+	$HpBack.hide()
+	var tween := create_tween()
+	tween.tween_interval(1.4)
+	tween.tween_property(self, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(queue_free)
+
+func celebrate() -> void:
+	set_process(false)
+	figure.cheer()
 
 func _update_hp() -> void:
 	var ratio := member.health_ratio()

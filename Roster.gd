@@ -89,9 +89,18 @@ static func make_row(member: GangMember, gang_color: Color) -> PanelContainer:
 	portrait.custom_minimum_size = Vector2(80, 112)
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(portrait)
+	# Lichte achtergrond, zodat de zwarte lijnen goed te zien zijn
+	var backdrop := Panel.new()
+	backdrop.size = Vector2(80, 112)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var backdrop_style := StyleBoxFlat.new()
+	backdrop_style.bg_color = BattleGround.STREET
+	backdrop_style.set_corner_radius_all(8)
+	backdrop.add_theme_stylebox_override("panel", backdrop_style)
+	portrait.add_child(backdrop)
 	var figure := Figure.new()
 	figure.position = Vector2(40, 58)
-	figure.scale = Vector2.ONE * (1.8 if member.is_don else 1.5)
+	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
 	figure.show_member(member, gang_color)
 	portrait.add_child(figure)
 
