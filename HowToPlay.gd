@@ -148,7 +148,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"max_health": 140}), "Health: how much damage they can take. A wider body means more health.")
 	_add_row(box, _make_figure({"strength": 16}), "Strength: how hard they hit. Thicker arms mean more strength.")
 	_add_row(box, _make_figure({"speed": 14}), "Speed: how fast they run and strike. Yellow shoes mean a speed of 12 or more.")
-	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A vest means a defense of 12 or more.")
+	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A bulletproof vest means a defense of 12 or more.")
 	_add_row(box, _make_figure({}), "Agility: how often they dodge. Every point is a %d%% chance to avoid a hit, up to %d%%." % [roundi(GangMember.DODGE_PER_AGILITY * 100), roundi(GangMember.MAX_DODGE * 100)])
 	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while outnumbered. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")

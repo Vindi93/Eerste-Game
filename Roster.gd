@@ -36,7 +36,7 @@ const GRAY := Color(0.7, 0.7, 0.75)
 
 var tab := Tab.ALL
 var members: Array[GangMember] = []
-var gang_color: Color
+var gang: Gang
 var hints: Dictionary   # tab -> uitleg boven de lijst
 var warning: String     # staat bij alle troepen en bij de Capo's, "" = geen
 var on_promote: Callable
@@ -44,12 +44,12 @@ var options: Callable
 var _statuses := {}     # personage -> uitkomst van promotion_status
 var _tab_buttons := {}  # tab -> knop
 
-static func create(title: String, group: Array[GangMember], color_of_gang: Color, screen: Vector2, on_close: Callable,
+static func create(title: String, group: Array[GangMember], group_gang: Gang, screen: Vector2, on_close: Callable,
 		promotion_status: Callable, promote: Callable, member_options: Callable, tab_hints := {}, warning_text := "",
 		start_tab := Tab.ALL) -> Roster:
-	var roster := Roster.new("%s (%d)" % [title, group.size()], color_of_gang, screen, on_close)
+	var roster := Roster.new("%s (%d)" % [title, group.size()], group_gang.color, screen, on_close)
 	roster.members = group
-	roster.gang_color = color_of_gang
+	roster.gang = group_gang
 	roster.on_promote = promote
 	roster.options = member_options
 	roster.hints = tab_hints
@@ -121,7 +121,7 @@ func _add_line(text: String, text_color: Color) -> void:
 
 ## De gekozen tab krijgt de kleur van de bende, en goud valt op als er iemand bevorderd kan worden
 func _style_tab(button: Button, selected: bool, gold: bool) -> void:
-	var background := gang_color.darkened(0.35) if selected else Color(0.17, 0.17, 0.22)
+	var background := gang.color.darkened(0.35) if selected else Color(0.17, 0.17, 0.22)
 	for state in ["normal", "hover", "pressed"]:
 		var style := StyleBoxFlat.new()
 		style.bg_color = background.lightened(0.1) if state == "pressed" else background
@@ -137,7 +137,7 @@ func _style_tab(button: Button, selected: bool, gold: bool) -> void:
 		button.add_theme_color_override(state, Figure.GOLD if gold else Color.WHITE)
 
 func _add_member(member: GangMember) -> void:
-	var row := make_row(member, gang_color)
+	var row := make_row(member, gang)
 	list.add_child(row)
 	var info := _info_of(row)
 	var needs := _needs_of(member)
@@ -196,7 +196,7 @@ static func _info_of(row: PanelContainer) -> Control:
 	return row.find_child("Info", true, false)
 
 ## Eén regel met portret, naam en waarden. Met name_perks staan ook de namen van de perks erbij.
-static func make_row(member: GangMember, gang_color: Color, name_perks := false) -> PanelContainer:
+static func make_row(member: GangMember, gang: Gang, name_perks := false) -> PanelContainer:
 	var panel := make_panel()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
@@ -218,7 +218,7 @@ static func make_row(member: GangMember, gang_color: Color, name_perks := false)
 	var figure := Figure.new()
 	figure.position = Vector2(40, 58)
 	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
-	figure.show_member(member, gang_color)
+	figure.show_member(member, gang.color, gang.type)
 	portrait.add_child(figure)
 
 	var info := VBoxContainer.new()

@@ -89,7 +89,7 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	member = m
 	gang = g
 	battle = in_battle
-	figure.show_member(member, gang.color)
+	figure.show_member(member, gang.color, gang.type)
 	figure.animated = true
 	figure.frame_time = battle.figure_frame_time()
 	figure.guard = true

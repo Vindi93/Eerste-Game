@@ -6,9 +6,11 @@ extends RefCounted
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
 ##
 ## stats = punten die elk nieuw lid erbij krijgt (een naam uit GangMember)
+## club = eigen naam van de bende, met een eigen pictogram in BuildingIcon (hoeft niet)
 ## factors = waarmee prijzen, inkomsten en aantallen worden vermenigvuldigd, zie FACTORS
 
 const MAFIA := "mafia"
+const BIKERS := "bikers"
 
 const INFO := {
 	MAFIA: {
@@ -35,8 +37,8 @@ const INFO := {
 		"stats": {"strength": 2, "max_health": 10, "speed": -1},
 		"factors": {"income": 0.7},
 	},
-	"bikers": {
-		"name": "Bikers", "color": Color("28b3c4"),
+	BIKERS: {
+		"name": "Bikers", "club": "Rust Ravens MC", "color": Color("28b3c4"),
 		"motto": "Always armed, always on the road, never at home.",
 		"stats": {"strength": 1},
 		"factors": {"weapon_cost": 0.5, "upgrade_cost": 1.4},
@@ -55,6 +57,10 @@ const STAT_NAMES := {"max_health": "health"}   # de andere waarden heten in het 
 
 static func title(type: String) -> String:
 	return INFO[type].name
+
+## Pictogram voor BuildingIcon
+static func icon(type: String) -> String:
+	return type if INFO.get(type, {}).has("club") else Building.VILLA
 
 static func strengths(type: String) -> Array[String]:
 	return _effects(type, true)

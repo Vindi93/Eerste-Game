@@ -10,7 +10,9 @@ const GRAY := Color(0.75, 0.75, 0.8)
 
 ## Laat een gangtype zien. Met on_choose komt er een knop bij om die gang te kiezen.
 func add_gang(type: String, note := "", on_choose := Callable()) -> void:
-	var box := add_box(GangType.title(type), Building.VILLA, GangType.INFO[type].color)
+	var box := add_box(GangType.title(type), GangType.icon(type), GangType.INFO[type].color)
+	if GangType.INFO[type].has("club"):
+		box.add_child(make_text(GangType.INFO[type].club, 22, GangType.INFO[type].color.lightened(0.3)))
 	if note != "":
 		box.add_child(make_text(note, 22, Color("ffd76a")))
 	box.add_child(make_text(GangType.INFO[type].motto, 22, Color(0.75, 0.75, 0.8)))
@@ -20,7 +22,7 @@ func add_gang(type: String, note := "", on_choose := Callable()) -> void:
 
 ## Laat zien hoe een bende in dit spel ervoor staat. stats komt uit MapController._stats_of().
 func add_standing(gang: Gang, stats: Dictionary) -> void:
-	var box := add_box(gang.gang_name, Building.VILLA, gang.color)
+	var box := add_box(gang.gang_name, GangType.icon(gang.type), gang.color)
 	if not stats.alive:
 		box.add_child(make_text("Defeated", 22, GRAY))
 		return
