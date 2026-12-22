@@ -9,7 +9,7 @@ class_name Battle
 signal battle_finished(winner: Gang, attacker_remaining: Array[GangMember], defender_remaining: Array[GangMember])
 
 const TOP := 180.0             # ruimte voor de titel
-const BOTTOM := 70.0
+const BOTTOM := 160.0          # ruimte voor de snelheidsknoppen
 const CELL := Vector2(66, 90)  # ruimte per eenheid in de beginopstelling
 
 # Een bende die ver in de minderheid is, houdt samen de linie vast in plaats van aan te vallen
@@ -19,6 +19,15 @@ const TACTICS_TIME := 0.5
 const MAX_PROP_PAIRS := 7
 const THROW_SPEED := 700.0
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
+
+const SPEEDS: Array[int] = [1, 2, 4]
+const SPEED_BUTTON := Vector2(68, 64)
+# Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
+# aan het verloop, en schiet niemand in één keer ergens doorheen.
+const MAX_STEP := 0.02
+const MAX_STEPS := 12          # per beeld. Haalt een telefoon dat niet, dan gaat het gevecht trager
+
+static var speed := 1          # blijft staan voor het volgende gevecht
 
 var attacker_gang: Gang
 var defender_gang: Gang
@@ -31,6 +40,7 @@ var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
 var _cover_label: Label
 var _title: Label
+var _speed_bar: HBoxContainer
 var _tactic_label: Label
 var _holding: Gang = null    # de bende die de linie vasthoudt
 var _leader: Unit = null     # bij wie de linie zich verzamelt
@@ -79,6 +89,9 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_tactic_label.position = Vector2(20, 114 if _cover > 0 else 82)
 	_tactic_label.size.x = screen.x - 40
 	add_child(_tactic_label)
+
+	_add_speed_bar()
+	Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
 
 	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
 	_spawn_side(attacker, attackers, true, _unit_scale)
@@ -133,6 +146,45 @@ func figure_frame_time() -> float:
 func keep_inside(pos: Vector2) -> Vector2:
 	var screen := get_viewport_rect().size
 	return pos.clamp(Vector2(30, TOP), Vector2(screen.x - 30, screen.y - BOTTOM))
+
+# ---------- Snelheid ----------
+
+func _add_speed_bar() -> void:
+	_speed_bar = HBoxContainer.new()
+	_speed_bar.add_theme_constant_override("separation", 6)
+	_speed_bar.z_index = 3
+	var group := ButtonGroup.new()
+	for value in SPEEDS:
+		var button := Button.new()
+		button.text = "%dx" % value
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = value == speed
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = SPEED_BUTTON
+		button.add_theme_font_size_override("font_size", 26)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var chosen: bool = state.ends_with("pressed")
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color("ffd76a") if chosen else Color("2b2838")
+			style.border_color = Figure.INK
+			style.set_border_width_all(3)
+			style.set_corner_radius_all(12)
+			button.add_theme_stylebox_override(state, style)
+			button.add_theme_color_override("font_%scolor" % ("" if state == "normal" else state + "_"), Figure.INK if chosen else Color.WHITE)
+		button.pressed.connect(_set_speed.bind(value))
+		_speed_bar.add_child(button)
+	add_child(_speed_bar)
+	var screen := get_viewport_rect().size
+	var bar := _speed_bar.get_combined_minimum_size()
+	_speed_bar.position = screen - bar - Vector2(8, 10)   # in de hoek, het midden blijft vrij
+
+func _set_speed(value: int) -> void:
+	speed = value
+	Engine.time_scale = value
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0   # de kaart loopt altijd op gewone snelheid
 
 # ---------- Voorwerpen ----------
 
@@ -236,22 +288,33 @@ func _choose_rally_point() -> void:
 	_leader.shout("Hold the line!")
 
 func _process(delta: float) -> void:
-	if _finished:
-		return
+	delta = minf(delta, MAX_STEP * MAX_STEPS)   # delta is al versneld
+	var steps := ceili(delta / MAX_STEP)
+	for i in range(steps):
+		if _finished:
+			return
+		_step(delta / steps)
+
+func _step(delta: float) -> void:
 	_shout_wait -= delta
 	_tactics_wait -= delta
 	units = units.filter(func(u): return is_instance_valid(u) and u.is_alive)
 	if _survivors(_attackers).is_empty() or _survivors(_defenders).is_empty():
 		_end_battle()
-	elif _tactics_wait <= 0:
+		return
+	if _tactics_wait <= 0:
 		_tactics_wait = TACTICS_TIME
 		_update_tactics()
+	for unit in units:
+		unit.step(delta)
 
 func _survivors(members: Array[GangMember]) -> Array[GangMember]:
 	return members.filter(func(m): return m.health > 0)
 
 func _end_battle() -> void:
 	_finished = true   # zorgt dat het einde maar één keer gebeurt
+	Engine.time_scale = 1.0   # de uitslag moet leesbaar blijven
+	_speed_bar.hide()
 	var att_rem := _survivors(_attackers)
 	var def_rem := _survivors(_defenders)
 	var winner := attacker_gang if not att_rem.is_empty() else defender_gang
