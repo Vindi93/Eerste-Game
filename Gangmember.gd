@@ -23,6 +23,10 @@ const LAST_NAMES := [
 	"Tanaka", "Mori", "Wong", "Lin", "de Wit", "Bakker", "de Boer", "Visser", "van Dam", "Smit",
 ]
 
+# Onder dit deel van de gezondheid zie je zware, gewone en lichte verwondingen
+const WOUNDED_BELOW := [0.25, 0.5, 0.8]
+const MAX_WOUNDS := 3
+
 # De eigenschappen van het uiterlijk, met het aantal keuzes per eigenschap (zie Figure.gd)
 const LOOK_OPTIONS := {
 	"skin": 6, "hair": 6, "hair_color": 7, "hat": 6, "hat_color": 6, "pants": 5, "glasses": 4, "beard": 4,
@@ -198,6 +202,14 @@ var is_wounded: bool:
 
 func health_ratio() -> float:
 	return float(health) / max_health
+
+## Hoe zwaar iemand zichtbaar gewond is: 0 = niet, MAX_WOUNDS = er slecht aan toe
+func wounds() -> int:
+	var ratio := health_ratio()
+	for i in range(MAX_WOUNDS):
+		if ratio < WOUNDED_BELOW[i]:
+			return MAX_WOUNDS - i
+	return 0
 
 func heal(amount: int) -> void:
 	health = mini(max_health, health + amount)

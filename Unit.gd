@@ -525,7 +525,9 @@ func _attack(enemy: Unit) -> void:
 			_hold(null)
 
 func _strike(enemy: Unit, power: int, from: Vector2) -> void:
-	enemy.take_damage(_roll_damage(enemy, power))
+	var damage := _roll_damage(enemy, power)
+	enemy.bleed(from, damage)
+	enemy.take_damage(damage)
 	if enemy.is_alive:
 		enemy.knock_back(from, power)
 	elif is_alive:   # een worp kan nog raak zijn nadat de werper viel
@@ -612,6 +614,10 @@ func dodge(from: Vector2) -> void:
 	figure.dodge()
 	_knock += (position - from).normalized().orthogonal() * _circle * 90 * scale.x
 
+## Bij een harde klap vliegen er een paar druppels bloed weg
+func bleed(from: Vector2, damage: int) -> void:
+	battle.blood.splash(feet(), (position - from).normalized(), float(damage) / member.max_health)
+
 ## Een harde klap duwt iemand een stukje weg
 func knock_back(from: Vector2, power: int) -> void:
 	if not member.has_perk(Perk.GIANT):
@@ -620,6 +626,7 @@ func knock_back(from: Vector2, power: int) -> void:
 ## Valt om, blijft even liggen en verdwijnt dan
 func _fall_down() -> void:
 	figure.fall()
+	battle.blood.pool(feet() + figure.fallen_middle() * scale)
 	name_label.hide()
 	hp_bar.hide()
 	$HpBack.hide()

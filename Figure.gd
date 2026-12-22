@@ -5,6 +5,8 @@ extends Node2D
 ## breder = meer leven, dikkere armen = sterker, een vest = goede verdediging, gele
 ## schoenen = snel. De trui heeft de bendekleur. De Don draagt een pak met hoed en sigaar.
 ##
+## Wie gewond is, ziet er ook zo uit, zie _draw_face_wounds. Na genezing is dat weer weg.
+##
 ## Sommige gangs hebben eigen kleding, zie _outfit. Gezicht, haar, baard, bril en bouw horen bij
 ## het personage en blijven gelijk, alleen de kleding en het hoofddeksel volgen de gang.
 ##
@@ -151,6 +153,10 @@ func fall() -> void:
 	_hit_time = 0.0
 	_fall_time = 0.0
 	_word = KNOCKOUT_WORDS.pick_random()
+
+## Waar het midden van iemand die gevallen is op de grond ligt, vanaf de voeten
+func fallen_middle() -> Vector2:
+	return Vector2(-_facing * 28 * scale.x, 5)
 
 func cheer() -> void:
 	_cheering = true
@@ -361,10 +367,15 @@ func _draw_body(base: Transform2D) -> void:
 	_stamp("torso", body, _draw_torso.bind(coat))
 	if _is_police():
 		_stamp(["label", _facing], body, _draw_police_label)
+	var wounds := _member.wounds()
+	if wounds > 1:
+		_stamp("body wounds %d" % wounds, body, _draw_body_wounds.bind(wounds, skin))
 	var hurt := _hit > 0.3 or _fall > 0
 	var open_mouth := hurt or _punch > 0.2 or _cheering
-	_stamp([hurt, open_mouth], body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath)),
-		_draw_head.bind(skin, hurt, open_mouth))
+	var head := body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath))
+	_stamp([hurt, open_mouth], head, _draw_head.bind(skin, hurt, open_mouth))
+	if wounds > 0:
+		_stamp("face wounds %d" % wounds, head, _draw_face_wounds.bind(wounds, skin))
 	var grip := body * Transform2D(_swing_angle(), front_hand)
 	if _is_police() and held == "" and _member.weapon == "":
 		_stamp("weapon", body * Transform2D(_police_gear_angle(), front_hand), _draw_police_gear)
@@ -1161,6 +1172,52 @@ func _draw_fan_hat(hat: FanHat) -> void:
 			_curve(brim, Vector2(0, -7.6), Vector2(-15, -3.4))
 			_shape(brim, _shade(color, 0.12))
 			_pen.draw_line(Vector2(-9.4, -11.2), Vector2(9.8, -11.2), trim, 2.4)
+
+# ---------- Verwondingen ----------
+
+const BRUISE := Color("7a3f78")
+const SCRATCH := Color("a8433f")
+const PLASTER := Color("f3dcc0")
+
+## Bij de een zit een verwonding links, bij de ander rechts. Dat blijft bij het personage zo.
+func _wound_side() -> bool:
+	return (_member.look.get("hair", 0) + _member.look.get("skin", 0) + _member.look.get("hair_color", 0)) % 2 == 0
+
+## Licht: schrammen. Gewoon: ook een blauw oog. Zwaar: ook een pleister en een bloedneus.
+func _draw_face_wounds(wounds: int, skin: Color) -> void:
+	var left := _wound_side()
+	var eye := Vector2(-1, -1.4) if left else Vector2(7, -1.4)
+	for i in range(2):   # schrammen op de wang
+		_pen.draw_line(Vector2(-8.5 + i * 2.6, 3.5), Vector2(-7 + i * 2.6, 6.5), SCRATCH, 1.2)
+	if wounds > 1:
+		if _member.look.get("glasses", 0) == 1:   # barst in de zonnebril
+			_pen.draw_line(eye + Vector2(-2.5, -2), eye + Vector2(1, 0.5), Color.WHITE, 0.9)
+			_pen.draw_line(eye + Vector2(1, 0.5), eye + Vector2(2.6, -1.6), Color.WHITE, 0.9)
+			_pen.draw_line(eye + Vector2(1, 0.5), eye + Vector2(0.6, 2.6), Color.WHITE, 0.9)
+		else:   # dichtgeslagen oog
+			_oval(eye, Vector2(4.2, 4), BRUISE, 1)
+			_oval(eye + Vector2(0, -0.8), Vector2(3, 2), skin.lerp(BRUISE, 0.45), 0)
+			_pen.draw_line(eye + Vector2(-3, 0.9), eye + Vector2(3, 0.9), INK, 1.6)
+	if wounds > 2:
+		# Pleister over de neus
+		_pen.draw_line(Vector2(0, 1.6), Vector2(9, 3), INK, 4)
+		_pen.draw_line(Vector2(0.7, 1.7), Vector2(8.3, 2.9), PLASTER, 2.6)
+		_pen.draw_line(Vector2(5.4, 4.8), Vector2(5.4, 7), Blood.FRESH, 1.6)   # bloedneus
+
+## Een scheur in de kleren, bij zware verwondingen een tweede met een beetje bloed
+func _draw_body_wounds(wounds: int, skin: Color) -> void:
+	var w := _half
+	_torso_tear(Vector2(-w * 0.45, -14), skin)
+	if wounds > 2:
+		_torso_tear(Vector2(w * 0.1, -6), skin)
+		_pen.draw_line(Vector2(w * 0.1 - 2.6, -5), Vector2(w * 0.1 + 2.6, -7), Blood.DRIED, 1.5)
+
+## Gerafeld gat waar de huid doorheen komt
+func _torso_tear(center: Vector2, skin: Color) -> void:
+	var edge := PackedVector2Array([Vector2(-5, 2.4), Vector2(-2, -0.8), Vector2(0, -0.4), Vector2(5, -3.2),
+		Vector2(2.6, 0.6), Vector2(0.6, 0.8), Vector2(-1, 2.6)])
+	_on_torso(Transform2D(0, Vector2.ONE * 1.35, 0, center) * edge, INK)
+	_on_torso(Transform2D(0, center) * edge, skin)
 
 # ---------- Klappen ----------
 
