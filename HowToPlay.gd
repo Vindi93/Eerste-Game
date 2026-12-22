@@ -1,0 +1,234 @@
+class_name HowToPlay
+extends MarginContainer
+
+## Scherm met de speluitleg. De getallen komen zoveel mogelijk uit de spelregels zelf,
+## zodat de uitleg blijft kloppen als die veranderen.
+
+signal closed
+
+const PLAYER_COLOR := Color.CYAN
+const EMPTY_COLOR := Color(0.15, 0.15, 0.2)
+const TILE := 84.0
+
+var _list: VBoxContainer
+
+static func create() -> HowToPlay:
+	var help := HowToPlay.new()
+	help.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		help.add_theme_constant_override("margin_" + side, 24)
+	return help
+
+func _ready() -> void:
+	var vbox := VBoxContainer.new()
+	vbox.custom_minimum_size.x = minf(672, get_viewport_rect().size.x - 48)
+	vbox.size_flags_horizontal = Control.SIZE_SHRINK_CENTER   # op een breed scherm niet uitrekken
+	vbox.add_theme_constant_override("separation", 20)
+	add_child(vbox)
+
+	var title := _make_label("How to play", 56)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 16
+	vbox.add_child(scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.mouse_filter = Control.MOUSE_FILTER_PASS
+	_list.add_theme_constant_override("separation", 20)
+	scroll.add_child(_list)
+	_fill()
+
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(0, 110)
+	back.add_theme_font_size_override("font_size", 40)
+	back.pressed.connect(closed.emit)
+	vbox.add_child(back)
+
+# ---------- Inhoud ----------
+
+func _fill() -> void:
+	var box := _add_section("Goal")
+	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every member of every other gang to win. If your own gang has nobody left, you lose.")
+	_add_text(box, "Defeating an enemy Don does not end the game. The rest of the gang fights on.")
+
+	box = _add_section("Your turn")
+	_add_text(box, "The gangs take turns. When your turn starts:")
+	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
+	_add_point(box, "New troops arrive on your home tile, if you still own it.")
+	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn. Tap End turn when you are done.")
+
+	box = _add_section("Reading the map")
+	_add_row(box, _make_tile(EMPTY_COLOR), "Nobody owns this tile yet.")
+	_add_row(box, _make_tile(PLAYER_COLOR, "8"), "The color shows which gang owns the tile. The number is how many troops stand there.")
+	_add_row(box, _make_tile(PLAYER_COLOR, "8\n(3)"), "The number in brackets is how many of them can still move this turn.")
+	_add_row(box, _make_tile(PLAYER_COLOR, "2", "star"), "The star marks a gang's home tile, where its new troops arrive. If another gang takes it, the new troops stop until it is taken back.")
+	_add_row(box, _make_tile(PLAYER_COLOR, "4", "crown"), "The crown shows where a Don is.")
+	_add_row(box, _make_tile(PLAYER_COLOR, "5", "health"), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
+	_add_row(box, _make_tile(EMPTY_COLOR.lightened(0.25)), "Some tiles are a lighter shade. They have no special effect yet.")
+
+	box = _add_section("Moving")
+	_add_text(box, "Tap one of your tiles, then tap a tile directly next to it: up, down, left or right. Tap the selected tile again to deselect it.")
+	_add_text(box, "Next, choose who goes. Tap people to add or remove them, or use the slider to quickly pick the healthiest. Your Don stays behind unless you add them or nobody else can move.")
+	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight.")
+
+	box = _add_section("Battles")
+	_add_text(box, "Move onto a tile with enemy troops to attack. The battle plays out by itself: everyone runs to the nearest enemy and fights until one side is gone. There is no retreat.")
+	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
+	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
+	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
+
+	box = _add_section("Your troops")
+	_add_text(box, "Every troop is a unique person with their own name, look and stats. You can see their strong points:")
+	_add_row(box, _make_figure({"max_health": 140}), "Health: how much damage they can take. A wider body means more health.")
+	_add_row(box, _make_figure({"strength": 16}), "Strength: how hard they hit. Thicker arms mean more strength.")
+	_add_row(box, _make_figure({"speed": 14}), "Speed: how fast they run and strike. Yellow shoes mean a speed of 12 or more.")
+	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A vest means a defense of 12 or more.")
+	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
+
+	var rookie := GangMember.new()
+	box = _add_section("Experience and levels")
+	_add_text(box, "Whoever lands the final blow gets the kill and the experience (XP). Beating a level 1 Runner gives %d XP. Enemies with a higher level or rank give more." % rookie.xp_reward())
+	_add_text(box, "Level 2 takes %d XP, and each next level takes 100 more than the one before. The highest level is %d." % [rookie.xp_for_next_level(), GangMember.MAX_LEVEL])
+	_add_text(box, "Every level adds some health and 1 point of strength, speed or defense, most often in what that person is already good at.")
+
+	box = _add_section("Ranks")
+	_add_text(box, "Higher ranks are tougher. The bonuses below are compared to a Runner.")
+	_add_row(box, _make_figure({}), "Runner: everyone starts here.")
+	_add_rank(box, GangMember.Rank.SOLDIER, "No limit on how many you have.")
+	_add_rank(box, GangMember.Rank.CAPO, "One for every %d gang members, and always at least one." % MapController.MEMBERS_PER_CAPO)
+	_add_rank(box, GangMember.Rank.UNDERBOSS, "Only one per gang.")
+	_add_text(box, "When someone is ready, the Troops button turns gold. Open it and tap Promote. If all spots are taken, they have to wait. Rival gangs promote their people too.")
+
+	box = _add_section("The Don")
+	_add_row(box, _make_figure({"rank": GangMember.Rank.DON}), "Every gang has one Don: the boss, and the strongest fighter at the start. A Don starts at level %d, with %s." % [GangMember.DON_START_LEVEL, _bonus_text(GangMember.Rank.DON)])
+	_add_text(box, "If a Don falls, the highest-ranked member takes over and gets the Don's bonuses. If ranks are equal, the highest level goes first.")
+	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
+
+	box = _add_section("Saving")
+	_add_text(box, "The game does not save by itself. During your turn, tap Menu and then Save game. You can keep several games and continue them with Load game in the main menu.")
+	_add_text(box, "Saved games are stored on this device, in this browser. Clearing the browser data also deletes them.")
+
+	box = _add_section("New game options")
+	_add_text(box, "Choose the size of the map, the number of rival gangs, how many troops each gang starts with, and how many new troops arrive each turn. The troop settings are the same for every gang.")
+
+func _add_rank(box: Control, rank: int, limit: String) -> void:
+	_add_row(box, _make_figure({"rank": rank}), "%s: from level %d. %s Bonus: %s." % [
+		GangMember.RANK_NAMES[rank], GangMember.RANK_LEVELS[rank], limit, _bonus_text(rank)])
+
+func _bonus_text(rank: int) -> String:
+	return "+%d health and +%d on all other stats" % [GangMember.RANK_HEALTH[rank], GangMember.RANK_STATS[rank]]
+
+# ---------- Bouwstenen ----------
+
+func _add_section(title: String) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS   # zodat je overal kunt scrollen
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.17, 0.17, 0.22)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(20)
+	panel.add_theme_stylebox_override("panel", style)
+	_list.add_child(panel)
+
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_theme_constant_override("separation", 16)
+	panel.add_child(box)
+	box.add_child(_make_label(title, 34, Figure.GOLD))
+	return box
+
+func _make_label(text: String, font_size: int, color := Color.WHITE) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+func _add_text(box: Control, text: String) -> void:
+	box.add_child(_make_label(text, 26))
+
+## Een regel met een afbeelding links en tekst rechts
+func _add_row(box: Control, picture: Control, text: String) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation", 20)
+	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(picture)
+	var label := _make_label(text, 26)
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(label)
+	box.add_child(row)
+
+## Een punt uit een opsomming
+func _add_point(box: Control, text: String) -> void:
+	var dot := ColorRect.new()
+	dot.color = Figure.GOLD
+	dot.custom_minimum_size = Vector2(10, 10)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_add_row(box, dot, text)
+
+## Een tegel zoals op de kaart. mark is "star", "crown", "health" of leeg.
+func _make_tile(color: Color, text := "", mark := "") -> Control:
+	var tile := ColorRect.new()
+	tile.color = color if text == "" else color.darkened(0.2)
+	tile.custom_minimum_size = Vector2(TILE, TILE)
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var label := _make_label(text, int(TILE * 0.3))
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 4)
+	tile.add_child(label)
+
+	match mark:
+		"star":
+			var star := MapController.create_star(TILE * 0.17)
+			star.position = Vector2.ONE * TILE * 0.2
+			tile.add_child(star)
+		"crown":
+			var crown := MapController.create_crown(TILE * 0.17)
+			crown.position = Vector2(TILE * 0.78, TILE * 0.2)
+			tile.add_child(crown)
+		"health":
+			var bar := ColorRect.new()
+			bar.color = Color.RED.lerp(Color.GREEN, 0.6)
+			bar.position = Vector2(4, TILE - 14)
+			bar.size = Vector2((TILE - 10) * 0.6, 6)
+			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tile.add_child(bar)
+	return tile
+
+## Een voorbeeldpersonage dat alleen in de gegeven waarden van het gemiddelde afwijkt
+func _make_figure(values: Dictionary) -> Control:
+	var member := GangMember.new()
+	member.look = {"skin": 1, "hair": 1, "hair_color": 1}
+	for key in values:
+		member.set(key, values[key])
+
+	var portrait := Control.new()
+	portrait.custom_minimum_size = Vector2(TILE, 112)
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Lichte achtergrond, zodat donkere lijnen en kleding goed te zien zijn
+	var backdrop := Panel.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("8f89ab")
+	style.set_corner_radius_all(8)
+	backdrop.add_theme_stylebox_override("panel", style)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.add_child(backdrop)
+	var figure := Figure.new()
+	figure.position = Vector2(TILE / 2, 58)
+	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
+	figure.show_member(member, PLAYER_COLOR)
+	portrait.add_child(figure)
+	return portrait

@@ -45,6 +45,14 @@ func _show_main() -> void:
 func _on_settings_pressed() -> void:
 	_show_panel(settings_panel)   # de inhoud van dit scherm komt later
 
+func _on_how_to_play_pressed() -> void:
+	main_panel.hide()
+	var help := HowToPlay.create()
+	help.closed.connect(func():
+		help.queue_free()
+		_show_main())
+	add_child(help)
+
 # ---------- Nieuw spel ----------
 
 func _on_new_game_pressed() -> void:
@@ -61,11 +69,11 @@ func _on_start_pressed() -> void:
 	get_tree().change_scene_to_file("res://Map.tscn")
 
 func _update_labels(_value: float) -> void:
-	width_label.text = "Breedte: " + str(int(width_slider.value))
-	height_label.text = "Hoogte: " + str(int(height_slider.value))
-	ai_label.text = "Aantal AI: " + str(int(ai_slider.value))
-	troops_label.text = "Starttroepen: " + str(int(troops_slider.value))
-	reinforce_label.text = "Nieuwe troepen per beurt: " + str(int(reinforce_slider.value))
+	width_label.text = "Width: " + str(int(width_slider.value))
+	height_label.text = "Height: " + str(int(height_slider.value))
+	ai_label.text = "AI gangs: " + str(int(ai_slider.value))
+	troops_label.text = "Starting troops: " + str(int(troops_slider.value))
+	reinforce_label.text = "New troops per turn: " + str(int(reinforce_slider.value))
 
 func _load_settings() -> void:
 	var config := ConfigFile.new()
@@ -91,7 +99,7 @@ func _fill_save_list() -> void:
 		child.queue_free()
 	var saves := SaveGame.list_saves()
 	if saves.is_empty():
-		save_list.add_child(_make_text("Je hebt nog geen opgeslagen spellen.\nTik tijdens het spelen op Menu om op te slaan."))
+		save_list.add_child(_make_text("You have no saved games yet.\nTap Menu while playing to save."))
 	for data in saves:
 		save_list.add_child(_make_save_row(data))
 
@@ -117,13 +125,13 @@ func _make_save_row(data: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 
-	var text := "  Spel %d, beurt %d\n  %s\n  Veld %d x %d, %d AI" % [
+	var text := "  Game %d, turn %d\n  %s\n  Map %d x %d, %d AI" % [
 		id, int(data.turn), data.saved_text, int(data.grid_width), int(data.grid_height), data.gangs.size() - 1]
 	var load_button := _make_button(text, 26, _on_save_chosen.bind(id))
 	load_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(load_button)
-	row.add_child(_make_button(" Wissen ", 24, _ask_delete.bind(row, id)))
+	row.add_child(_make_button(" Delete ", 24, _ask_delete.bind(row, id)))
 	return row
 
 func _on_save_chosen(id: int) -> void:
@@ -138,10 +146,10 @@ func _ask_delete(row: HBoxContainer, id: int) -> void:
 	# De regel verandert in een vraag, zodat je niet per ongeluk een spel wist
 	for child in row.get_children():
 		child.queue_free()
-	var question := _make_text("Spel %d wissen?" % id)
+	var question := _make_text("Delete game %d?" % id)
 	question.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(question)
-	row.add_child(_make_button(" Ja, wissen ", 24, func():
+	row.add_child(_make_button(" Yes, delete ", 24, func():
 		SaveGame.delete_save(id)
 		_fill_save_list()))
-	row.add_child(_make_button(" Nee ", 24, _fill_save_list))
+	row.add_child(_make_button(" No ", 24, _fill_save_list))

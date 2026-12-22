@@ -12,6 +12,10 @@ const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
 const MEMBERS_PER_CAPO := 5     # een bende mag één Capo hebben per zoveel leden
 const MIN_START_DISTANCE := 3   # minimale afstand (in stappen) tussen startplekken
+# In spellen die zijn opgeslagen toen het spel nog Nederlands was, staan deze namen
+const OLD_GANG_NAMES := {
+	"Speler": "Player", "Rivalen": "Rivals", "Schaduwen": "Shadows", "Kraaien": "Crows", "Wolven": "Wolves",
+}
 
 var nodes: Dictionary = {}
 var gangs: Array[Gang] = []
@@ -104,7 +108,7 @@ func _create_ui() -> void:
 	add_child(hint_label)
 
 	end_turn_button = Button.new()
-	end_turn_button.text = "Beurt beëindigen"
+	end_turn_button.text = "End turn"
 	end_turn_button.add_theme_font_size_override("font_size", 30)
 	end_turn_button.size = Vector2(min(420.0, screen.x - 256), 100)
 	end_turn_button.position = Vector2((screen.x - end_turn_button.size.x) / 2.0, screen.y - BOTTOM_MARGIN + 30)
@@ -113,7 +117,7 @@ func _create_ui() -> void:
 	end_turn_button.visible = false
 
 	roster_button = Button.new()
-	roster_button.text = "Troepen"
+	roster_button.text = "Troops"
 	roster_button.add_theme_font_size_override("font_size", 30)
 	roster_button.size = Vector2(200, 100)
 	roster_button.pressed.connect(_on_roster_pressed)
@@ -136,16 +140,16 @@ func _create_ui() -> void:
 
 func _create_gangs(ai_count: int) -> void:
 	var player = Gang.new()
-	player.gang_name = "Speler"
+	player.gang_name = "Player"
 	player.color = Color.CYAN
 	player.is_player = true
 	gangs.append(player)
 
 	var ai_setup = [
-		["Rivalen", Color.RED],
-		["Schaduwen", Color.PURPLE],
-		["Kraaien", Color.ORANGE],
-		["Wolven", Color.LIME_GREEN],
+		["Rivals", Color.RED],
+		["Shadows", Color.PURPLE],
+		["Crows", Color.ORANGE],
+		["Wolves", Color.LIME_GREEN],
 	]
 	for i in range(clampi(ai_count, 1, ai_setup.size())):
 		var ai = Gang.new()
@@ -178,7 +182,7 @@ func _pick_start_positions() -> void:
 					gangs[i].base_position = chosen[i]
 				return
 		min_dist -= 1
-	push_error("Geen geldige startplekken gevonden, veld te klein?")
+	push_error("No valid starting positions found, map too small?")
 
 func _generate_grid() -> void:
 	for x in range(grid_width):
@@ -258,7 +262,7 @@ func _load_game(data: Dictionary) -> void:
 
 	for g in data.gangs:
 		var gang := Gang.new()
-		gang.gang_name = g.name
+		gang.gang_name = OLD_GANG_NAMES.get(g.name, g.name)
 		gang.color = Color.html(g.color)
 		gang.is_player = g.is_player
 		gang.money = int(g.money)
@@ -329,35 +333,35 @@ func _save_game(id: int) -> void:
 	if SaveGame.write_save(id, _to_save_data()):
 		save_id = id
 		unsaved = false
-		_show_menu("Opgeslagen als Spel %d." % id)
+		_show_menu("Saved as Game %d." % id)
 	else:
-		_show_menu("Opslaan is niet gelukt.")
+		_show_menu("Saving failed.")
 
 # ---------- Menu tijdens het spel ----------
 
 func _on_menu_pressed() -> void:
 	if _player_can_act():
 		_hide_move_ui()
-		_show_menu("Beurt %d" % turn_number)
+		_show_menu("Turn %d" % turn_number)
 
 func _show_menu(message: String) -> void:
 	var buttons := []
 	if save_id > 0:
-		buttons.append(["Opslaan in Spel %d" % save_id, func(): _save_game(save_id)])
-		buttons.append(["Opslaan als nieuw spel", func(): _save_game(SaveGame.next_id())])
+		buttons.append(["Save to Game %d" % save_id, func(): _save_game(save_id)])
+		buttons.append(["Save as new game", func(): _save_game(SaveGame.next_id())])
 	else:
-		buttons.append(["Spel opslaan", func(): _save_game(SaveGame.next_id())])
-	buttons.append(["Naar hoofdmenu", _on_quit_pressed])
-	buttons.append(["Verder spelen", _hide_menu])
+		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
+	buttons.append(["Main menu", _on_quit_pressed])
+	buttons.append(["Keep playing", _hide_menu])
 	_show_menu_panel(message, buttons)
 
 func _on_quit_pressed() -> void:
 	if not unsaved:
 		_go_to_main_menu()
 		return
-	_show_menu_panel("Je hebt niet opgeslagen. Toch stoppen?", [
-		["Stoppen zonder opslaan", _go_to_main_menu],
-		["Terug", func(): _show_menu("Beurt %d" % turn_number)],
+	_show_menu_panel("You have unsaved progress. Quit anyway?", [
+		["Quit without saving", _go_to_main_menu],
+		["Back", func(): _show_menu("Turn %d" % turn_number)],
 	])
 
 func _go_to_main_menu() -> void:
@@ -415,10 +419,10 @@ func _on_roster_pressed() -> void:
 		return
 	# Met een geselecteerde tegel zie je wie daar staat, anders je hele bende
 	var members := _members_of(current_gang)
-	var title := "Jouw bende"
+	var title := "Your gang"
 	if selected_pos != Vector2i(-1, -1):
 		members = nodes[selected_pos].troops.duplicate()
-		title = "Op deze tegel"
+		title = "On this tile"
 	members.sort_custom(func(a, b):
 		if a.rank != b.rank:
 			return a.rank > b.rank
@@ -439,7 +443,7 @@ func _on_promote(member: GangMember) -> void:
 func _update_roster_button() -> void:
 	# Goud met een uitroepteken als je iemand kunt bevorderen
 	var can_promote := _members_of(gangs[0]).any(func(m): return _promotion_status(m, gangs[0]) == "ready")
-	roster_button.text = "Troepen!" if can_promote else "Troepen"
+	roster_button.text = "Troops!" if can_promote else "Troops"
 	if can_promote:
 		roster_button.add_theme_color_override("font_color", Figure.GOLD)
 	else:
@@ -476,7 +480,7 @@ func _on_tile_input(event: InputEvent, pos: Vector2i) -> void:
 		return
 
 	if selected_pos != Vector2i(-1, -1):
-		hint_label.text = "Alleen tegels direct ernaast (boven, onder, links, rechts)."
+		hint_label.text = "Only tiles directly next to it (up, down, left, right)."
 
 func _player_can_act() -> bool:
 	return menu_ui == null and not in_battle and not game_over and not ending_turn and current_gang != null and current_gang.is_player
@@ -513,7 +517,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	margin.add_child(vbox)
 
 	var title = Label.new()
-	title.text = "Wie gaan er aanvallen?" if is_attack else "Wie gaan er mee?"
+	title.text = "Who will attack?" if is_attack else "Who is moving?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
 	vbox.add_child(title)
@@ -558,7 +562,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	vbox.add_child(buttons)
 
 	var cancel = Button.new()
-	cancel.text = "Annuleren"
+	cancel.text = "Cancel"
 	cancel.custom_minimum_size = Vector2(0, 80)
 	cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cancel.add_theme_font_size_override("font_size", 26)
@@ -566,7 +570,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	buttons.add_child(cancel)
 
 	confirm_button = Button.new()
-	confirm_button.text = "Aanvallen!" if is_attack else "Verplaats"
+	confirm_button.text = "Attack!" if is_attack else "Move"
 	confirm_button.custom_minimum_size = Vector2(0, 80)
 	confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	confirm_button.add_theme_font_size_override("font_size", 26)
@@ -605,7 +609,7 @@ func _toggle_chosen(member: GangMember) -> void:
 	_update_chosen()
 
 func _update_chosen() -> void:
-	amount_label.text = "%d van %d" % [chosen.size(), move_rows.size()]
+	amount_label.text = "%d of %d" % [chosen.size(), move_rows.size()]
 	confirm_button.disabled = chosen.is_empty()
 	for member in move_rows:
 		var selected: bool = member in chosen
@@ -665,10 +669,10 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 	if to_node.owner == null or to_node.owner == current_gang or to_node.troop_count == 0:
 		to_node.owner = current_gang
 		to_node.add_troops(moving)
-		print("Verplaatst ", moving.size(), " troepen naar ", to)
+		print("Moved ", moving.size(), " troops to ", to)
 	# Vijandige tegel: gevecht, en wachten tot het klaar is
 	else:
-		print("Aanval op ", to, " met ", moving.size(), " troepen")
+		print("Attack on ", to, " with ", moving.size(), " troops")
 		await _run_battle(current_gang, to_node, moving)
 
 	menu_button.visible = current_gang.is_player
@@ -740,9 +744,9 @@ func _appoint_new_don(gang: Gang) -> void:
 		if m.rank > heir.rank or (m.rank == heir.rank and m.level > heir.level):
 			heir = m
 	heir.set_rank(GangMember.Rank.DON)
-	print("Nieuwe Don van ", gang.gang_name, ": ", heir.name)
+	print("New Don of ", gang.gang_name, ": ", heir.name)
 	if gang.is_player:
-		_show_menu_panel("Je Don is gevallen.\n%s neemt het over als nieuwe Don." % heir.name, [["Verder", _hide_menu]])
+		_show_menu_panel("Your Don has fallen.\n%s takes over as the new Don." % heir.name, [["Continue", _hide_menu]])
 
 func _gang_is_alive(gang: Gang) -> bool:
 	for n in nodes.values():
@@ -760,10 +764,10 @@ func _check_game_over() -> bool:
 			alive_enemies += 1
 
 	if not _gang_is_alive(player):
-		_show_game_over("Je hebt verloren!")
+		_show_game_over("You lost!")
 		return true
 	if alive_enemies == 0:
-		_show_game_over("Je hebt gewonnen!")
+		_show_game_over("You won!")
 		return true
 	return false
 
@@ -777,7 +781,7 @@ func _show_game_over(text: String) -> void:
 
 	var screen := get_viewport_rect().size
 	var again = Button.new()
-	again.text = "Terug naar menu"
+	again.text = "Back to menu"
 	again.add_theme_font_size_override("font_size", 30)
 	again.size = Vector2(min(420.0, screen.x - 40), 100)
 	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - BOTTOM_MARGIN + 30)
@@ -833,7 +837,7 @@ func _update_tile_visual(pos: Vector2i) -> void:
 	# Sterretje op een startplek: hier komen elke beurt nieuwe troepen bij
 	var star: Polygon2D = tile.get_node_or_null("BaseStar")
 	if not star:
-		star = _create_star(tile_size * 0.17)
+		star = create_star(tile_size * 0.17)
 		star.name = "BaseStar"
 		star.position = Vector2.ONE * tile_size * 0.2
 		tile.add_child(star)
@@ -842,7 +846,7 @@ func _update_tile_visual(pos: Vector2i) -> void:
 	# Kroontje rechtsboven: hier staat de Don
 	var crown: Polygon2D = tile.get_node_or_null("DonCrown")
 	if not crown:
-		crown = _create_crown(tile_size * 0.17)
+		crown = create_crown(tile_size * 0.17)
 		crown.name = "DonCrown"
 		crown.position = Vector2(tile_size * 0.78, tile_size * 0.2)
 		tile.add_child(crown)
@@ -861,14 +865,14 @@ func _update_tile_visual(pos: Vector2i) -> void:
 	bar.color = Color.RED.lerp(Color.GREEN, ratio)
 	bar.visible = node.troop_count > 0 and ratio < 1.0
 
-func _create_crown(radius: float) -> Polygon2D:
+static func create_crown(radius: float) -> Polygon2D:
 	var crown := Polygon2D.new()
 	for point in [Vector2(-1, 0.7), Vector2(-1, -0.6), Vector2(-0.45, 0), Vector2(0, -0.9), Vector2(0.45, 0), Vector2(1, -0.6), Vector2(1, 0.7)]:
 		crown.polygon += PackedVector2Array([point * radius])
 	crown.color = Figure.GOLD
 	return crown
 
-func _create_star(radius: float) -> Polygon2D:
+static func create_star(radius: float) -> Polygon2D:
 	# Zelf getekend, want het lettertype van de webversie heeft geen ster-teken
 	var points := PackedVector2Array()
 	for i in range(10):
@@ -883,11 +887,11 @@ func _update_hint() -> void:
 	if game_over or current_gang == null:
 		return
 	if not current_gang.is_player:
-		hint_label.text = "De tegenstander is aan zet..."
+		hint_label.text = "Your opponent is making a move..."
 	elif selected_pos == Vector2i(-1, -1):
-		hint_label.text = "Tik op een eigen tegel met troepen."
+		hint_label.text = "Tap one of your tiles with troops."
 	else:
-		hint_label.text = "Tik op een tegel ernaast om te verplaatsen of aan te vallen."
+		hint_label.text = "Tap a neighboring tile to move or attack."
 
 # ---------- Beurten ----------
 
@@ -946,7 +950,7 @@ func _start_turn() -> void:
 	_reset_unmoved_troops()
 	_refresh_all_tiles()
 	turn_started.emit(current_gang)
-	print("=== Beurt: ", current_gang.gang_name, " ===")
+	print("=== Turn: ", current_gang.gang_name, " ===")
 	if current_gang.is_player:
 		turn_number += 1
 	unsaved = true
@@ -957,7 +961,7 @@ func _start_turn() -> void:
 
 func _show_turn() -> void:
 	_update_roster_button()
-	info_label.text = "Beurt: " + current_gang.gang_name
+	info_label.text = "Turn: " + current_gang.gang_name
 	info_label.add_theme_color_override("font_color", current_gang.color)
 	end_turn_button.visible = current_gang.is_player
 	roster_button.visible = current_gang.is_player

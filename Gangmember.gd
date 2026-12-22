@@ -29,8 +29,8 @@ const MAX_LEVEL := 20
 # De hiërarchie. De Don staat bovenaan en wordt niet bevorderd, maar opgevolgd.
 enum Rank { RUNNER = 1, SOLDIER, CAPO, UNDERBOSS, DON }
 const RANK_NAMES := {
-	Rank.RUNNER: "Loopjongen", Rank.SOLDIER: "Soldaat", Rank.CAPO: "Capo",
-	Rank.UNDERBOSS: "Onderbaas", Rank.DON: "Don",
+	Rank.RUNNER: "Runner", Rank.SOLDIER: "Soldier", Rank.CAPO: "Capo",
+	Rank.UNDERBOSS: "Underboss", Rank.DON: "Don",
 }
 const RANK_LEVELS := {Rank.SOLDIER: 2, Rank.CAPO: 4, Rank.UNDERBOSS: 7}   # level dat nodig is
 # Wat een rang in totaal extra geeft: levenspunten, en punten kracht, snelheid en verdediging
@@ -38,7 +38,7 @@ const RANK_HEALTH := {Rank.RUNNER: 0, Rank.SOLDIER: 10, Rank.CAPO: 20, Rank.UNDE
 const RANK_STATS := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBOSS: 3, Rank.DON: 5}
 const DON_START_LEVEL := 5
 
-@export var name: String = "Onbekend"
+@export var name: String = "Unknown"
 @export var rank: int = Rank.RUNNER
 @export var level: int = 1
 @export var xp: int = 0           # ervaring sinds het laatste level
@@ -132,12 +132,16 @@ func set_rank(new_rank: int) -> void:
 func xp_for_next_level() -> int:
 	return level * 100
 
+## Ervaring voor wie dit personage verslaat. Een hoger level of hogere rang levert meer op.
+func xp_reward() -> int:
+	return 40 + 20 * level + 20 * (rank - 1)
+
 ## Verwerkt een verslagen vijand. Geeft terug hoeveel levels het personage steeg.
 func register_kill(enemy: GangMember) -> int:
 	kills += 1
 	if level >= MAX_LEVEL:
 		return 0
-	xp += 40 + 20 * enemy.level + 20 * (enemy.rank - 1)   # hoger level of hogere rang levert meer op
+	xp += enemy.xp_reward()
 	var gained := 0
 	while level < MAX_LEVEL and xp >= xp_for_next_level():
 		xp -= xp_for_next_level()
@@ -161,7 +165,7 @@ func _level_up() -> void:
 	set(stat, get(stat) + 1)
 
 func xp_text() -> String:
-	return "hoogste level" if level >= MAX_LEVEL else "%d/%d" % [xp, xp_for_next_level()]
+	return "max level" if level >= MAX_LEVEL else "%d/%d" % [xp, xp_for_next_level()]
 
 func kills_text() -> String:
 	return "1 kill" if kills == 1 else "%d kills" % kills
