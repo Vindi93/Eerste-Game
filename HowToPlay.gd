@@ -6,7 +6,7 @@ extends MarginContainer
 
 signal closed
 
-const PLAYER_COLOR := Color.CYAN
+const PLAYER_COLOR: Color = MapController.GANG_COLORS["Player"]
 const TILE := 84.0
 
 var _list: VBoxContainer
@@ -63,15 +63,16 @@ func _fill() -> void:
 	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn. Tap End turn when you are done.")
 
 	box = _add_section("Reading the map")
-	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. Grey pavement means nobody owns it yet.")
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. The number is how many troops stand there.")
+	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A beige or green block has no owner yet.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The number is how many troops stand there.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "star": true, "building": Building.VILLA}), "The star marks a gang's own villa, where its new troops arrive. If another gang takes it, the new troops stop until it is taken back.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark circle is a gang's own villa, where its new troops arrive. If another gang takes it, the new troops stop until it is taken back.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 
 	box = _add_section("Buildings")
-	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap a building on the map to read what it does.")
+	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap any place on the map, and the card below the map tells you what it is, who owns it and who is there.")
+	_add_text(box, "A white circle with a picture is a building:")
 	for type in Building.INFO:
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type)])
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed or defense, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
@@ -184,13 +185,18 @@ func _add_point(box: Control, text: String) -> void:
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_add_row(box, dot, text)
 
-## Een blok zoals op de kaart, zie CityTile.DEFAULTS voor wat je kunt instellen
+## Een blok zoals op de kaart, zie CityMap.DEFAULTS voor wat je kunt instellen
 func _make_tile(values: Dictionary) -> Control:
-	var tile := CityTile.new()
-	tile.custom_minimum_size = Vector2(TILE, TILE)
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.change(values)
-	return tile
+	# De rand steekt iets buiten het blok, daarom een kader met wat ruimte eromheen
+	var frame := MarginContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		frame.add_theme_constant_override("margin_" + side, 10)
+	var map := CityMap.new(1, 1, TILE)
+	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map.change(Vector2i.ZERO, {"look": 1}.merged(values, true))
+	frame.add_child(map)
+	return frame
 
 ## Een voorbeeldpersonage dat alleen in de gegeven waarden van het gemiddelde afwijkt
 func _make_figure(values: Dictionary) -> Control:
