@@ -122,6 +122,18 @@ theme_override_font_sizes/font_size = 56
 text = "New game"
 horizontal_alignment = 1
 
+[node name="GangButton" type="Button" parent="NewGame"]
+custom_minimum_size = Vector2(0, 90)
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "Gang: Mafia"
+
+[node name="GangText" type="Label" parent="NewGame"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+autowrap_mode = 2
+
 [node name="WidthLabel" type="Label" parent="NewGame" unique_id=1790032011]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
@@ -239,6 +251,7 @@ text = "Back"
 [connection signal="pressed" from="Main/HowToPlayButton" to="." method="_on_how_to_play_pressed"]
 [connection signal="pressed" from="Main/SettingsButton" to="." method="_on_settings_pressed"]
 [connection signal="pressed" from="Load/BackButton" to="." method="_show_main"]
+[connection signal="pressed" from="NewGame/GangButton" to="." method="_on_gang_pressed"]
 [connection signal="pressed" from="NewGame/Buttons/BackButton" to="." method="_on_new_game_back_pressed"]
 [connection signal="pressed" from="NewGame/Buttons/StartButton" to="." method="_on_start_pressed"]
 [connection signal="pressed" from="Settings/BackButton" to="." method="_show_main"]

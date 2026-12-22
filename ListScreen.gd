@@ -3,6 +3,8 @@ extends ColorRect
 
 ## Schermvullende lijst met een titel erboven en een knop Close eronder.
 
+const ICON := 80.0
+
 var list := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 
@@ -45,6 +47,32 @@ func scroll_to(value: int) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	scroll.scroll_vertical = value
+
+## Voegt een blok met een kop toe, eventueel met een gebouw als plaatje. Geeft de kolom terug
+## waar de rest van de inhoud in kan.
+func add_box(title: String, icon := "", icon_color := Color.WHITE) -> VBoxContainer:
+	var panel := make_panel()
+	list.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	panel.add_child(row)
+	if icon != "":
+		var picture := Control.new()
+		picture.custom_minimum_size = Vector2.ONE * ICON
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		picture.draw.connect(func():
+			var style := StyleBoxFlat.new()
+			style.bg_color = icon_color
+			style.set_corner_radius_all(16)
+			picture.draw_style_box(style, Rect2(0, 0, ICON, ICON))
+			BuildingIcon.draw(picture, icon, Vector2.ONE * ICON / 2, 48, Color.WHITE, icon_color))
+		row.add_child(picture)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	row.add_child(box)
+	box.add_child(make_label(title, 28))
+	return box
 
 static func make_label(text: String, font_size: int, text_color := Color.WHITE) -> Label:
 	var label := Label.new()
