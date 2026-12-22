@@ -51,6 +51,7 @@ var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25
 var _home_cover := 0.0       # hetzelfde, omdat ze in hun eigen gebouw de weg kennen
 var _cover_label: Label
 var _title: Label
+var title_space := 0.0       # zoveel ruimte blijft rechts naast de titel vrij, voor het geld
 var _speed_bar: HBoxContainer
 var _tactic_label: Label
 var _holding: Gang = null    # de bende die de linie vasthoudt
@@ -85,7 +86,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_title = Label.new()
 	_title.text = attacker.gang_name + "  vs  " + defender.gang_name
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.size = Vector2(screen.x, 60)
+	_title.size = Vector2(screen.x - title_space, 60)
 	_title.position = Vector2(0, 30)
 	_title.add_theme_font_size_override("font_size", 36)
 	_title.add_theme_color_override("font_outline_color", Color.BLACK)

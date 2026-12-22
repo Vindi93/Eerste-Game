@@ -59,7 +59,7 @@ var _pending_move = {}
 var end_turn_button: Button
 var info_label: Label
 var info_card: InfoCard
-var money_label: Label
+var money_badge: MoneyBadge
 var gang_bar: GangBar
 var in_battle := false
 var ending_turn := false
@@ -142,13 +142,8 @@ func _create_ui() -> void:
 	info_card.position = Vector2(SIDE_MARGIN, screen.y - BUTTON_BOTTOM - 16 - InfoCard.HEIGHT)
 	add_child(info_card)
 
-	money_label = Label.new()
-	money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	money_label.position = Vector2(screen.x - 216, 28)
-	money_label.size = Vector2(200, 40)
-	money_label.add_theme_font_size_override("font_size", 26)
-	money_label.add_theme_color_override("font_color", CityMap.INK)
-	add_child(money_label)
+	money_badge = MoneyBadge.new()
+	add_child(money_badge)
 
 	gang_bar = GangBar.new(screen.x - SIDE_MARGIN * 2)
 	gang_bar.position = Vector2(SIDE_MARGIN, GANG_BAR_TOP)
@@ -481,8 +476,7 @@ func _show_gangs() -> void:
 	var screen := GangScreen.new("Gangs in this city", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 	for gang in gangs:
 		screen.add_standing(gang, _stats_of(gang))
-	menu_ui = screen
-	add_child(menu_ui)
+	_open_list(screen)
 
 func _on_gang_bar_pressed() -> void:
 	if _player_can_act() and not move_ui:
@@ -522,6 +516,12 @@ func _hide_menu() -> void:
 	if menu_ui:
 		menu_ui.queue_free()
 		menu_ui = null
+
+## Opent een schermvullende lijst, met de titel naast het geld van de speler
+func _open_list(screen: ListScreen) -> void:
+	screen.keep_right_free(money_badge.space())
+	menu_ui = screen
+	add_child(menu_ui)
 
 func _show_menu_panel(message: String, buttons: Array) -> void:
 	_hide_menu()
@@ -582,9 +582,8 @@ func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	_hide_menu()
 	var warning := "" if _members_of(current_gang).any(func(m): return m.is_heir) \
 		else "You have no Capo. If your Don falls now, you lose."
-	menu_ui = Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu,
-		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab)
-	add_child(menu_ui)
+	_open_list(Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu,
+		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab))
 
 ## Wat je kunt doen voor de troepen in een tab van het scherm met troepen
 func _roster_hints() -> Dictionary:
@@ -669,8 +668,7 @@ func _on_money_pressed() -> void:
 	if not _player_can_act() or move_ui:
 		return
 	var gang := current_gang
-	var screen := MoneyScreen.new("$%d (+$%d per turn)" % [gang.money, _income_of(gang)], Figure.GOLD, get_viewport_rect().size, _hide_menu)
-	menu_ui = screen
+	var screen := MoneyScreen.new("Money", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 
 	# Een gebouw dat je hebt aangetikt staat bovenaan, met een eigen villa komen troepen daar aan
 	var tapped := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
@@ -697,7 +695,7 @@ func _on_money_pressed() -> void:
 		_add_building_to(screen, node)
 	if owned.is_empty() and screen.list.get_child_count() == 2:
 		screen.add_note("Capture buildings to upgrade them here.")
-	add_child(menu_ui)
+	_open_list(screen)
 
 func _add_building_to(screen: MoneyScreen, node: MapNode) -> void:
 	screen.add_building(node, _building_note(node), current_gang, _on_upgrade_pressed)
@@ -964,6 +962,7 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft
 	visible = false
 	get_parent().add_child(battle)
+	battle.title_space = money_badge.space()
 	battle.start_battle(attacker, defender, attacker_troops, target.troops, _cover_at(target), target.building)
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
@@ -1471,7 +1470,7 @@ func _clear_highlight() -> void:
 func _refresh_all_tiles() -> void:
 	for pos in nodes:
 		_update_tile_visual(pos)
-	money_label.text = "$%d (+%d)" % [gangs[0].money, _income_of(gangs[0])]
+	money_badge.show_money(gangs[0].money, _income_of(gangs[0]))
 	var entries: Array[Dictionary] = []
 	entries.assign(gangs.map(_stats_of))
 	gang_bar.show_gangs(entries)
