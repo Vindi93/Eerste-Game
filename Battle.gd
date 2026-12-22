@@ -32,6 +32,8 @@ const NO_HOME_COVER := 20      # vanaf zoveel verdedigers is er geen extra besch
 const WAIT_UNTIL_INSIDE := 0.2   # vallen pas echt aan als hoogstens dit deel nog buiten is
 const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger doorheeft wat er gebeurt
 
+const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een overloper weer op
+
 const SPEEDS: Array[int] = [1, 2, 4]
 const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
@@ -48,6 +50,7 @@ var _attackers: Array[GangMember] = []
 var _defenders: Array[GangMember] = []
 var _start_levels: Dictionary = {}   # personage -> level aan het begin van het gevecht
 var _start_reputations: Dictionary = {}   # personage -> aanzien aan het begin
+var _turncoat: GangMember = null   # wie na het verlies overloopt naar de winnaar, zie GangType
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
 var _home_cover := 0.0       # hetzelfde, omdat ze in hun eigen gebouw de weg kennen
@@ -473,6 +476,12 @@ func _end_battle() -> void:
 	var def_rem := _survivors(_defenders)
 	var winner := attacker_gang if not att_rem.is_empty() else defender_gang
 
+	_turncoat = _pick_turncoat(winner)
+	if _turncoat:
+		_turncoat.health = maxi(1, roundi(_turncoat.max_health * TURNCOAT_HEALTH))
+		_turncoat.has_moved = true
+		(att_rem if winner == attacker_gang else def_rem).append(_turncoat)
+
 	print("Winner: ", winner.gang_name)
 	_title.text = "Winner: " + winner.gang_name
 
@@ -488,6 +497,15 @@ func _end_battle() -> void:
 	battle_finished.emit(winner, att_rem, def_rem)
 	queue_free()
 
+## Wie van de verliezers bij de winnaar gaat horen, of null. Alleen een Runner of Soldier doet dat.
+func _pick_turncoat(winner: Gang) -> GangMember:
+	var loser := defender_gang if winner == attacker_gang else attacker_gang
+	if randf() >= GangType.defect_chance(loser.type):
+		return null
+	var losers := _defenders if winner == attacker_gang else _attackers
+	var willing := losers.filter(func(m): return not m.is_don and m.rank < GangMember.Rank.CAPO)
+	return null if willing.is_empty() else willing.pick_random()
+
 ## Laat zien wie de speler voorgoed kwijt is en wie er een level steeg.
 ## Geeft terug of er iets te melden was.
 func _show_summary() -> bool:
@@ -495,7 +513,7 @@ func _show_summary() -> bool:
 		return false
 	var own := _attackers if attacker_gang.is_player else _defenders
 	var fallen := own.filter(func(m): return m.health <= 0)
-	var risen := _survivors(own).filter(func(m): return m.level > _start_levels[m])
+	var risen := _survivors(own).filter(func(m): return m != _turncoat and m.level > _start_levels[m])
 
 	var box := VBoxContainer.new()
 	box.position = Vector2(20, 82)
@@ -508,7 +526,10 @@ func _show_summary() -> bool:
 	if not risen.is_empty():
 		var names := risen.map(func(m): return "%s (%d)" % [m.short_name, m.level])
 		box.add_child(_make_summary_label("Leveled up: " + ", ".join(names), Color("ffd76a")))
-	var famous := _survivors(own).filter(func(m): return m.reputation > _start_reputations[m])
+	if _turncoat:
+		box.add_child(_make_summary_label("%s joins the winner!" % _turncoat.short_name if _turncoat in own
+			else "%s switches sides and joins you!" % _turncoat.short_name, Color("ffd76a")))
+	var famous := _survivors(own).filter(func(m): return m != _turncoat and m.reputation > _start_reputations[m])
 	if not famous.is_empty():
 		var names := famous.map(func(m): return "%s (%s)" % [m.short_name, m.reputation_title])
 		box.add_child(_make_summary_label("New reputation: " + ", ".join(names), Color("ffd76a")))

@@ -7,6 +7,7 @@ extends RefCounted
 ##
 ## stats = punten die elk nieuw lid erbij krijgt (een naam uit GangMember)
 ## club = eigen naam van de bende, met een eigen pictogram in BuildingIcon (hoeft niet)
+## defect = kans (0 tot 1) dat na een verloren gevecht iemand overloopt naar de winnaar (hoeft niet)
 ## factors = waarmee prijzen, inkomsten en aantallen worden vermenigvuldigd, zie FACTORS
 
 const MAFIA := "mafia"
@@ -15,6 +16,7 @@ const SKINHEADS := "skinheads"
 const YAKUZA := "yakuza"
 const HOOLIGANS := "hooligans"
 const IRISH := "irish"
+const MIAMI := "miami"
 
 const INFO := {
 	MAFIA: {
@@ -53,6 +55,12 @@ const INFO := {
 		"stats": {"loyalty": 4},
 		"factors": {"start_money": 0.5},
 	},
+	MIAMI: {
+		"name": "Miami Vice", "club": "Flamingo Bay", "color": Color("f0609e"),
+		"motto": "The best earners in the city, but nobody is loyal for long.",
+		"stats": {"loyalty": -4}, "defect": 0.5,
+		"factors": {"income": 1.5},
+	},
 }
 
 # Per factor: de uitleg bij meer en bij minder, en of meer gunstig is
@@ -73,6 +81,10 @@ static func title(type: String) -> String:
 static func icon(type: String) -> String:
 	return type if INFO.get(type, {}).has("club") else Building.VILLA
 
+## Kans dat er na een verloren gevecht iemand overloopt. Oude spellen kunnen een bende zonder type hebben.
+static func defect_chance(type: String) -> float:
+	return INFO.get(type, {}).get("defect", 0.0)
+
 static func strengths(type: String) -> Array[String]:
 	return _effects(type, true)
 
@@ -91,4 +103,6 @@ static func _effects(type: String, good: bool) -> Array[String]:
 		var more: bool = factors[key] > 1.0
 		if (more == FACTORS[key][2]) == good:
 			lines.append(FACTORS[key][0 if more else 1] % roundi(absf(factors[key] - 1.0) * 100))
+	if not good and defect_chance(type) > 0:
+		lines.append("After a lost fight, %d%% chance that someone joins the winner" % roundi(defect_chance(type) * 100))
 	return lines
