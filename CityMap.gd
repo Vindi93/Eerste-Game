@@ -29,6 +29,7 @@ const TREES := [Vector2(0.3, 0.34), Vector2(0.68, 0.3), Vector2(0.5, 0.7)]
 
 const DEFAULTS := {
 	"building": "",             # zie Building, leeg = gewone huizen
+	"level": 1,                 # level van het gebouw, vanaf 2 staan er zoveel stippen bij
 	"look": 0,                  # willekeurig getal dat bepaalt welke huizen er staan
 	"owner": Color.TRANSPARENT, # kleur van de eigenaar, doorzichtig = van niemand
 	"text": "",                 # aantal troepen
@@ -138,6 +139,11 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 		if block.text != "":
 			place.y -= tile_size * 0.06
 		BuildingIcon.draw(self, block.building, place, tile_size * (0.48 if block.home else 0.44), icon_color, back)
+		if block.level > 1:
+			for i in range(block.level):
+				var dot := place + Vector2.from_angle(0.45 * (i - (block.level - 1) / 2.0)) * radius
+				draw_circle(dot, tile_size * 0.09, INK, true, -1, true)
+				draw_circle(dot, tile_size * 0.06, Figure.GOLD, true, -1, true)
 	if block.text != "":
 		_draw_count(center + Vector2(0, tile_size * 0.29 if block.building != "" else 0.0),
 			block, tile_size * (0.36 if block.building != "" else 0.42), dark)

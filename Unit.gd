@@ -76,10 +76,10 @@ func _walk_speed() -> float:
 	return 100.0 + member.speed * 6.0
 
 func _attack_pause() -> float:
-	return clampf(1.4 - member.speed * 0.04, 0.4, 1.4)
+	return clampf(1.4 - member.hit_speed * 0.04, 0.4, 1.4)
 
 func _roll_damage(enemy: Unit) -> int:
-	var hit := member.strength * randf_range(1.7, 2.7)
+	var hit := member.hit_strength * randf_range(1.7, 2.7)
 	return maxi(1, roundi(hit / (1.0 + enemy.member.defense * 0.05) * battle.damage_factor(enemy.gang)))
 
 func _attack(target: Unit) -> void:

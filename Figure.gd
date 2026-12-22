@@ -259,7 +259,31 @@ func _draw_body(base: Transform2D) -> void:
 	draw_set_transform_matrix(body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath)))
 	_draw_head(skin)
 	draw_set_transform_matrix(body)
+	_draw_weapon(front_hand)
 	_draw_arm(Vector2(w * 0.85, -SHOULDER + 3 + breath), front_hand, coat, skin, 1)
+	if _member.weapon == "knuckles":
+		_box(Rect2(front_hand + Vector2(_arm * 0.3, -4), Vector2(3.5, 8)), GOLD, 1.6)
+
+## Het wapen steekt uit de voorste vuist en zwaait naar voren bij een klap
+func _draw_weapon(hand: Vector2) -> void:
+	var forward := Vector2.from_angle(lerpf(lerpf(-0.7, -1.25, _guard_amount), -0.1, _punch))
+	match _member.weapon:
+		"knife":
+			_draw_blade(hand, forward, 15, 4)
+		"machete":
+			_draw_blade(hand, forward, 25, 6)
+		"bat":
+			var line := PackedVector2Array([hand - forward * 5, hand + forward * 12])
+			var thick := PackedVector2Array([hand + forward * 12, hand + forward * 25])
+			_stroke(line, INK, 3.5 + LINE)
+			_stroke(thick, INK, 6.5 + LINE)
+			_stroke(line, Color("c98f4e"), 3.5)
+			_stroke(thick, Color("c98f4e"), 6.5)
+
+func _draw_blade(hand: Vector2, forward: Vector2, length: float, width: float) -> void:
+	var side := forward.orthogonal() * width / 2
+	_shape(PackedVector2Array([hand - side, hand + side, hand + side + forward * length,
+		hand - side + forward * (length - width)]), Color("dfe5ec"), 2)
 
 func _foot(step: float) -> Vector2:
 	return Vector2(sin(step) * 9, -maxf(0, cos(step)) * 6) * _walk

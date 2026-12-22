@@ -59,7 +59,7 @@ func _fill() -> void:
 	_add_text(box, "The gangs take turns. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
 	_add_point(box, "New troops arrive at your own villa, if you still own it.")
-	_add_point(box, "Your buildings do their work: they earn money, train people and bring in recruits.")
+	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")
 	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn. Tap End turn when you are done.")
 
 	box = _add_section("Reading the map")
@@ -69,18 +69,40 @@ func _fill() -> void:
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark circle is a gang's own villa, where its new troops arrive. If another gang takes it, the new troops stop until it is taken back.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
+	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
 
 	box = _add_section("Buildings")
 	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap any place on the map, and the card below the map tells you what it is, who owns it and who is there.")
 	_add_text(box, "A white circle with a picture is a building:")
 	for type in Building.INFO:
-		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type)])
+		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed or defense, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
-	_add_text(box, "The hospital only helps the wounded. It cannot bring back the dead.")
+
+	box = _add_section("Upgrading buildings")
+	_add_text(box, "Every building has %d levels. Tap a building you own and then Money to see what the next level does and what it costs. Your other buildings are listed below it." % Building.MAX_LEVEL)
+	for type in Building.INFO:
+		var costs: Array = Building.INFO[type].costs
+		_add_row(box, _make_tile({"building": type, "level": Building.MAX_LEVEL}), "%s: $%d for level 2, $%d for level 3. At level 3: %s" % [
+			Building.title(type), costs[0], costs[1], Building.description(type, Building.MAX_LEVEL)])
+	_add_text(box, "A building keeps its level when another gang takes it, so guard your best ones.")
+
+	box = _add_section("The hospital")
+	_add_text(box, "If you own a hospital, you can send the wounded there from anywhere on the map. Tap Troops and then To hospital. They must not have moved yet this turn, and there must be a free bed.")
+	_add_text(box, "Patients cannot fight or move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there.")
+	_add_text(box, "Wounded troops who stand at the hospital use the beds that are left, the worst wounded first. If all beds are taken, they recover at the normal speed.")
+	_add_text(box, "Patients do not defend the hospital. If it is taken, they flee to your villa while still wounded, or to your other troops if you lost your villa. The hospital cannot bring back the dead.")
 
 	box = _add_section("Money")
-	_add_text(box, "Your money is at the top right, with what you earn each turn in brackets. You cannot spend it yet. That comes later.")
+	_add_text(box, "Your money is at the top right, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs spend their money too.")
+	_add_point(box, "Recruit troops. Each one costs $%d, plus $%d for every member your gang already has. They arrive at your villa and can move next turn. Without a villa you cannot recruit, but a captured one works too." % [MapController.RECRUIT_PRICE, MapController.RECRUIT_PRICE_PER_MEMBER])
+	_add_point(box, "Buy melee weapons for your troops.")
+	_add_point(box, "Upgrade the buildings you own.")
+
+	box = _add_section("Melee weapons")
+	_add_text(box, "Tap Troops and then Buy weapon. Everyone can carry one weapon. For a better one you only pay the difference. If the owner falls, the weapon is lost.")
+	for type in Weapon.INFO:
+		_add_row(box, _make_figure({"weapon": type}), "%s, $%d: %s." % [Weapon.title(type), Weapon.price(type), Weapon.bonus_text(type)])
 
 	box = _add_section("Moving")
 	_add_text(box, "Tap one of your tiles, then tap a tile directly next to it: up, down, left or right. Tap the selected tile again to deselect it.")

@@ -48,6 +48,7 @@ const DON_START_LEVEL := 5
 @export var strength: int = 10    # hoe hard elke klap aankomt
 @export var speed: int = 10       # hoe snel het personage loopt en slaat
 @export var defense: int = 10     # hoeveel schade het tegenhoudt
+@export var weapon: String = ""   # zie Weapon, leeg = blote vuisten
 @export var look: Dictionary = {}
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
 @export var training: int = 0     # beurten in de gym sinds de laatste verbetering
@@ -96,6 +97,16 @@ static func create_don(used_names: Array[String] = []) -> GangMember:
 func _adjust(stat: String, points: int) -> void:
 	# Eén punt kracht, snelheid of verdediging weegt ongeveer even zwaar als 6 levenspunten
 	set(stat, get(stat) + points * (6 if stat == "max_health" else 1))
+
+## Kracht en snelheid van een klap, met het wapen erbij
+var hit_strength: int:
+	get: return strength + Weapon.strength(weapon)
+
+var hit_speed: int:
+	get: return speed + Weapon.speed(weapon)
+
+var is_wounded: bool:
+	get: return health < max_health
 
 func health_ratio() -> float:
 	return float(health) / max_health
@@ -177,10 +188,11 @@ func kills_text() -> String:
 func can_train() -> bool:
 	return trained < Building.MAX_TRAINED
 
-## Eén beurt in de gym. Geeft terug wat er beter werd, of "" als het nog niet zover is.
-func train() -> String:
+## Eén beurt in de gym, waar een verbetering zoveel beurten duurt. Geeft terug wat er
+## beter werd, of "" als het nog niet zover is.
+func train(turns_needed: int) -> String:
 	training += 1
-	if training < Building.TRAINING_TURNS:
+	if training < turns_needed:
 		return ""
 	training = 0
 	trained += 1
@@ -211,6 +223,7 @@ func to_save_data() -> Dictionary:
 		"defense": defense,
 		"training": training,
 		"trained": trained,
+		"weapon": weapon,
 		"look": look,
 		"moved": has_moved,
 	}
@@ -231,6 +244,7 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	m.defense = int(data.defense)
 	m.training = int(data.get("training", 0))
 	m.trained = int(data.get("trained", 0))
+	m.weapon = data.get("weapon", "")
 	for key in data.look:
 		m.look[key] = int(data.look[key])
 	m.has_moved = data.moved

@@ -6,6 +6,8 @@ extends RefCounted
 ## 2. geef het een tekening in BuildingIcon.draw(),
 ## 3. doet het meer dan geld opbrengen, voeg dat dan toe in MapController._use_buildings().
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
+##
+## Een lijst met drie waarden geldt voor level 1, 2 en 3.
 
 const VILLA := "villa"
 const GYM := "gym"
@@ -15,42 +17,58 @@ const CAFE := "cafe"
 const SHOP := "shop"
 const NIGHTCLUB := "nightclub"
 
-const GYM_SPOTS := 4            # zoveel personages kunnen tegelijk trainen
-const TRAINING_TURNS := 3       # beurten training voor één verbetering
-const MAX_TRAINED := 8          # zoveel verbeteringen kan één personage in de gym halen
-const HOSPITAL_MIN := 25        # herstel per beurt in het ziekenhuis
-const HOSPITAL_MAX := 35
-const RECRUIT_TURNS := 3        # het jeugdhuis levert om de zoveel beurten iemand
-const VILLA_COVER := 0.25       # zoveel minder schade voor wie de villa verdedigt
+const MAX_LEVEL := 3
+const MAX_TRAINED := 8               # zoveel verbeteringen kan één personage in de gym halen
+const VILLA_COVER := [0.25, 0.35, 0.45]   # zoveel minder schade voor wie de villa verdedigt
+const GYM_SPOTS := [4, 5, 6]         # zoveel personages kunnen tegelijk trainen
+const TRAINING_TURNS := [3, 2, 1]    # beurten training voor één verbetering
+const HOSPITAL_BEDS := [4, 7, 10]    # zoveel personages worden tegelijk verzorgd
+const HOSPITAL_MIN := [25, 40, 60]   # herstel per beurt in een bed
+const HOSPITAL_MAX := [35, 50, 70]
+const RECRUIT_TURNS := [3, 2, 1]     # het jeugdhuis levert om de zoveel beurten iemand
 
+# costs = de prijs van level 2 en van level 3
 const INFO := {
-	VILLA: {"name": "Villa"},   # staat alleen op de startplekken
-	GYM: {"name": "Gym", "tiles_per": 40},
-	HOSPITAL: {"name": "Hospital", "tiles_per": 40},
-	YOUTH_CENTER: {"name": "Youth center", "tiles_per": 40},
-	CAFE: {"name": "Café", "tiles_per": 30, "income": 10},
-	SHOP: {"name": "Shop", "tiles_per": 30, "income": 15},
-	NIGHTCLUB: {"name": "Nightclub", "tiles_per": 80, "income": 30},
+	VILLA: {"name": "Villa", "costs": [120, 250]},   # staat alleen op de startplekken
+	GYM: {"name": "Gym", "tiles_per": 40, "costs": [100, 200]},
+	HOSPITAL: {"name": "Hospital", "tiles_per": 40, "costs": [100, 200]},
+	YOUTH_CENTER: {"name": "Youth center", "tiles_per": 40, "costs": [120, 250]},
+	CAFE: {"name": "Café", "tiles_per": 30, "income": [10, 20, 35], "costs": [50, 100]},
+	SHOP: {"name": "Shop", "tiles_per": 30, "income": [15, 30, 50], "costs": [70, 140]},
+	NIGHTCLUB: {"name": "Nightclub", "tiles_per": 80, "income": [30, 55, 90], "costs": [120, 250]},
 }
 
 static func title(type: String) -> String:
 	return INFO[type].name
 
-## Wat het gebouw de eigenaar per beurt oplevert
-static func income(type: String) -> int:
-	return INFO[type].get("income", 0) if type != "" else 0
+## De waarde uit een lijst hierboven die bij dit level hoort
+static func at_level(values: Array, level: int) -> Variant:
+	return values[level - 1]
 
-static func description(type: String) -> String:
+## Wat het gebouw de eigenaar per beurt oplevert
+static func income(type: String, level: int) -> int:
+	return at_level(INFO[type].income, level) if type != "" and INFO[type].has("income") else 0
+
+## Prijs van het volgende level. Vraag dit alleen onder MAX_LEVEL.
+static func upgrade_cost(type: String, level: int) -> int:
+	return INFO[type].costs[level - 1]
+
+static func description(type: String, level: int) -> String:
 	match type:
 		VILLA:
-			return "A Don's home. Whoever defends it takes %d%% less damage." % roundi(VILLA_COVER * 100)
+			return "Whoever defends it takes %d%% less damage." % roundi(at_level(VILLA_COVER, level) * 100)
 		GYM:
-			return "Up to %d people here train. Every %d turns they gain a stat point." % [GYM_SPOTS, TRAINING_TURNS]
+			return "Up to %d people here train. They gain a stat point %s." % [
+				at_level(GYM_SPOTS, level), _every(at_level(TRAINING_TURNS, level))]
 		HOSPITAL:
-			return "Your troops here recover %d to %d health per turn." % [HOSPITAL_MIN, HOSPITAL_MAX]
+			return "%d beds. Whoever is in one recovers %d to %d health per turn." % [
+				at_level(HOSPITAL_BEDS, level), at_level(HOSPITAL_MIN, level), at_level(HOSPITAL_MAX, level)]
 		YOUTH_CENTER:
-			return "Brings its owner a new recruit every %d turns." % RECRUIT_TURNS
-	return "Earns its owner $%d per turn." % income(type)
+			return "Brings its owner a new recruit %s." % _every(at_level(RECRUIT_TURNS, level))
+	return "Earns its owner $%d per turn." % income(type, level)
+
+static func _every(turns: int) -> String:
+	return "every turn" if turns == 1 else "every %d turns" % turns
 
 ## Hoeveel er van elk gebouw in een stad van deze grootte komen, minstens één
 static func counts_for(tile_count: int) -> Dictionary:
