@@ -53,7 +53,14 @@ func _draw_gang(entry: Dictionary, x: float, width: float) -> void:
 	body.corner_radius_top_right = 6
 	draw_style_box(body, Rect2(left, 53, 12, 8))
 	var troops := str(entry.troops)
-	draw_string(_font, Vector2(left + 16, 61), troops, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, CityMap.INK)
-	var money_x := left + 16 + _font.get_string_size(troops, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 9
-	draw_string(_font, Vector2(money_x, 61), "+$%d" % entry.income, HORIZONTAL_ALIGNMENT_LEFT,
-		x + width - money_x, 21, Color("2f7d46"))
+	var income := "+$%d" % entry.income
+	# Grote getallen worden iets kleiner geschreven, want een afgekapt bedrag zou niet kloppen
+	var font_size := 21
+	while font_size > 12 and 16 + _width(troops, font_size) + 8 + _width(income, font_size) > space:
+		font_size -= 1
+	draw_string(_font, Vector2(left + 16, 61), troops, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CityMap.INK)
+	draw_string(_font, Vector2(left + 16 + _width(troops, font_size) + 8, 61), income,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("2f7d46"))
+
+func _width(text: String, font_size: int) -> float:
+	return _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
