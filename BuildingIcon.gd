@@ -97,6 +97,19 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 				canvas.draw_polyline([Vector2(0, 3), Vector2(3 * side, 5), Vector2(6.4 * side, 4.6)], hole, 1.2, true)
 				canvas.draw_colored_polygon([Vector2(2.8 * side, 5.2), Vector2(5 * side, 5.2), Vector2(3.9 * side, 2.4)], hole)
 			canvas.draw_colored_polygon([Vector2(-2.2, 0.4), Vector2(2.2, 0.4), Vector2(0, 3)], hole)
+		GangType.MIAMI:   # flamingo
+			canvas.draw_polyline([Vector2(-1.6, 2), Vector2(-1.6, 9.6), Vector2(1.6, 9.6)], color, 1.3, true)
+			canvas.draw_polyline([Vector2(0.6, 2), Vector2(3.6, 5), Vector2(-0.6, 6)], color, 1.2, true)
+			var neck := PackedVector2Array()
+			for i in range(13):
+				neck.append(Vector2(3, 0.4).bezier_interpolate(Vector2(11, -2.6), Vector2(-1.6, -6), Vector2(4, -8.4), i / 12.0))
+			canvas.draw_polyline(neck, color, 2.3, true)
+			canvas.draw_colored_polygon([Vector2(-9.4, -0.6), Vector2(-5, -3), Vector2(0, -3), Vector2(4.6, -1), Vector2(4.6, 1.4),
+				Vector2(1.6, 3.6), Vector2(-3, 3.6), Vector2(-6.6, 2)], color)
+			canvas.draw_polyline([Vector2(-6.6, 0), Vector2(-2.4, 1.2), Vector2(1.8, 0.2)], hole, 1, true)
+			canvas.draw_circle(Vector2(4.6, -8), 2.3, color, true, -1, true)
+			canvas.draw_colored_polygon([Vector2(5.8, -9.6), Vector2(9.4, -7.8), Vector2(9, -4.6), Vector2(7.4, -6.6), Vector2(5.8, -6.4)], color)
+			canvas.draw_circle(Vector2(5, -8.4), 0.6, hole, true, -1, true)
 		_:   # gewone huizen
 			canvas.draw_rect(Rect2(-7, -3, 6, 11), color)
 			canvas.draw_rect(Rect2(1, -8, 6, 16), color)
