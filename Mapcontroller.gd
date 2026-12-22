@@ -582,7 +582,7 @@ func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	_hide_menu()
 	var warning := "" if _members_of(current_gang).any(func(m): return m.is_heir) \
 		else "You have no Capo. If your Don falls now, you lose."
-	_open_list(Roster.create(title, members, current_gang.color, get_viewport_rect().size, _hide_menu,
+	_open_list(Roster.create(title, members, current_gang, get_viewport_rect().size, _hide_menu,
 		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab))
 
 ## Wat je kunt doen voor de troepen in een tab van het scherm met troepen
@@ -818,7 +818,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	scroll.add_child(list)
 	move_rows.clear()
 	for member in movable:
-		var row := Roster.make_row(member, current_gang.color, true)
+		var row := Roster.make_row(member, current_gang, true)
 		var button := Button.new()
 		button.flat = true
 		button.focus_mode = Control.FOCUS_NONE

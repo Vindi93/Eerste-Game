@@ -1,7 +1,7 @@
 class_name BuildingIcon
 extends RefCounted
 
-## Tekent het pictogram van een gebouw in één kleur. hole is de kleur van openingen,
+## Tekent het pictogram van een gebouw of gang in één kleur. hole is de kleur van openingen,
 ## zoals de deur van de villa. Een pictogram is ongeveer size breed en hoog.
 
 static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float, color: Color, hole: Color) -> void:
@@ -38,6 +38,22 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_colored_polygon([Vector2(-9, -8), Vector2(9, -8), Vector2(0, 2)], color)
 			canvas.draw_line(Vector2(0, 0), Vector2(0, 8), color, 2.4)
 			canvas.draw_line(Vector2(-5, 7.8), Vector2(5, 7.8), color, 2.4)
+		GangType.BIKERS:   # raaf voor twee gekruiste sleutels
+			for side: int in [-1, 1]:
+				canvas.draw_line(Vector2(-8 * side, 7), Vector2(8 * side, -7), color, 1.8)
+				for end: Vector2 in [Vector2(-8 * side, 7), Vector2(8 * side, -7)]:
+					canvas.draw_circle(end, 2.1, color, true, -1, true)
+					canvas.draw_circle(end, 0.9, hole, true, -1, true)
+			var raven := PackedVector2Array([Vector2(-6, 8), Vector2(-5.9, 2.5), Vector2(-4.9, -2), Vector2(-2.8, -5),
+				Vector2(0.6, -6.6), Vector2(4.2, -5.8), Vector2(10, -1.4), Vector2(6.6, -1.4), Vector2(5, 0),
+				Vector2(5, 3.6), Vector2(6.6, 8.8), Vector2(3.8, 7), Vector2(2.4, 9.2), Vector2(0.8, 7), Vector2(-0.8, 9.6),
+				Vector2(-2.6, 7.6), Vector2(-3.8, 9.2)])
+			var edge := raven.duplicate()
+			edge.append(raven[0])
+			canvas.draw_polyline(edge, hole, 2, true)
+			canvas.draw_colored_polygon(raven, color)
+			canvas.draw_circle(Vector2(1.8, -3), 1.1, hole, true, -1, true)
+			canvas.draw_line(Vector2(4.6, -2.2), Vector2(8.6, -1.7), hole, 0.7)
 		_:   # gewone huizen
 			canvas.draw_rect(Rect2(-7, -3, 6, 11), color)
 			canvas.draw_rect(Rect2(1, -8, 6, 16), color)

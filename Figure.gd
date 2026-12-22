@@ -5,6 +5,9 @@ extends Node2D
 ## breder = meer leven, dikkere armen = sterker, een vest = goede verdediging, gele
 ## schoenen = snel. De trui heeft de bendekleur. De Don draagt een pak met hoed en sigaar.
 ##
+## Sommige gangs hebben eigen kleding, zie _outfit. Gezicht, haar, baard, bril en bouw horen bij
+## het personage en blijven gelijk, alleen de kleding en het hoofddeksel volgen de gang.
+##
 ## Zonder animated staat het figuurtje stil (voor een portret). In een gevecht stuurt Unit
 ## het aan met walking, guard, look_towards(), punch(), take_hit(), dodge(), fall() en cheer().
 ##
@@ -18,6 +21,16 @@ const PANTS := [Color("2f4468"), Color("3a3a42"), Color("6b5a43"), Color("5b6470
 const GOLD := Color("ffd23f")
 const INK := Color("14121a")
 const SUIT := Color("33323f")
+
+# Kleding van de Bikers
+const LEATHER := Color("24232b")
+const STEEL := Color("cfd4de")
+const CREAM := Color("f1ead8")
+const JEANS := [Color("36507a"), Color("2f4468"), Color("4d6a94"), Color("33323c"), Color("26304a")]
+const SHIRTS := [Color("e9e4d6"), Color("3b3a45"), Color("8b8a93")]
+enum BikerHat { NONE, CAP, BEANIE, BANDANA }
+const BIKER_HATS := [BikerHat.NONE, BikerHat.CAP, BikerHat.BEANIE, BikerHat.BANDANA, BikerHat.BANDANA, BikerHat.NONE]   # per hat uit look
+
 const FEET := 29.0   # afstand van het midden tot de grond
 
 
@@ -42,6 +55,7 @@ var guard := false   # vuisten omhoog
 
 var _member: GangMember
 var _color: Color
+var _outfit := ""   # gangtype met eigen kleding, "" = gewone trui
 var _facing := 1.0
 
 # Vaste onderdelen, één keer uitgerekend omdat ze niet veranderen
@@ -80,8 +94,9 @@ func _init() -> void:
 	_burst.draw.connect(_draw_burst)
 	add_child(_burst)
 
-func show_member(member: GangMember, gang_color: Color) -> void:
+func show_member(member: GangMember, gang_color: Color, gang_type := "") -> void:
 	_member = member
+	_outfit = gang_type
 	_color = gang_color.lerp(Color("3a3a4a"), 0.2)   # iets zachter dan op de kaart
 	_half = remap(clampi(member.max_health, 70, 140), 70, 140, 7.5, 14.0)
 	_arm = remap(clampi(member.strength, 5, 16), 5, 16, 3.5, 9.0) * 0.85 + 1.5
@@ -266,6 +281,9 @@ func _draw_body(base: Transform2D) -> void:
 	var skin := _pick(SKINS, "skin")
 	var coat := SUIT if _member.is_don else _color
 	var pants := SUIT if _member.is_don else _pick(PANTS, "pants")
+	if _is_biker():
+		coat = LEATHER
+		pants = _pick(JEANS, "pants")
 	var w := _half
 	var hop := absf(sin(_time * 7)) * 6 if _cheering else 0.0
 	var breath := sin(_time * 2.6) * 0.5
@@ -341,6 +359,9 @@ func _draw_leg(frame: Transform2D, hip: Vector2, foot: Vector2, color: Color) ->
 	_stamp("shoe", frame * Transform2D(0, foot), _draw_shoe)
 
 func _draw_shoe() -> void:
+	if _is_biker():
+		_draw_boot()
+		return
 	var shoe := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -5)])
 	_curve(shoe, Vector2(3, -7), Vector2(8, -2))
 	shoe.append(Vector2(8, 0))
@@ -352,7 +373,9 @@ func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Col
 	var arm := PackedVector2Array([shoulder, elbow, hand])
 	_pen.draw_set_transform_matrix(frame)
 	_stroke(arm, INK, _arm + LINE)
-	if _member.is_don:
+	if _is_biker():
+		_draw_bare_arm(shoulder, elbow, hand, skin)
+	elif _member.is_don:
 		_stroke(arm, sleeve, _arm)
 	else:
 		_stroke(PackedVector2Array([elbow, hand]), skin, _arm * 0.86)
@@ -365,6 +388,9 @@ func _draw_fist(skin: Color) -> void:
 	_pen.draw_line(Vector2(-1, -1), Vector2(fist * 0.6, -1), _shade(skin, 0.45), 1)
 
 func _draw_torso(coat: Color) -> void:
+	if _is_biker():
+		_draw_leather_vest()
+		return
 	var w := _half
 	var sh := -SHOULDER
 	_shape(_torso, coat, LINE * 1.5)
@@ -400,6 +426,9 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	var beard: int = _member.look.get("beard", 0)
 	var hat: int = 3 if _member.is_don else _member.look.get("hat", 0)   # een Don draagt altijd een gleufhoed
 	var bare := hat == 0 or hat == 5
+	if _is_biker():
+		hat = _biker_hat()
+		bare = hat == BikerHat.NONE
 
 	# Haar achter het hoofd
 	if hair_style == 3:      # lang
@@ -413,14 +442,18 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	for part in _face_shade:
 		_pen.draw_colored_polygon(part, _shade(skin, 0.2))
 
-	if beard == 2:   # volle baard
+	if beard == 2 and _is_biker():
+		_draw_biker_beard(hair)
+	elif beard == 2:   # volle baard
 		var points := PackedVector2Array([Vector2(-11, 1)])
 		_curve(points, Vector2(-10, 15), Vector2(1, 15))
 		_curve(points, Vector2(11, 13), Vector2(11, 1))
 		_curve(points, Vector2(3, 6), Vector2(-10.9, 1.1))
 		_shape(points, hair, 1.9)
 	_draw_face(skin, hair, hurt, open_mouth)
-	if beard == 1:   # snor
+	if beard == 1 and _is_biker():
+		_draw_horseshoe(hair)
+	elif beard == 1:   # snor
 		_box(Rect2(-2, 5, 10, 2.7), hair, 0)
 
 	if hair_style in [1, 3, 4, 5]:
@@ -428,7 +461,10 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	elif hair_style == 2 and bare:   # hanenkam
 		_shape(PackedVector2Array([Vector2(-9, -8), Vector2(-8, -20), Vector2(-2, -17), Vector2(2, -22),
 			Vector2(5, -16), Vector2(9, -17), Vector2(6, -9)]), hair)
-	_draw_hat(hat)
+	if _is_biker():
+		_draw_biker_hat(hat)
+	else:
+		_draw_hat(hat)
 	if _member.is_don:   # sigaar
 		_stroke(PackedVector2Array([Vector2(6, 8), Vector2(15, 7)]), INK, 3.8)
 		_pen.draw_line(Vector2(6, 8), Vector2(13, 7.2), Color("8a5a2b"), 2)
@@ -485,6 +521,132 @@ func _draw_hat(hat: int) -> void:
 		4:   # bandana
 			_shape(PackedVector2Array([Vector2(-11, -7), Vector2(-20, -9), Vector2(-18, -3)]), color)
 			_box(Rect2(-12, -9, 24, 5), color)
+
+# ---------- Bikers ----------
+
+func _is_biker() -> bool:
+	return _outfit == GangType.BIKERS
+
+## Kleur van kleding die niet bij iedereen gelijk is: de meesten dragen de bendekleur, de rest zwart
+func _biker_accent() -> Color:
+	return _color if _member.is_don or _member.look.get("hat_color", 0) % 3 > 0 else Color("2b2b38")
+
+## De Don draagt altijd een bandana in de bendekleur, zoals een andere Don altijd een gleufhoed draagt
+func _biker_hat() -> BikerHat:
+	return BikerHat.BANDANA if _member.is_don else BIKER_HATS[_member.look.get("hat", 0) % BIKER_HATS.size()]
+
+## Open leren vest met patches over een shirt. Onder het vest zit het kogelvrije vest als iemand dat heeft.
+func _draw_leather_vest() -> void:
+	var w := _half
+	var sh := -SHOULDER
+	var armored := _member.defense >= 12
+	var shirt := _pick(SHIRTS, "pants")
+	_shape(_torso, shirt, LINE * 1.5)
+	if armored:
+		_box(Rect2(-w * 0.5, sh, w * 1.1, 21), Color("4b5466"), 1.2)
+		_pen.draw_line(Vector2(w * 0.05, sh), Vector2(w * 0.05, -3), Color("8a96aa"), 1.6)
+		_box(Rect2(-w * 0.34, -10, w * 0.32, 6), Color("6b7688"), 1)
+		_box(Rect2(w * 0.12, -10, w * 0.32, 6), Color("6b7688"), 1)
+	# Met een kogelvrij vest eronder hangt het leer verder open
+	var open := 0.3 if armored else 0.0
+	var left := PackedVector2Array([Vector2(-w * 1.4, -30), Vector2(-w * 0.42, -30),
+		Vector2(-w * (0.05 + open), -10), Vector2(-w * (0.12 + open), 5), Vector2(-w * 1.4, 5)])
+	var right := PackedVector2Array([Vector2(w * 1.4, -30), Vector2(w * 0.62, -30),
+		Vector2(w * (0.42 + open * 0.6), -10), Vector2(w * (0.46 + open * 0.6), 5), Vector2(w * 1.4, 5)])
+	for side: PackedVector2Array in [left, right]:
+		_pen.draw_line(side[1], side[2], INK, 2)
+		_pen.draw_line(side[2], side[3], INK, 2)
+		for part in Geometry2D.intersect_polygons(_torso, side):
+			_pen.draw_colored_polygon(part, LEATHER)
+	var edge := GOLD if _member.is_don else _color
+	for points: PackedVector2Array in [left, right]:
+		var inward := -0.9 if points == left else 0.9
+		_pen.draw_line(Vector2(points[1].x * 0.84 + points[2].x * 0.16 + inward, sh - 1), points[2] + Vector2(inward, 0), edge, 1.4)
+		_pen.draw_line(points[2] + Vector2(inward, 0), Vector2(points[3].x + inward, 1), edge, 1.4)
+
+	# Patches: de club, en goud voor de rang zoals de strepen bij andere gangs
+	_patch(Rect2(w * 0.68, -16, w * 0.3, 3.6), _color)
+	var x := -w * 0.86
+	var wide := w * 0.48
+	_patch(Rect2(x, -18, wide, 3), CREAM)
+	if _member.is_don:
+		_patch(Rect2(x, -13.6, wide, 3), _color)
+		_patch(Rect2(x, -9.2, wide, 3), GOLD)
+	else:
+		for i in range(_member.rank - 1):
+			_patch(Rect2(x, -13.6 + i * 4.2, wide, 2.8), GOLD)
+
+	_pen.draw_line(Vector2(-w * 0.84, 1.5), Vector2(w * 0.86, 1.5), INK, 3.4)
+	_box(Rect2(w * 0.02, 0, w * 0.3, 3), STEEL, 0.8)
+	if _member.is_don or _member.look.get("glasses", 0) >= 2:   # ketting aan de riem
+		var chain := PackedVector2Array([Vector2(-w * 0.3, 2.5)])
+		_curve(chain, Vector2(w * 0.3, 10), Vector2(w * 0.8, 2.5))
+		_pen.draw_polyline(chain, INK, 3)
+		_pen.draw_polyline(chain, STEEL, 1.3)
+
+func _patch(rect: Rect2, color: Color) -> void:
+	_box(rect, color, 0.9)
+
+## Blote arm met tattoos. Niet iedereen heeft er evenveel.
+func _draw_bare_arm(shoulder: Vector2, elbow: Vector2, hand: Vector2, skin: Color) -> void:
+	_stroke(PackedVector2Array([shoulder, elbow]), skin, _arm * 0.94)
+	_stroke(PackedVector2Array([elbow, hand]), skin, _arm * 0.94)
+	var tattoo := Color("2b5a78").lerp(Color("0f2230"), 0.0 if skin.get_luminance() > 0.35 else 0.75)
+	var amount: int = 2 if _member.is_don else (_member.look.get("skin", 0) + _member.look.get("hair_color", 0)) % 3
+	if amount >= 1:
+		_band(shoulder.lerp(elbow, 0.78), elbow - shoulder, tattoo, 2)
+	if amount == 2:
+		for f: float in [0.2, 0.45, 0.68]:
+			_band(elbow.lerp(hand, f), hand - elbow, tattoo, 1.7)
+
+## Streep dwars over de arm
+func _band(place: Vector2, along: Vector2, color: Color, width: float) -> void:
+	var side := along.orthogonal().normalized() * _arm * 0.42
+	_pen.draw_line(place - side, place + side, color, width)
+
+## Hoge laars met een riempje, geel bij wie snel is
+func _draw_boot() -> void:
+	var fast := _member.speed >= 12
+	var boot := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -8.5), Vector2(3.6, -8.5), Vector2(4, -5.6)])
+	_curve(boot, Vector2(9, -5), Vector2(9, -1.6))
+	boot.append(Vector2(9, 0))
+	_shape(boot, Color("ffd92e") if fast else Color("1d1b22"))
+	_pen.draw_line(Vector2(-5, -0.4), Vector2(9, -0.4), INK if fast else Color("5b5964"), 1.5)
+	_pen.draw_line(Vector2(-4.6, -5.4), Vector2(3.7, -5.4), INK if fast else Color("8e8c98"), 1.2)
+
+## Lange baard bij de een, een ronde volle baard bij de ander
+func _draw_biker_beard(hair: Color) -> void:
+	var points := PackedVector2Array([Vector2(-11, 1)])
+	if _member.look.get("skin", 0) % 2 == 0 or _member.is_don:
+		_curve(points, Vector2(-11, 13), Vector2(-4, 19))
+		_curve(points, Vector2(1, 26), Vector2(6, 19))
+		_curve(points, Vector2(12, 12), Vector2(11, 1))
+	else:
+		_curve(points, Vector2(-10, 15), Vector2(1, 15))
+		_curve(points, Vector2(11, 13), Vector2(11, 1))
+	_curve(points, Vector2(3, 6), Vector2(-10.9, 1.1))
+	_shape(points, hair, 1.9)
+
+## Snor die langs de mond naar beneden loopt
+func _draw_horseshoe(hair: Color) -> void:
+	var top := PackedVector2Array([Vector2(-2, 13), Vector2(-2, 7), Vector2(0.5, 5.8), Vector2(6.5, 5.8), Vector2(8.2, 7), Vector2(8, 13)])
+	_stroke(top, INK, 4.2)
+	_stroke(top, hair, 2.8)
+
+func _draw_biker_hat(hat: BikerHat) -> void:
+	var color := _biker_accent()
+	match hat:
+		BikerHat.CAP:   # achterstevoren
+			_box(Rect2(-19, -6.5, 12, 3.2), _shade(color))
+			_cap(12.8, color)
+		BikerHat.BEANIE:
+			_cap(13, color, -3)
+			_box(Rect2(-13.5, -8, 27, 5), _shade(color, 0.2))
+		BikerHat.BANDANA:
+			_shape(PackedVector2Array([Vector2(-10, -7), Vector2(-21, -10), Vector2(-17.6, -5), Vector2(-20, -0.6), Vector2(-10, -4)]), color, 2.4)
+			_cap(12.4, color, -4)
+			for dot: Vector2 in [Vector2(-6, -9.6), Vector2(0, -12.6), Vector2(6, -10.2), Vector2(2.6, -8.4)]:
+				_pen.draw_circle(dot, 1, CREAM)
 
 # ---------- Klappen ----------
 
