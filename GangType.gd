@@ -16,7 +16,7 @@ const YAKUZA := "yakuza"
 
 const INFO := {
 	MAFIA: {
-		"name": "Mafia", "color": Color("8d5fd3"),
+		"name": "Mafia", "club": "La Rosa Nera", "color": Color("8d5fd3"),
 		"motto": "Money is power. They own the city before anyone throws a punch.",
 		"stats": {},
 		"factors": {"income": 1.3, "upgrade_cost": 0.8, "recruit_cost": 1.25},

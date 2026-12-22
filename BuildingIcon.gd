@@ -38,6 +38,16 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_colored_polygon([Vector2(-9, -8), Vector2(9, -8), Vector2(0, 2)], color)
 			canvas.draw_line(Vector2(0, 0), Vector2(0, 8), color, 2.4)
 			canvas.draw_line(Vector2(-5, 7.8), Vector2(5, 7.8), color, 2.4)
+		GangType.MAFIA:   # roos
+			canvas.draw_line(Vector2(0, 2), Vector2(0, 10), color, 1.6)
+			canvas.draw_colored_polygon([Vector2(0, 8), Vector2(3, 4.6), Vector2(7.6, 5), Vector2(4.8, 8.4)], color)
+			canvas.draw_colored_polygon([Vector2(0, 9.4), Vector2(-3, 6), Vector2(-7.6, 6.4), Vector2(-4.8, 9.8)], color)
+			for ring: Vector2 in [Vector2(4.4, 3.5), Vector2(2.2, 2.4)]:   # afstand en straal van de blaadjes
+				for i in range(5):
+					var petal := Vector2(0, -3) + Vector2.from_angle(TAU * (i + ring.y) / 5) * ring.x
+					canvas.draw_circle(petal, ring.y + 0.6, hole, true, -1, true)
+					canvas.draw_circle(petal, ring.y, color, true, -1, true)
+			canvas.draw_circle(Vector2(0, -3), 1.5, hole, true, -1, true)
 		GangType.BIKERS:   # raaf voor twee gekruiste sleutels
 			for side: int in [-1, 1]:
 				canvas.draw_line(Vector2(-8 * side, 7), Vector2(8 * side, -7), color, 1.8)
