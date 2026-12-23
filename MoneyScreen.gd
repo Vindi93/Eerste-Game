@@ -22,11 +22,10 @@ func add_recruiting(place: String, money: int, prices: Dictionary, talker: GangM
 	for amount in prices:
 		row.add_child(make_button("%d for $%d" % [amount, prices[amount]], on_recruit.bind(amount), money >= prices[amount]))
 
-func add_weapons(gang: Gang, on_open: Callable) -> void:
+## Wapens, met wat het goedkoopste en het duurste nu kosten
+func add_weapons(cheapest: int, dearest: int, on_open: Callable) -> void:
 	var box := add_box("Melee weapons")
-	box.add_child(make_text("Weapons cost $%d to $%d. Choose who gets one." % [
-		gang.adjusted(Weapon.INFO.values()[0].price, "weapon_cost"),
-		gang.adjusted(Weapon.INFO.values()[-1].price, "weapon_cost")], 22, GRAY))
+	box.add_child(make_text("Weapons cost $%d to $%d. Choose who gets one." % [cheapest, dearest], 22, GRAY))
 	box.add_child(make_button("Arm your troops", on_open))
 
 func add_building(node: MapNode, note: String, gang: Gang, on_upgrade: Callable) -> void:

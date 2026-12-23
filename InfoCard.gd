@@ -36,9 +36,10 @@ func _init(width: float) -> void:
 func show_message(title: String, text: String) -> void:
 	_show(title, "", text, "", Color.TRANSPARENT)
 
-## Een plek op de kaart. type is een gebouw uit Building, of "" voor gewone huizen.
+## Een plek op de kaart. type is een gebouw uit Building, CityPlan.BRIDGE of "" voor gewone huizen.
 func show_place(type: String, level: int, owner_color: Color, details: String, text: String) -> void:
-	_show("%s, level %d" % [Building.title(type), level] if type != "" else "Houses", details, text, type,
+	_show("Houses" if type == "" else "Bridge" if type == CityPlan.BRIDGE
+		else "%s, level %d" % [Building.title(type), level], details, text, type,
 		owner_color if owner_color.a > 0 else NOBODY)
 
 func _show(title: String, details: String, text: String, type: String, color: Color) -> void:
