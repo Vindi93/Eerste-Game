@@ -33,12 +33,12 @@ const THROW_CHANCE := 0.4         # kans dat iemand gooit met iets waar hij ook 
 const THROW_RANGE := 260.0
 const GIANT_SCALE := 1.25
 # Rage: na een kill, of als iemand voelt dat hij eraan gaat
-const RAGE_CHANCE := [0.4, 0.65, 0.9]       # bij de eerste, tweede en elke volgende kill in dit gevecht
+const RAGE_CHANCE := [0.3, 0.55, 0.8]       # bij de eerste, tweede en elke volgende kill in dit gevecht
 const RAGE_DAMAGE := [0.15, 0.25, 0.35]     # zoveel harder slaan, per trap
 const RAGE_SPEED := [0.1, 0.2, 0.3]         # zoveel sneller slaan en lopen, per trap
 const RAGE_TIME := 6.0
 const LAST_STAND_HEALTH := 0.25             # onder dit deel van zijn gezondheid is iemand in levensgevaar
-const LAST_STAND_CHANCE := 0.35             # hoogstens één keer per gevecht
+const LAST_STAND_CHANCE := 0.3              # hoogstens één keer per gevecht
 const STUMBLE_CHANCE := 0.4       # in het gedrang over de drempel struikelen
 const STUMBLE_SPEED := 260.0
 const STUMBLE_TIME := 0.7         # zo lang kan iemand daarna niet slaan

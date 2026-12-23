@@ -22,7 +22,7 @@ func _init() -> void:
 	hide()
 
 func burn(level: int) -> void:
-	_size = 0.95 + 0.13 * level
+	_size = 0.82 + 0.16 * level
 	show()
 
 func _process(delta: float) -> void:
