@@ -28,7 +28,7 @@ const INFO := {
 		"name": "Mafia", "club": "La Rosa Nera", "color": Color("8d5fd3"),
 		"motto": "Money is power. They own the city before anyone throws a punch.",
 		"stats": {},
-		"factors": {"income": 1.3, "upgrade_cost": 0.8, "recruit_cost": 1.25},
+		"factors": {"income": 1.2, "upgrade_cost": 0.8, "recruit_cost": 1.25},
 	},
 	YAKUZA: {
 		"name": "Yakuza", "club": "Iron Koi", "color": Color("df4a42"),
@@ -40,37 +40,37 @@ const INFO := {
 		"name": "Hooligans", "club": "Dock Dogs", "color": Color("ee9a2b"),
 		"motto": "There is always another one. They win by numbers.",
 		"stats": {"defense": -2},
-		"factors": {"start_troops": 1.2, "recruit_cost": 0.6},
+		"factors": {"start_troops": 1.2, "recruit_cost": 0.75},
 	},
 	SKINHEADS: {
 		"name": "Skinheads", "club": "Steel Toes Crew", "color": Color("6cb644"),
 		"motto": "Hard hitters who can take a beating, but bad at business.",
 		"stats": {"strength": 2, "max_health": 10, "speed": -1},
-		"factors": {"income": 0.7},
+		"factors": {"income": 0.9},
 	},
 	BIKERS: {
 		"name": "Bikers", "club": "Rust Ravens MC", "color": Color("28b3c4"),
 		"motto": "Always armed, always on the road, never at home.",
 		"stats": {"strength": 1},
-		"factors": {"weapon_cost": 0.5, "upgrade_cost": 1.4},
+		"factors": {"weapon_cost": 0.5, "upgrade_cost": 1.3},
 	},
 	IRISH: {
 		"name": "The Irish", "club": "Copper Foxes", "color": Color("9c5f35"),
 		"motto": "Broke and outnumbered, and that is when they fight hardest.",
-		"stats": {"loyalty": 4},
+		"stats": {"loyalty": 4, "max_health": 10},
 		"factors": {"start_money": 0.5},
 	},
 	MIAMI: {
 		"name": "Miami Gangsters", "short": "Miami", "club": "Flamingo Bay", "color": Color("f0609e"),
 		"motto": "The best earners in the city, but nobody is loyal for long.",
 		"stats": {"loyalty": -4}, "defect": 0.5,
-		"factors": {"income": 1.5},
+		"factors": {"income": 1.25},
 	},
 	CARTELS: {
 		"name": "Mexican Cartels", "short": "Cartels", "club": "Hueso Blanco", "color": Color("f5cf2a"),
 		"motto": "The old guard from the border. Hurt one of them and the rest come for you.",
-		"stats": {}, "revenge": 0.3,
-		"factors": {"upgrade_cost": 1.3},
+		"stats": {"strength": 1}, "revenge": 0.3,
+		"factors": {"upgrade_cost": 1.1},
 	},
 }
 
