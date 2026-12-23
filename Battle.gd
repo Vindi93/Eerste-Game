@@ -96,14 +96,17 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.size = Vector2(screen.x - title_space, 60)
 	_title.position = Vector2(0, 30)
-	_title.add_theme_font_size_override("font_size", 36)
+	var title_size := 36   # lange namen worden iets kleiner geschreven
+	while title_size > 20 and ThemeDB.fallback_font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > _title.size.x - 32:
+		title_size -= 1
+	_title.add_theme_font_size_override("font_size", title_size)
 	_title.add_theme_color_override("font_outline_color", Color.BLACK)
 	_title.add_theme_constant_override("outline_size", 8)
 	add_child(_title)
 
 	if _cover > 0:
-		_cover_label = _make_summary_label("The villa protects the %s: %d%% less damage" % [
-			defender.gang_name, roundi(_cover * 100)], Color("ffd76a"))
+		_cover_label = _make_summary_label("The villa protects %s: %d%% less damage" % [
+			defender.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
 		_cover_label.position = Vector2(20, 82)
 		_cover_label.size.x = screen.x - 40
 		add_child(_cover_label)
@@ -544,7 +547,7 @@ func _show_summary() -> bool:
 	var enemy := defender_gang if attacker_gang.is_player else attacker_gang
 	var enemies := _defenders if attacker_gang.is_player else _attackers
 	if enemies.any(func(m): return m.is_don and m.health <= 0):
-		box.add_child(_make_summary_label("The Don of the %s has fallen!" % enemy.gang_name, Color.WHITE))
+		box.add_child(_make_summary_label("The Don of %s has fallen!" % enemy.name_with_the, Color.WHITE))
 	return box.get_child_count() > 0
 
 func _make_summary_label(text: String, color: Color) -> Label:

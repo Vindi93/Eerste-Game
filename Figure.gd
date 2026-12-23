@@ -330,6 +330,9 @@ func _draw_body(base: Transform2D) -> void:
 	elif _is_hooligan():
 		coat = _club_color()
 		pants = CLUB_PANTS[0] if _member.is_don else _pick(CLUB_PANTS, "pants")
+	elif _is_irish():
+		coat = WHITE_SHIRT
+		pants = _color if _member.is_don else _pick(IRISH_PANTS, "pants")
 	elif _is_miami():
 		coat = _miami_sleeve()
 		pants = _miami_pants()
@@ -415,6 +418,9 @@ func _draw_weapon() -> void:
 		"bat":
 			var line := PackedVector2Array([Vector2(-5, 0), Vector2(12, 0)])
 			var thick := PackedVector2Array([Vector2(12, 0), Vector2(25, 0)])
+			if _is_irish():
+				_draw_blackthorn()
+				return
 			_stroke(line, INK, 3.5 + LINE)
 			_stroke(thick, INK, 6.5 + LINE)
 			_stroke(line, Color("c98f4e"), 3.5)
@@ -441,7 +447,10 @@ func _draw_shoe() -> void:
 		_draw_boot()
 		return
 	if _is_skinhead():
-		_draw_high_boot()
+		_draw_high_boot(_pick(BOOTS, "hat_color"), Color("e9c34a"), _skinhead_jeans().lightened(0.4))
+		return
+	if _is_irish():
+		_draw_high_boot(IRISH_BOOT, CREAM, IRISH_SOCK)
 		return
 	if _is_yakuza():
 		_draw_sandal()
@@ -492,6 +501,8 @@ func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Col
 		_draw_police_arm(shoulder, elbow, hand, sleeve, skin)
 	elif _member.is_don:
 		_stroke(arm, sleeve, _arm)
+		if _is_irish():
+			_pen.draw_line(elbow.lerp(hand, 0.3), elbow.lerp(hand, 0.46), GOLD, _arm + 0.6)   # manchet
 	else:
 		_stroke(PackedVector2Array([elbow, hand]), skin, _arm * 0.86)
 		_stroke(PackedVector2Array([shoulder, elbow, elbow.lerp(hand, 0.35)]), sleeve, _arm)
@@ -517,6 +528,9 @@ func _draw_torso(coat: Color) -> void:
 		return
 	if _is_hooligan():
 		_draw_club_shirt()
+		return
+	if _is_irish():
+		_draw_waistcoat()
 		return
 	if _is_miami():
 		_draw_miami_torso()
@@ -575,6 +589,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 	elif _is_hooligan():
 		hat = _fan_hat()
 		bare = hat == FanHat.NONE
+	elif _is_irish():
+		bare = not _wears_tweed_cap()
 	elif _is_miami():
 		bare = not _wears_miami_hat()
 	elif _is_cartel():
@@ -633,6 +649,9 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		_draw_mafia_hat()
 	elif _is_hooligan():
 		_draw_fan_hat(hat)
+	elif _is_irish():
+		if _wears_tweed_cap():
+			_draw_tweed_cap()
 	elif _is_miami():
 		_draw_miami_hat()
 	elif _is_cartel():
@@ -767,17 +786,17 @@ func _draw_bomber_sleeve(arm: PackedVector2Array, sleeve: Color) -> void:
 	_stroke(arm, sleeve, _arm)
 	_pen.draw_line(arm[1].lerp(arm[2], 0.6), arm[1].lerp(arm[2], 0.85), _shade(sleeve, 0.45), _arm)
 
-## Hoge veterboots met opgerolde jeans erboven, geel bij wie snel is
-func _draw_high_boot() -> void:
+## Hoge veterboots met een opgerolde broek of sok erboven, geel bij wie snel is
+func _draw_high_boot(leather: Color, laces: Color, cuff: Color) -> void:
 	var fast := _member.speed >= 12
 	var boot := PackedVector2Array([Vector2(-5, 0), Vector2(-5, -11), Vector2(3.6, -11), Vector2(4, -5.6)])
 	_curve(boot, Vector2(9, -5), Vector2(9, -1.6))
 	boot.append(Vector2(9, 0))
-	_shape(boot, Color("ffd92e") if fast else _pick(BOOTS, "hat_color"))
+	_shape(boot, Color("ffd92e") if fast else leather)
 	_pen.draw_line(Vector2(-5, -0.4), Vector2(9, -0.4), INK if fast else Color("e9c34a"), 1.5)
 	for y: float in [-8.4, -6.4, -4.4]:
-		_pen.draw_line(Vector2(1.4, y), Vector2(4.2, y), INK if fast else Color("e9c34a"), 1)
-	_box(Rect2(-5.2, -13.4, 9.2, 2.8), _skinhead_jeans().lightened(0.4), 1.2)
+		_pen.draw_line(Vector2(1.4, y), Vector2(4.2, y), INK if fast else laces, 1)
+	_box(Rect2(-5.2, -13.4, 9.2, 2.8), cuff, 1.2)
 
 ## Kaal of kortgeschoren, met de haarkleur van het personage
 func _draw_shaved_hair(skin: Color, hair: Color) -> void:
@@ -1382,7 +1401,134 @@ func _draw_mafia_hat() -> void:
 	else:
 		_draw_fedora(_mafia_suit(), _color)
 
-# ---------- Miami Vice ----------
+# ---------- The Irish ----------
+
+const TWEEDS := [Color("c09a6b"), Color("5a6b45"), Color("4a3a30"), Color("c09a6b"), Color("6f7480"), Color("9c5f35")]
+const IRISH_GREEN := Color("2d5a41")
+const IRISH_PANTS := [Color("4a3a30"), Color("55483a"), Color("3f3a38"), Color("4a3a30"), Color("4d4f45")]
+const IRISH_BOOT := Color("5e2f22")
+const IRISH_SOCK := Color("9a948c")
+
+func _is_irish() -> bool:
+	return _outfit == GangType.IRISH
+
+## De rang zie je aan het gilet: zandkleur, bendekleur, olijf, donker met das, en groen voor de Don
+func _waistcoat_color() -> Color:
+	match _member.rank:
+		GangMember.Rank.RUNNER: return TWEEDS[0]
+		GangMember.Rank.SOLDIER: return _color
+		GangMember.Rank.CAPO: return TWEEDS[1]
+		GangMember.Rank.UNDERBOSS: return TWEEDS[2]
+	return IRISH_GREEN
+
+## Tweed gilet over een wit hemd, met een halsdoek of das.
+## Bij een goede verdediging hangt het gilet open over een kogelvrij vest.
+func _draw_waistcoat() -> void:
+	var w := _half
+	var sh := -SHOULDER
+	var rank := _member.rank
+	var armored := _member.defense >= 12
+	var tweed := _waistcoat_color()
+	var tie := _color if _member.is_don else IRISH_GREEN
+	var has_tie := rank >= GangMember.Rank.UNDERBOSS
+	_shape(_torso, WHITE_SHIRT, LINE * 1.5)
+	if armored:
+		_box(Rect2(-w * 0.5, sh + 1, w * 1.1, 20), Color("4b5466"), 1.2)
+		_pen.draw_line(Vector2(w * 0.05, sh + 1), Vector2(w * 0.05, -2), Color("8a96aa"), 1.6)
+		_box(Rect2(-w * 0.34, -9, w * 0.32, 5.4), Color("6b7688"), 1)
+		_box(Rect2(w * 0.12, -9, w * 0.32, 5.4), Color("6b7688"), 1)
+	if has_tie:
+		_shape(PackedVector2Array([Vector2(1, sh - 2), Vector2(5, sh - 2), Vector2(6, -13), Vector2(3.2, -9), Vector2(0.6, -13)]), tie, 1)
+
+	# De twee helften van het gilet, met een kogelvrij vest eronder verder open
+	var open := w * 0.24 if armored else 0.0
+	var left := PackedVector2Array([Vector2(-w * 1.4, -30), Vector2(-w * 0.5, -30), Vector2(2.6 - open, -10), Vector2(2.6 - open, 5), Vector2(-w * 1.4, 5)])
+	var right := PackedVector2Array([Vector2(w * 1.4, -30), Vector2(w * 0.74, -30), Vector2(2.6 + open, -10), Vector2(2.6 + open, 5), Vector2(w * 1.4, 5)])
+	for side: PackedVector2Array in [left, right]:
+		_on_torso(side, tweed)
+		for part in Geometry2D.intersect_polygons(_torso, side):
+			_draw_tweed(part, tweed, rank % 2 == 0)
+		var top := side[1].lerp(side[2], 0.2)
+		_pen.draw_line(top, side[2], INK, 1.4)
+		_pen.draw_line(side[2], Vector2(side[2].x, 2), INK, 1.4)
+		var out := -1.0 if side == left else 1.0
+		_shape(PackedVector2Array([top, top + Vector2(out * w * 0.2, 6), side[2] + Vector2(out * 3.6, -2.6), side[2]]), tweed.lightened(0.14), 1.1)
+	for part in _torso_shade:
+		for piece in Geometry2D.intersect_polygons(part, left):
+			_pen.draw_colored_polygon(piece, Color(INK, 0.22))
+	for y: float in [-7.0, -3.6]:
+		_ball(Vector2(4.6 + open, y), 1.0, GOLD, 0.6)
+	_pen.draw_line(Vector2(-w * 0.82, 2), Vector2(w * 0.85, 2), INK, 2)
+
+	if rank >= GangMember.Rank.CAPO:   # horlogeketting
+		var chain := PackedVector2Array([Vector2(3 - open, -4.6)])
+		_curve(chain, Vector2(-w * 0.3, 2), Vector2(-w * 0.72, -4.6))
+		_pen.draw_polyline(chain, INK, 2.8, true)
+		_pen.draw_polyline(chain, GOLD, 1.4, true)
+	if not has_tie:
+		_draw_neckerchief(IRISH_GREEN if rank != GangMember.Rank.CAPO else _color)
+	if not _member.is_don:   # gouden speldjes, evenveel als de strepen bij andere gangs
+		for i in range(rank - 1):
+			_box(Rect2(-w * 0.88, -15.4 + i * 3.8, w * 0.34, 2.2), GOLD, 1.2)
+
+func _draw_neckerchief(color: Color) -> void:
+	var cloth := PackedVector2Array([Vector2(-6, -25)])
+	_curve(cloth, Vector2(2, -20), Vector2(10, -25))
+	cloth.append_array([Vector2(8.6, -20.6), Vector2(4.8, -14), Vector2(1.4, -17), Vector2(-6, -21)])
+	_shape(cloth, color, 1.8)
+
+## Stof met een ruit of visgraat, uitgeknipt op de vorm van area
+func _draw_tweed(area: PackedVector2Array, color: Color, checked: bool) -> void:
+	var lines: Array[PackedVector2Array] = []
+	if checked:
+		for i in range(-3, 4):
+			lines.append(PackedVector2Array([Vector2(i * 6.0, -32), Vector2(i * 6.0, 6)]))
+			lines.append(PackedVector2Array([Vector2(-24, i * 6.0 - 12), Vector2(24, i * 6.0 - 12)]))
+	else:
+		for row in range(8):
+			var zigzag := PackedVector2Array()
+			for i in range(-6, 7):
+				zigzag.append(Vector2(i * 3.0, -26 + row * 4.0 + (i & 1) * 2.0))
+			lines.append(zigzag)
+	for line in lines:
+		for part in Geometry2D.intersect_polyline_with_polygon(line, area):
+			_pen.draw_polyline(part, _shade(color, 0.32) if checked else color.lightened(0.24), 0.9)
+
+## Wie van zichzelf niets op het hoofd draagt, doet dat ook hier niet. De Don draagt altijd een pet.
+func _wears_tweed_cap() -> bool:
+	return _member.is_don or _member.look.get("hat", 0) in [1, 2, 3, 4]
+
+## Ruime platte pet van acht banen, met een knoopje bovenop
+func _draw_tweed_cap() -> void:
+	var tweed := _color if _member.is_don else _pick(TWEEDS, "hat_color")
+	var peak := PackedVector2Array([Vector2(2, -9.4)])
+	_curve(peak, Vector2(14, -11.6), Vector2(21, -4.6))
+	_curve(peak, Vector2(20, -2.6), Vector2(16, -3.4))
+	_curve(peak, Vector2(9, -5.6), Vector2(2, -5.4))
+	_shape(peak, _shade(tweed, 0.28), 2.4)
+	var crown := PackedVector2Array([Vector2(-14, -5.4)])
+	_curve(crown, Vector2(-17.6, -15.4), Vector2(-7, -18.8))
+	_curve(crown, Vector2(3, -21.6), Vector2(12, -16.6))
+	_curve(crown, Vector2(18, -12.6), Vector2(16.4, -7))
+	_curve(crown, Vector2(8, -10.4), Vector2(0, -9.6))
+	_curve(crown, Vector2(-8, -9), Vector2(-13.9, -5.5))
+	_shape(crown, tweed)
+	_draw_tweed(crown, tweed, _member.is_don or _member.look.get("pants", 0) % 2 == 0)
+	for x: float in [-7.4, 7.4]:
+		var seam := PackedVector2Array([Vector2(0, -19.4)])
+		_curve(seam, Vector2(x * 0.8, -15.6), Vector2(x, -9.6))
+		_pen.draw_polyline(seam, _shade(tweed, 0.5), 1.1, true)
+	_oval(Vector2(0, -19.8), Vector2(1.9, 1.4), _shade(tweed, 0.2), 1.6)
+
+## Knuppel van sleedoorn met een dikke knop
+func _draw_blackthorn() -> void:
+	var stick := PackedVector2Array([Vector2(-6, 0), Vector2(8, -0.6), Vector2(22, 0.4)])
+	_pen.draw_round_line(stick, INK, 3.4 + LINE)
+	_pen.draw_round_line(stick, Color("4a2f1e"), 3.4)
+	_oval(Vector2(25, 0), Vector2(5.2, 4.6), Color("4a2f1e"), 2.4)
+	_pen.draw_line(Vector2(23.4, -2), Vector2(26.4, -2), Color("8a6040"), 1.2)
+
+# ---------- Miami Gangsters ----------
 
 const MIAMI_WHITE := Color("fbf6ec")
 const MIAMI_LEAF := Color("5fb3a8")

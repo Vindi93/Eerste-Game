@@ -489,6 +489,7 @@ func _stats_of(gang: Gang) -> Dictionary:
 	var owned := nodes.values().filter(func(n): return n.owner == gang)
 	return {
 		"name": gang.gang_name,
+		"short": GangType.short_title(gang.type),
 		"color": gang.color,
 		"alive": not members.is_empty(),
 		"troops": members.size(),
@@ -1372,7 +1373,7 @@ func _appoint_new_don(gang: Gang) -> void:
 	var old_rank := heir.rank
 	heir.set_rank(GangMember.Rank.DON)
 	print("New Don of ", gang.gang_name, ": ", heir.name)
-	var whose := "Your Don" if gang.is_player else "The Don of the %s" % gang.gang_name
+	var whose := "Your Don" if gang.is_player else "The Don of %s" % gang.name_with_the
 	var news := "%s has fallen.\n%s takes over as the new Don." % [whose, heir.name]
 
 	# Een Runner die al Soldier had mogen worden, telt mee. Anders blijft de plek leeg als de
@@ -1405,7 +1406,7 @@ func _disband(gang: Gang) -> void:
 	if gang.is_player:
 		lost_without_heir = true
 	else:
-		_notify("The Don of the %s has fallen, and they have no Capo to take over.\nThe gang is defeated." % gang.gang_name)
+		_notify("The Don of %s has fallen, and they have no Capo to take over.\nThe gang is defeated." % gang.name_with_the)
 
 func _gang_is_alive(gang: Gang) -> bool:
 	for n in nodes.values():
@@ -1502,7 +1503,7 @@ func _update_info() -> void:
 	if game_over or current_gang == null:
 		return
 	if not current_gang.is_player:
-		info_card.show_message("Please wait", "The %s are making a move." % current_gang.gang_name)
+		info_card.show_message("Please wait", "%s are making a move." % current_gang.name_with_the.capitalize())
 		return
 	var pos := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
 	if pos == Vector2i(-1, -1):

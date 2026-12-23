@@ -7,6 +7,7 @@ extends RefCounted
 ##
 ## stats = punten die elk nieuw lid erbij krijgt (een naam uit GangMember)
 ## club = eigen naam van de bende, met een eigen pictogram in BuildingIcon (hoeft niet)
+## short = naam voor waar weinig plaats is (hoeft niet)
 ## defect = kans (0 tot 1) dat na een verloren gevecht iemand overloopt naar de winnaar (hoeft niet)
 ## revenge = zoveel harder slaan vrienden in de buurt als er iemand valt (0.3 = 30%), REVENGE_TIME lang (hoeft niet)
 ## factors = waarmee prijzen, inkomsten en aantallen worden vermenigvuldigd, zie FACTORS
@@ -16,6 +17,7 @@ const BIKERS := "bikers"
 const SKINHEADS := "skinheads"
 const YAKUZA := "yakuza"
 const HOOLIGANS := "hooligans"
+const IRISH := "irish"
 const MIAMI := "miami"
 const CARTELS := "cartels"
 
@@ -52,8 +54,14 @@ const INFO := {
 		"stats": {"strength": 1},
 		"factors": {"weapon_cost": 0.5, "upgrade_cost": 1.4},
 	},
+	IRISH: {
+		"name": "The Irish", "club": "Copper Foxes", "color": Color("9c5f35"),
+		"motto": "Broke and outnumbered, and that is when they fight hardest.",
+		"stats": {"loyalty": 4},
+		"factors": {"start_money": 0.5},
+	},
 	MIAMI: {
-		"name": "Miami Vice", "club": "Flamingo Bay", "color": Color("f0609e"),
+		"name": "Miami Gangsters", "short": "Miami", "club": "Flamingo Bay", "color": Color("f0609e"),
 		"motto": "The best earners in the city, but nobody is loyal for long.",
 		"stats": {"loyalty": -4}, "defect": 0.5,
 		"factors": {"income": 1.5},
@@ -73,11 +81,15 @@ const FACTORS := {
 	"weapon_cost": ["Weapons cost %d%% more", "Weapons cost %d%% less", false],
 	"upgrade_cost": ["Building upgrades cost %d%% more", "Building upgrades cost %d%% less", false],
 	"start_troops": ["Starts with %d%% more troops", "Starts with %d%% fewer troops", true],
+	"start_money": ["Starts with %d%% more money", "Starts with %d%% less money", true],
 }
 const STAT_NAMES := {"max_health": "health"}   # de andere waarden heten in het spel hetzelfde
 
 static func title(type: String) -> String:
 	return INFO[type].name
+
+static func short_title(type: String) -> String:
+	return INFO.get(type, {}).get("short", "")
 
 ## Pictogram voor BuildingIcon
 static func icon(type: String) -> String:
