@@ -27,6 +27,10 @@ const FRONTS: Array[Color] = [Color("4a3f63"), Color("5a4054"), Color("3f4866"),
 const CURB_HEIGHT := 22.0
 const FRONT_WALL := 34.0   # hoogte van de muur onderaan, met de ingang erin
 
+# De tekeningen voor Style.GRITTY: een muur en een vloer per plek
+const PICTURES := "res://gritty/arena/%s_%s.webp"
+const PICTURE_SCALE := 1 / 1.5
+
 var _size: Vector2
 var _wall_height: float
 var _front: float   # waar de vloer aan de voorkant ophoudt
@@ -34,6 +38,8 @@ var road: Rect2   # alleen op straat, zie Street
 var _place: String
 var _floor_top: float
 var _pen := Pen.new()
+var _pictures := {}   # alleen in de stijl Style.GRITTY
+var lamps: Array[Vector2] = []   # voeten van de lantaarnpalen, die geven dan licht
 
 func _init(size: Vector2, wall_height: float, front: float, place := "") -> void:
 	_size = size
@@ -41,9 +47,16 @@ func _init(size: Vector2, wall_height: float, front: float, place := "") -> void
 	_front = front
 	_place = place
 	_floor_top = wall_height + CURB_HEIGHT + 2
+	if Style.is_gritty():
+		for part in ["wall", "floor"]:
+			_pictures[part] = load(PICTURES % ["street" if place == "" else place, part])
+		_pictures.sidewalk = load("res://gritty/arena/sidewalk.webp")
 
 func _draw() -> void:
 	_pen.clear()
+	if not _pictures.is_empty():
+		_draw_gritty()
+		return
 	var style: Array = STYLES[_place]
 	_pen.draw_rect(Rect2(Vector2.ZERO, _size), style[3])
 	match _place:
@@ -94,6 +107,82 @@ func _draw() -> void:
 			Building.CASINO: _draw_neon_sign()
 	_pen.draw_set_transform(Vector2.ZERO)
 	_pen.flush(self)
+
+# ---------- Ruwe stijl ----------
+
+func _draw_gritty() -> void:
+	draw_rect(Rect2(Vector2.ZERO, _size), Color("17181d"))
+	_repeat(_pictures.floor, _floor_top, _size.y)
+	if _place == "":
+		_draw_gritty_street()
+	_repeat(_pictures.wall, 0, _floor_top)
+	if _place not in ["", Building.FIGHT_CLUB]:
+		_draw_gritty_entrance()
+
+## Zet een tekening zo vaak naast elkaar tot het scherm vol is, om en om in spiegelbeeld. De
+## middelste staat in het midden. Is de hoogte groter dan de tekening, dan rekt die uit.
+func _repeat(picture: Texture2D, top: float, bottom: float) -> void:
+	var size := picture.get_size() * PICTURE_SCALE
+	var height := minf(bottom - top, size.y)
+	var source := Rect2(0, 0, picture.get_width(), height / PICTURE_SCALE)
+	var beside := ceili((_size.x - size.x) / 2 / size.x)
+	for i in range(-beside, beside + 1):
+		var part := Rect2(_size.x / 2 + (i - 0.5) * size.x, top, size.x, bottom - top)
+		if i % 2 != 0:
+			part = Rect2(part.end.x, top, -size.x, bottom - top)
+		draw_texture_rect_region(picture, part, source)
+
+func _draw_gritty_street() -> void:
+	for sidewalk in [[_floor_top, road.position.y], [road.end.y, _size.y]]:
+		_repeat(_pictures.sidewalk, sidewalk[0], sidewalk[1])
+	for y: float in [road.position.y, road.end.y]:   # stoepranden
+		draw_rect(Rect2(0, y - 6, _size.x, 12), Figure.INK)
+		draw_rect(Rect2(0, y - 4, _size.x, 8), Color("6b6e78"))
+		draw_rect(Rect2(0, y - 4, _size.x, 2), Color("9a9da8"))
+	for x in range(20, int(_size.x), 120):   # middenlijn
+		draw_rect(Rect2(x, road.get_center().y - 5, 64, 10), Color("8d897a", 0.8))
+	for lamp in lamps:
+		_glow(lamp, Vector2(150, 74), Color("ffb45c", 0.34))
+
+func _draw_gritty_entrance() -> void:
+	var half := Room.door_width_for(_size.x) / 2
+	var middle := _size.x / 2
+	_repeat(_pictures.sidewalk, _front, _size.y)
+	_glow(Vector2(middle, _front + 20), Vector2(half * 1.3, 90), Color("ffd9a0", 0.3))
+	draw_rect(Rect2(middle - half * 0.7, _front - 30, half * 1.4, 30), Figure.INK)   # deurmat
+	draw_rect(Rect2(middle - half * 0.7, _front - 30, half * 1.4, 30).grow(-2), Color("3a302c"))
+	draw_rect(Rect2(middle - half * 0.7, _front - 30, half * 1.4, 30).grow(-6), Color("5a4a40"), false, 1.5)
+	var colors: Array = STYLES[_place]
+	var wall: Color = colors[0].darkened(0.45)
+	for side in [-1.0, 1.0]:
+		var part := Rect2(0.0 if side < 0 else middle + half, _front, middle - half, FRONT_WALL)
+		draw_rect(part.grow_individual(0, 2, 0, 2), Figure.INK)
+		draw_rect(part, wall)
+		draw_rect(Rect2(part.position, Vector2(part.size.x, 9)), colors[2].darkened(0.35))
+		for x in range(int(part.position.x), int(part.end.x), 24):
+			draw_line(Vector2(x, _front + 11), Vector2(x, _front + FRONT_WALL), Color(Figure.INK, 0.4), 1.5)
+		var post := Rect2(middle + side * half - 8, _front - 26, 16, FRONT_WALL + 28)
+		draw_rect(post, Figure.INK)
+		draw_rect(post.grow(-2), colors[2].darkened(0.45))
+
+## Een zachte lichtvlek op de vloer
+func _glow(center: Vector2, radius: Vector2, color: Color) -> void:
+	var points := PackedVector2Array([center])
+	var colors := PackedColorArray([color])
+	var triangles := PackedInt32Array()
+	for ring in range(1, 5):   # het licht valt niet recht af, daarom een paar ringen
+		for i in range(24):
+			points.append(center + Vector2.from_angle(TAU * i / 24) * radius * ring / 4.0)
+			colors.append(Color(color, color.a * pow(1 - ring / 4.0, 1.6)))
+			var here := 1 + (ring - 1) * 24 + i
+			var next := 1 + (ring - 1) * 24 + (i + 1) % 24
+			if ring == 1:
+				triangles.append_array([0, here, next])
+			else:
+				triangles.append_array([here - 24, here, next, here - 24, next, next - 24])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), triangles, points, colors)
+
+# ---------- Klassieke stijl ----------
 
 ## De muur aan de voorkant met een open deur in het midden, en de stoep ervoor
 func _draw_entrance(style: Array) -> void:

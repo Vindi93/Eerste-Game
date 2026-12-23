@@ -35,7 +35,6 @@ const NEW_LAND_TURNS := 2       # veroverd gebied is nieuw in de beurt zelf en i
 const MAX_DETOUR := 4   # zoveel stappen mag het van de ene kant van een neutraal gebouw naar de andere zijn
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const SEA_MARGIN := 10.0        # het water loopt door tot vlak bij de strook en het kaartje
-const BACKGROUND := Color("ece7dc")
 # De namen en kleuren in spellen van voor de gangtypes. Nieuwe spellen gebruiken GangType.
 const GANG_COLORS := {
 	"Player": Color("28b3c4"), "Rivals": Color("df4a42"), "Shadows": Color("8d5fd3"),
@@ -140,8 +139,15 @@ func _fit_grid_to_screen() -> void:
 	var free_h := screen.y - TOP_MARGIN - BOTTOM_MARGIN
 	tile_size = int(min(free_w / grid_width, free_h / (grid_height + CityMap.COAST_WIDTH / 2)))
 	tile_size = clampi(tile_size, 24, 120)
-	RenderingServer.set_default_clear_color(BACKGROUND)
-	city_map = CityMap.new(grid_width, grid_height, tile_size, nodes.keys())
+	city_map = Style.new_map(grid_width, grid_height, tile_size, nodes.keys())
+	RenderingServer.set_default_clear_color(city_map.background)
+	if city_map.backdrop:
+		var backdrop := TextureRect.new()
+		backdrop.texture = city_map.backdrop
+		backdrop.stretch_mode = TextureRect.STRETCH_TILE
+		backdrop.size = screen
+		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(backdrop)
 	map_view = MapView.new(city_map, Rect2(0, TOP_MARGIN - SEA_MARGIN, screen.x, free_h + SEA_MARGIN * 2))
 	map_view.tapped.connect(_on_tile_tapped)
 	add_child(map_view)
@@ -1698,7 +1704,7 @@ func _show_game_over(text: String) -> void:
 	menu_button.visible = false
 	end_turn_button.visible = false
 	info_label.text = text
-	info_label.add_theme_color_override("font_color", CityMap.INK)
+	info_label.add_theme_color_override("font_color", city_map.title_color)
 	roster_button.visible = false
 	money_button.visible = false
 	info_card.show_message(text, "The city belongs to you." if text == "You won!"
@@ -1748,6 +1754,7 @@ func _update_tile_visual(pos: Vector2i) -> void:
 		"level": node.level,
 		"look": absi(hash([city_seed, pos.x, pos.y])),
 		"owner": node.owner.color if node.owner else Color.TRANSPARENT,
+		"gang": node.owner.type if node.owner else "",
 		"text": text,
 		"home": node.building == Building.VILLA and node.owner != null and node.owner.base_position == pos,
 		# Kroontje: hier staat de Don
@@ -1876,7 +1883,7 @@ func _show_turn() -> void:
 	viewed_pos = Vector2i(-1, -1)
 	_highlight_selection()
 	info_label.text = "Your turn" if current_gang.is_player else "Turn: " + current_gang.gang_name
-	info_label.add_theme_color_override("font_color", current_gang.color.lerp(CityMap.INK, 0.4))
+	info_label.add_theme_color_override("font_color", current_gang.color.lerp(city_map.title_color, 0.4 if city_map.title_color == CityMap.INK else 0.6))
 	end_turn_button.visible = current_gang.is_player
 	roster_button.visible = current_gang.is_player
 	money_button.visible = current_gang.is_player

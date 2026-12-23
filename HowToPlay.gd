@@ -72,11 +72,11 @@ func _fill() -> void:
 
 	box = _add_section("Reading the map")
 	_add_text(box, "Pinch with two fingers to zoom in or out, and drag to move the map. With a mouse, use the wheel to zoom.")
-	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A beige or green block has no owner yet.")
+	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A block without the color of a gang has no owner yet.")
 	_add_row(box, _make_tile({"bridge": true}, true), "The city is an island, and nobody can cross the water on foot. In most cities a river runs through the middle, and a bridge is the only way to the other side. You can own and guard a bridge like any other block.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The number is how many troops stand there.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark circle is a gang's own villa, where it started. If another gang takes it, the circle turns white and its money and new troops go to that gang.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark sign is a gang's own villa, where it started. If another gang takes it, the sign turns white and its money and new troops go to that gang.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
@@ -328,7 +328,7 @@ func _make_tile(values: Dictionary, on_water := false) -> Control:
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side in ["left", "right", "top", "bottom"]:
 		frame.add_theme_constant_override("margin_" + side, 10)
-	var map := CityMap.new(1, 1, TILE)
+	var map := Style.new_map(1, 1, TILE)
 	map.custom_minimum_size = map.size
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if on_water:

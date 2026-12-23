@@ -143,6 +143,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	ground.add_child(blood)
 	debris = Debris.new(ground.floor_rect(), _unit_scale)
 	ground.add_child(debris)
+	if Style.is_gritty():
+		blood.modulate = Color(0.62, 0.5, 0.52)   # donkerder, past bij het licht
 	if in_cage:
 		alarm = true
 		_spawn_in_cage(attacker, attackers, true)
@@ -151,6 +153,9 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		alarm = true   # op straat zie je elkaar aankomen
 		var street := Street.new(Rect2(0, TOP + 20, screen.x, screen.y - STREET_BOTTOM - TOP - 20), _unit_scale)
 		ground.road = street.road
+		for piece in street.furniture:
+			if piece.type == "lamp_post":
+				ground.lamps.append(piece.footprint.get_center())
 		_enter_room(street)
 		_spawn_on_street(street)
 	else:
