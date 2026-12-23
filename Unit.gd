@@ -654,6 +654,7 @@ func _fall_down() -> void:
 	tween.tween_callback(queue_free)
 
 func celebrate() -> void:
+	figure.modulate = Color.WHITE
 	figure.cheer()
 
 func _update_hp() -> void:

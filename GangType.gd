@@ -67,7 +67,7 @@ const INFO := {
 		"factors": {"income": 1.5},
 	},
 	CARTELS: {
-		"name": "Mexican Cartels", "club": "Hueso Blanco", "color": Color("f5cf2a"),
+		"name": "Mexican Cartels", "short": "Cartels", "club": "Hueso Blanco", "color": Color("f5cf2a"),
 		"motto": "The old guard from the border. Hurt one of them and the rest come for you.",
 		"stats": {}, "revenge": 0.3,
 		"factors": {"upgrade_cost": 1.3},
