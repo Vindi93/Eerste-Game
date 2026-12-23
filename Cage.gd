@@ -5,7 +5,7 @@ extends Node2D
 ## tekent de mat en het achterste gaas, front() en crowd() maken wat er voor en achter staat.
 
 const TOP := 345.0             # de vloer van de kooi begint hier...
-const BOTTOM := 270.0          # ...en eindigt zo ver boven de onderrand
+const BOTTOM := 215.0          # ...en eindigt zo ver boven de onderrand
 const SIDE := 34.0
 const CORNER := 0.2            # zo groot zijn de schuine hoeken, als deel van de breedte
 const FENCE := 96.0            # hoogte van het gaas achter

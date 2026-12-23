@@ -28,7 +28,14 @@ func _init(fight_club: FightClub, new_deal: FightClub.Deal, own_gang: Gang, scre
 		return
 	_fight_button = make_button("", func():
 		deal.teams[player] = picked
-		decided.emit(true), true, Figure.GOLD)
+		decided.emit(true), true, Figure.INK)
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Figure.GOLD.darkened(0.15) if state == "pressed" else Figure.GOLD
+		style.set_corner_radius_all(14)
+		_fight_button.add_theme_stylebox_override(state, style)
+	for state in ["font_hover_color", "font_pressed_color"]:
+		_fight_button.add_theme_color_override(state, Figure.INK)
 	_fight_button.custom_minimum_size.y = 100
 	_fight_button.add_theme_font_size_override("font_size", 28)
 	scroll.add_sibling(_fight_button)

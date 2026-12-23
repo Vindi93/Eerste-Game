@@ -81,7 +81,9 @@ func _draw() -> void:
 			Building.CAFE: _draw_bottles()
 			Building.SHOP: _draw_shelf()
 			Building.NIGHTCLUB: _draw_speaker()
-			Building.FIGHT_CLUB: _draw_poster()
+			Building.FIGHT_CLUB:
+				if side < 0:   # rechts staat het geld
+					_draw_poster()
 			Building.HARBOR: _draw_ship()
 			Building.CASINO: _draw_neon_sign()
 			_: _draw_street_lamp()

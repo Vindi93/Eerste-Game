@@ -34,6 +34,7 @@ const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger
 
 const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een overloper weer op
 
+const MOST_NAMES := 5
 const MAX_CAGE_SCALE := 1.8    # een duel in de fight club staat groot in beeld
 
 const SPEEDS: Array[int] = [1, 2, 4]
@@ -574,11 +575,10 @@ func _show_summary() -> bool:
 	box.z_index = 3
 	add_child(box)
 	if not fallen.is_empty():
-		var names := fallen.map(func(m): return m.short_name)
-		box.add_child(_make_summary_label("Fallen: " + ", ".join(names), Color(1, 0.6, 0.55)))
+		box.add_child(_make_summary_label("Fallen: " + _names_of(fallen, own), Color(1, 0.6, 0.55)))
 	var beaten := own.filter(func(m): return m.health > 0 and m.health <= limit_of(m)) if knockout > 0 else []
 	if not beaten.is_empty():
-		box.add_child(_make_summary_label("Knocked out: " + ", ".join(beaten.map(func(m): return m.short_name)), Color(1, 0.6, 0.55)))
+		box.add_child(_make_summary_label("Knocked out: " + _names_of(beaten, own), Color(1, 0.6, 0.55)))
 	if not risen.is_empty():
 		var names := risen.map(func(m): return "%s (%d)" % [m.short_name, m.level])
 		box.add_child(_make_summary_label("Leveled up: " + ", ".join(names), Color("ffd76a")))
@@ -593,7 +593,18 @@ func _show_summary() -> bool:
 	var enemies := _defenders if attacker_gang.is_player else _attackers
 	if enemies.any(func(m): return m.is_don and m.health <= 0):
 		box.add_child(_make_summary_label("The Don of %s has fallen!" % enemy.name_with_the, Color.WHITE))
+	if cage:   # anders valt de tekst weg tegen het publiek
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.08, 0.06, 0.1, 0.8)
+		for label in box.get_children():
+			label.add_theme_stylebox_override("normal", back)
 	return box.get_child_count() > 0
+
+## Namen achter elkaar. In de fight club is weinig plaats, daar wordt een lange rij een aantal.
+func _names_of(members: Array, everyone: Array) -> String:
+	if cage and members.size() > MOST_NAMES:
+		return "%d of your %d" % [members.size(), everyone.size()]
+	return ", ".join(members.map(func(m): return m.short_name))
 
 func _make_summary_label(text: String, color: Color) -> Label:
 	var label := Label.new()
