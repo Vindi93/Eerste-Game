@@ -97,6 +97,14 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 				canvas.draw_polyline([Vector2(0, 3), Vector2(3 * side, 5), Vector2(6.4 * side, 4.6)], hole, 1.2, true)
 				canvas.draw_colored_polygon([Vector2(2.8 * side, 5.2), Vector2(5 * side, 5.2), Vector2(3.9 * side, 2.4)], hole)
 			canvas.draw_colored_polygon([Vector2(-2.2, 0.4), Vector2(2.2, 0.4), Vector2(0, 3)], hole)
+		GangType.IRISH:   # vos
+			canvas.draw_colored_polygon([Vector2(-9.4, -10), Vector2(-3, -4.8), Vector2(3, -4.8), Vector2(9.4, -10), Vector2(9.8, -0.6),
+				Vector2(6.6, 3.4), Vector2(1.6, 9.6), Vector2(-1.6, 9.6), Vector2(-6.6, 3.4), Vector2(-9.8, -0.6)], color)
+			for side: int in [-1, 1]:
+				canvas.draw_colored_polygon([Vector2(8.2 * side, -7.4), Vector2(5 * side, -4.6), Vector2(8.4 * side, -2.6)], hole)
+				canvas.draw_colored_polygon([Vector2(2 * side, 1.4), Vector2(6 * side, -1.4), Vector2(5 * side, 1.6)], hole)
+				canvas.draw_polyline([Vector2(8.6 * side, 1.4), Vector2(4 * side, 4), Vector2(1.7 * side, 7.6)], hole, 0.9, true)
+			canvas.draw_circle(Vector2(0, 8.2), 1.5, hole, true, -1, true)
 		GangType.MIAMI:   # flamingo
 			canvas.draw_polyline([Vector2(-1.6, 2), Vector2(-1.6, 9.6), Vector2(1.6, 9.6)], color, 1.3, true)
 			canvas.draw_polyline([Vector2(0.6, 2), Vector2(3.6, 5), Vector2(-0.6, 6)], color, 1.2, true)

@@ -16,6 +16,7 @@ const BIKERS := "bikers"
 const SKINHEADS := "skinheads"
 const YAKUZA := "yakuza"
 const HOOLIGANS := "hooligans"
+const IRISH := "irish"
 const MIAMI := "miami"
 
 const INFO := {
@@ -49,6 +50,12 @@ const INFO := {
 		"stats": {"strength": 1},
 		"factors": {"weapon_cost": 0.5, "upgrade_cost": 1.4},
 	},
+	IRISH: {
+		"name": "The Irish", "club": "Copper Foxes", "color": Color("9c5f35"),
+		"motto": "Broke and outnumbered, and that is when they fight hardest.",
+		"stats": {"loyalty": 4},
+		"factors": {"start_money": 0.5},
+	},
 	MIAMI: {
 		"name": "Miami Gangsters", "short": "Miami", "club": "Flamingo Bay", "color": Color("f0609e"),
 		"motto": "The best earners in the city, but nobody is loyal for long.",
@@ -64,6 +71,7 @@ const FACTORS := {
 	"weapon_cost": ["Weapons cost %d%% more", "Weapons cost %d%% less", false],
 	"upgrade_cost": ["Building upgrades cost %d%% more", "Building upgrades cost %d%% less", false],
 	"start_troops": ["Starts with %d%% more troops", "Starts with %d%% fewer troops", true],
+	"start_money": ["Starts with %d%% more money", "Starts with %d%% less money", true],
 }
 const STAT_NAMES := {"max_health": "health"}   # de andere waarden heten in het spel hetzelfde
 
