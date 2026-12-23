@@ -20,6 +20,8 @@ const GUARD_TAKEN := 0.65         # deel van de schade dat aankomt bij wie voorz
 const LOYALTY_DAMAGE := 0.03      # verschil in schade per punt loyaliteit in de minderheid
 const FALL_BACK_HEALTH := 0.3     # onder dit deel van zijn gezondheid deinst iemand één keer terug
 const FALL_BACK_TIME := 2.0
+const REVENGE_RANGE := 160.0       # wie zo dichtbij een vriend ziet vallen, wil wraak (zie GangType)
+const REVENGE_TINT := Color(1.25, 0.8, 0.7)
 const NEVER_BACKS_OFF := 14       # vanaf deze loyaliteit blijft iemand altijd staan
 const PROP_RANGE := 170.0         # zo ver loopt iemand om voor een voorwerp
 const PROP_RANGE_HOLDING := 80.0  # of als hij voorzichtig vecht
@@ -66,6 +68,7 @@ var _circle := 1.0 if randf() < 0.5 else -1.0   # kant op waar het om de vijand 
 var _fall_back_left := 0.0
 var _has_fallen_back := false
 var _has_shouted := false
+var _revenge_left := 0.0          # zo lang slaat iemand nog harder om een gevallen vriend
 var _held: Prop = null            # voorwerp in de hand
 var _wanted: Prop = null          # voorwerp waar deze eenheid naartoe loopt
 var _streak := 0                  # kills in dit gevecht
@@ -118,6 +121,10 @@ func step(delta: float) -> void:
 	attack_cooldown = maxf(0, attack_cooldown - delta)
 	_route_wait -= delta
 	_fall_back_left = maxf(0, _fall_back_left - delta)
+	if _revenge_left > 0:
+		_revenge_left -= delta
+		if _revenge_left <= 0:
+			figure.modulate = Color.WHITE
 	_think_wait -= delta
 	var lost_target := target != null and (not is_instance_valid(target) or not target.is_alive)
 	if _think_wait <= 0 or lost_target:
@@ -491,6 +498,8 @@ func _damage_dealt(enemy: Unit) -> float:
 		factor *= Perk.LOYAL_DAMAGE
 	if member.has_perk(Perk.OPPORTUNIST) and (_is_distracted(enemy) or enemy.member.health_ratio() < 0.5):
 		factor *= Perk.OPPORTUNIST_DAMAGE
+	if _revenge_left > 0:
+		factor *= 1.0 + GangType.revenge(gang.type)
 	if battle.is_holding(gang):
 		factor *= clampf(1.0 + (member.loyalty - 10) * LOYALTY_DAMAGE, 0.7, 1.4)
 	return factor
@@ -596,6 +605,7 @@ func take_damage(amount: int) -> void:
 			var prop := _held
 			_hold(null)
 			battle.drop_prop(prop, position + Vector2(0, Figure.FEET * scale.y))
+		battle.call_for_revenge(self)
 		_fall_down()
 		return
 	figure.take_hit()
@@ -606,6 +616,14 @@ func take_damage(amount: int) -> void:
 			_has_fallen_back = true
 			_fall_back_left = FALL_BACK_TIME
 			shout("Cover me!")
+
+## Er viel een vriend. Wie dat van dichtbij ziet, slaat een tijdje harder en kleurt rood aan.
+func seek_revenge(fallen: Unit) -> void:
+	if not inside or _distance_to(fallen) > REVENGE_RANGE * scale.x:
+		return
+	_revenge_left = GangType.REVENGE_TIME
+	figure.modulate = REVENGE_TINT
+	shout("You will pay for %s!" % fallen.member.first_name)
 
 func _wants_to_fall_back() -> bool:
 	return member.loyalty < NEVER_BACKS_OFF and not member.has_perk(Perk.RECKLESS) and not battle.is_holding(gang) and not _alone

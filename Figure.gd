@@ -333,6 +333,9 @@ func _draw_body(base: Transform2D) -> void:
 	elif _is_miami():
 		coat = _miami_sleeve()
 		pants = _miami_pants()
+	elif _is_cartel():
+		coat = _cartel_coat()
+		pants = _cartel_pants()
 	elif _is_police():
 		coat = _police_sleeve()
 		pants = _police_pants()
@@ -366,8 +369,12 @@ func _draw_body(base: Transform2D) -> void:
 		_stamp("coat", body, _draw_coat_tails)
 	if _is_police() and _member.rank == Police.Rank.INSPECTOR:
 		_stamp("coat", body, _draw_inspector_tails)
+	if _is_cartel() and _member.is_don:
+		_stamp("coat", body, _draw_cape_back)
 	_draw_arm(body, Vector2(-w * 0.75, -SHOULDER + 3 + breath), back_hand, _shade(coat), skin, -1 if _cheering else 1)
 	_stamp("torso", body, _draw_torso.bind(coat))
+	if _is_cartel() and _member.is_don:
+		_stamp("cape", body, _draw_cape_front)
 	if _is_police():
 		_stamp(["label", _facing], body, _draw_police_label)
 	var wounds := _member.wounds()
@@ -445,6 +452,9 @@ func _draw_shoe() -> void:
 	if _is_miami():
 		_draw_miami_shoe()
 		return
+	if _is_cartel():
+		_draw_cowboy_boot(SNAKESKIN if _member.is_don else Color("ffd92e") if _member.speed >= 12 else CARTEL_BOOT, _member.is_don)
+		return
 	if _is_police():
 		_draw_police_shoe()
 		return
@@ -476,6 +486,8 @@ func _draw_arm(frame: Transform2D, shoulder: Vector2, hand: Vector2, sleeve: Col
 		_draw_shirt_arm(shoulder, elbow, hand, sleeve, skin)
 	elif _is_miami():
 		_draw_miami_arm(shoulder, elbow, hand, sleeve, skin)
+	elif _is_cartel():
+		_draw_cartel_arm(arm, sleeve, skin)
 	elif _is_police():
 		_draw_police_arm(shoulder, elbow, hand, sleeve, skin)
 	elif _member.is_don:
@@ -508,6 +520,9 @@ func _draw_torso(coat: Color) -> void:
 		return
 	if _is_miami():
 		_draw_miami_torso()
+		return
+	if _is_cartel():
+		_draw_cartel_torso(coat)
 		return
 	if _is_police():
 		_draw_uniform(coat)
@@ -562,6 +577,10 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		bare = hat == FanHat.NONE
 	elif _is_miami():
 		bare = not _wears_miami_hat()
+	elif _is_cartel():
+		bare = true   # de oude garde laat het haar zien, maar houdt het netjes
+		if hair == HAIR_COLORS[6]:   # geen roze
+			hair = HAIR_COLORS[0]
 	elif _is_police():
 		bare = _member.rank == Police.Rank.INSPECTOR   # die draagt nooit iets op het hoofd
 		if _wears_armor():   # onder de helm is geen haar te zien
@@ -590,8 +609,10 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		_curve(points, Vector2(3, 6), Vector2(-10.9, 1.1))
 		_shape(points, hair, 1.9)
 	_draw_face(skin, hair, hurt, open_mouth)
-	if beard == 1 and _is_biker():
+	if (beard == 1 and _is_biker()) or (beard == 3 and _is_cartel()):
 		_draw_horseshoe(hair)
+	elif beard == 1 and _is_cartel():
+		_draw_thick_mustache(hair)
 	elif beard == 1:   # snor
 		_box(Rect2(-2, 5, 10, 2.7), hair, 0)
 
@@ -599,6 +620,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		_draw_shaved_hair(skin, hair)
 	elif hair_style in [1, 3, 4, 5]:
 		_cap(12.5 if hair_style == 4 and bare else 11.8, hair)
+	elif hair_style == 2 and _is_cartel():
+		_draw_slick_hair(hair)
 	elif hair_style == 2 and bare:   # hanenkam
 		_shape(PackedVector2Array([Vector2(-9, -8), Vector2(-8, -20), Vector2(-2, -17), Vector2(2, -22),
 			Vector2(5, -16), Vector2(9, -17), Vector2(6, -9)]), hair)
@@ -612,6 +635,8 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		_draw_fan_hat(hat)
 	elif _is_miami():
 		_draw_miami_hat()
+	elif _is_cartel():
+		pass
 	elif _is_police():
 		_draw_police_hat()
 	else:
@@ -622,7 +647,9 @@ func _draw_head(skin: Color, hurt: bool, open_mouth: bool) -> void:
 		_pen.draw_circle(Vector2(15, 7), 1.6, Color("ff8a3a"))
 
 func _draw_face(skin: Color, hair: Color, hurt: bool, open_mouth: bool) -> void:
-	if _member.look.get("glasses", 0) == 1:   # zonnebril
+	if _is_cartel() and (_member.is_don or _member.look.get("glasses", 0) == 1):
+		_draw_aviators()
+	elif _member.look.get("glasses", 0) == 1:   # zonnebril
 		_pen.draw_rect(Rect2(-5, -3.5, 7, 5.5), INK)
 		_pen.draw_rect(Rect2(4, -3.5, 7, 5.5), INK)
 		_pen.draw_line(Vector2(-10, -3), Vector2(10, -3), INK, 1.6)
@@ -1444,9 +1471,12 @@ func _draw_open_jacket() -> void:
 
 ## Kogelvrij vest, onder het jasje of over het hemd
 func _draw_miami_vest() -> void:
-	var w := _half
-	var left := -w * 0.6 if not _wears_white_suit() else -2.4
-	var right := w * 0.65 if not _wears_white_suit() else 7.4
+	if _wears_white_suit():
+		_draw_vest_under(-2.4, 7.4)
+	else:
+		_draw_vest_under(-_half * 0.6, _half * 0.65)
+
+func _draw_vest_under(left: float, right: float) -> void:
 	_box(Rect2(left, -17, right - left, 16), Color("353b47"), 1.4)
 	_pen.draw_line(Vector2(3, -13), Vector2(3, -2), Color("6b7688"), 1.5)
 	_box(Rect2(left + 1.2, -8.6, right - left - 2.4, 5), Color("525c6d"), 1)
@@ -1483,6 +1513,9 @@ func _draw_miami_shoe() -> void:
 		for x: float in [-1.0, 1.7]:
 			_pen.draw_line(Vector2(x, -4.7), Vector2(x + 2.4, -1.2), _miami_pink(), 1.2)
 		return
+	_draw_cowboy_boot(SNAKESKIN if _member.is_don else Color("ffd92e") if fast else BOOT_BROWN, _member.is_don)
+
+func _draw_cowboy_boot(color: Color, snakeskin: bool) -> void:
 	var boot := PackedVector2Array([Vector2(-1.8, 0), Vector2(-5, 0), Vector2(-5.4, -13.4)])
 	_curve(boot, Vector2(-0.8, -9.6), Vector2(4, -13.4))
 	boot.append(Vector2(4.2, -6))
@@ -1490,15 +1523,15 @@ func _draw_miami_shoe() -> void:
 	boot.append(Vector2(10.6, 0))
 	boot.append(Vector2(1.4, 0))
 	boot.append(Vector2(-0.2, -1.4))
-	var color := SNAKESKIN if _member.is_don else Color("ffd92e") if fast else BOOT_BROWN
 	_shape(boot, color)
-	if _member.is_don:   # schubben van slangenleer
+	if snakeskin:   # schubben van slangenleer
 		for scale_at: Vector2 in [Vector2(-2.6, -8.6), Vector2(1.4, -8.4), Vector2(-0.6, -5.8), Vector2(-3.2, -3.4), Vector2(2.4, -3.4), Vector2(6, -2.2)]:
 			_pen.draw_colored_polygon(PackedVector2Array([scale_at + Vector2(-1.5, 0), scale_at + Vector2(0, -1.7), scale_at + Vector2(1.5, 0), scale_at + Vector2(0, 1.7)]), color.lightened(0.6))
 	else:
+		var stitch := INK if color.get_luminance() > 0.6 else color.lightened(0.4)
 		for y: float in [-8.8, -5.6]:   # stiksel
-			_pen.draw_line(Vector2(-3.2, y), Vector2(-0.6, y + 1.7), INK if fast else color.lightened(0.4), 1.1)
-			_pen.draw_line(Vector2(-0.6, y + 1.7), Vector2(2, y), INK if fast else color.lightened(0.4), 1.1)
+			_pen.draw_line(Vector2(-3.2, y), Vector2(-0.6, y + 1.7), stitch, 1.1)
+			_pen.draw_line(Vector2(-0.6, y + 1.7), Vector2(2, y), stitch, 1.1)
 
 ## Wie van zichzelf niets op het hoofd draagt, doet dat ook hier niet. De Don draagt altijd een cowboyhoed.
 func _wears_miami_hat() -> bool:
@@ -1538,6 +1571,150 @@ func _draw_cowboy_hat(color: Color, band: Color) -> void:
 	_curve(brim, Vector2(0, -0.8), Vector2(-12, -3.4))
 	_curve(brim, Vector2(-20, -5), Vector2(-21.4, -10.8))
 	_shape(brim, color)
+
+# ---------- Mexican Cartels ----------
+
+const CARTEL_POLO := Color("d8c08a")
+const CARTEL_LEATHER := Color("4a2f22")
+const CARTEL_SUEDE := Color("a8743f")
+const CARTEL_BLACK := Color("2b2a33")
+const CARTEL_WINE := Color("6e1f2a")
+const CARTEL_BOOT := Color("6b3f22")
+const CAMEL := Color("b08a58")
+const FUR := Color("5a3d26")
+const SHEARLING := Color("cdb58a")
+const CARTEL_SHIRTS := [Color("5a1f24"), Color("f3efe4"), Color("2b4a4a")]
+
+func _is_cartel() -> bool:
+	return _outfit == GangType.CARTELS
+
+## Een polo voor een Runner, daarboven een jas die per rang verschilt. De Don draagt een zijden hemd.
+func _cartel_coat() -> Color:
+	if _member.is_don:
+		return CARTEL_WINE
+	match _member.rank:
+		GangMember.Rank.RUNNER: return CARTEL_POLO
+		GangMember.Rank.SOLDIER: return CARTEL_LEATHER
+		GangMember.Rank.CAPO: return CARTEL_SUEDE
+	return CARTEL_BLACK
+
+func _cartel_pants() -> Color:
+	return CARTEL_BLACK if _member.is_don or _member.rank == GangMember.Rank.UNDERBOSS else _pick(JEANS, "pants")
+
+func _draw_cartel_torso(coat: Color) -> void:
+	var w := _half
+	var jacket := not _member.is_don and _member.rank > GangMember.Rank.RUNNER
+	_shape(_torso, coat, LINE * 1.5)
+	if jacket:
+		_draw_cartel_jacket(coat)
+	else:
+		_draw_cartel_shirt(coat)
+	for part in _torso_shade:
+		_pen.draw_colored_polygon(part, Color(_shade(coat, 1), 0.22))
+	if _member.is_don or _member.rank >= GangMember.Rank.CAPO:
+		_draw_gold_chain()
+	if jacket:   # gouden speldjes, evenveel als de strepen bij andere gangs
+		for i in range(_member.rank - 1):
+			_box(Rect2(-w * 0.88, -15.4 + i * 4, w * 0.34, 2.2), GOLD, 1.2)
+
+## Riem met een gouden gesp, bij de Don een grote
+func _draw_buckle(left: float, right: float) -> void:
+	_pen.draw_line(Vector2(left, 1.2), Vector2(right, 1.2), Color("3a2415"), 3.8)
+	_oval(Vector2(3, 0.8), Vector2(4.2, 3) if _member.is_don else Vector2(3.2, 2.3), GOLD, 1.2)
+
+## Hemd met open kraag
+func _draw_cartel_shirt(shirt: Color) -> void:
+	var w := _half
+	var top := -SHOULDER - 2.8
+	var opening := -12.0 if _member.is_don else -16.0
+	if _member.defense >= 12:
+		_draw_vest_under(-w * 0.6, w * 0.65)
+	else:
+		_pen.draw_line(Vector2(3.3, opening), Vector2(3.3, 1), _shade(shirt, 0.45), 1.1)
+	_shape(PackedVector2Array([Vector2(-3, top), Vector2(8.4, top), Vector2(3.4, opening)]), _pick(SKINS, "skin"), 1.1)
+	var collar := shirt.lightened(0.2)
+	_shape(PackedVector2Array([Vector2(-3.6, top), Vector2(-7, -19.4), Vector2(1.6, opening)]), collar, 1.2)
+	_shape(PackedVector2Array([Vector2(8.4, top), Vector2(11, -19.4), Vector2(4.8, opening)]), collar, 1.2)
+	_draw_buckle(-w * 0.82, w * 0.85)
+
+## Leren of suède jas die openhangt over een hemd
+func _draw_cartel_jacket(coat: Color) -> void:
+	var w := _half
+	var top := -SHOULDER - 2.8
+	var shirt := _pick(CARTEL_SHIRTS, "hat_color")
+	var collar := coat.lightened(0.2)
+	match _member.rank:
+		GangMember.Rank.SOLDIER:
+			shirt = Color("c9b48a")
+		GangMember.Rank.UNDERBOSS:
+			shirt = GangType.INFO[GangType.CARTELS].color
+			collar = SHEARLING
+	_on_torso(PackedVector2Array([Vector2(-3.6, -30), Vector2(9.4, -30), Vector2(8, 5), Vector2(-2.4, 5)]), shirt)
+	if _member.defense >= 12:
+		_draw_vest_under(-2.4, 7.8)
+	else:
+		if _member.rank == GangMember.Rank.SOLDIER:
+			for x: float in [-1, 1.8, 4.6, 7.2]:
+				_pen.draw_line(Vector2(x, -21), Vector2(x, 0), Color("8a5a3a"), 1)
+		for y: float in [-10, -6]:
+			_pen.draw_circle(Vector2(3.2, y), 0.8, INK)
+	_shape(PackedVector2Array([Vector2(-1.8, top), Vector2(8, top), Vector2(3.4, -14.4)]), _pick(SKINS, "skin"), 1.1)
+	_draw_buckle(-2.4, 8)
+	_pen.draw_line(Vector2(-3.4, -14), Vector2(-2.4, 2), INK, 1.7)
+	_pen.draw_line(Vector2(9, -14), Vector2(8, 2), INK, 1.7)
+	_shape(PackedVector2Array([Vector2(-3.6, top), Vector2(-9, -20.6), Vector2(-7.8, -16), Vector2(-3, -13)]), collar, 1.3)
+	_shape(PackedVector2Array([Vector2(8.8, top), Vector2(12.4, -20.6), Vector2(11.6, -16), Vector2(8.6, -13)]), collar, 1.3)
+	_box(Rect2(-w * 0.8, -6.6, w * 0.34, 4.8), coat.lightened(0.1), 1.1)   # zak
+
+func _draw_cartel_arm(arm: PackedVector2Array, sleeve: Color, skin: Color) -> void:
+	if _member.is_don or _member.rank > GangMember.Rank.RUNNER:
+		_stroke(arm, sleeve, _arm)
+		return
+	_stroke(arm, skin, _arm * 0.9)
+	_stroke(PackedVector2Array([arm[0], arm[0].lerp(arm[1], 0.72)]), sleeve, _arm)
+
+## De Don draagt een lange jas los over de schouders
+func _draw_cape_back() -> void:
+	var w := _half
+	_shape(PackedVector2Array([Vector2(-w * 1.05, -23), Vector2(-w * 1.5, 12), Vector2(0, 14.6), Vector2(w * 1.45, 12), Vector2(w * 1.15, -23)]), _shade(CAMEL, 0.4))
+
+func _draw_cape_front() -> void:
+	var w := _half
+	_shape(PackedVector2Array([Vector2(-w * 0.36, -24.6), Vector2(-w * 0.9, -24), Vector2(-w * 1.28, -18), Vector2(-w * 1.6, 12.4), Vector2(-w * 0.98, 14), Vector2(-w * 0.72, -8)]), CAMEL)
+	_shape(PackedVector2Array([Vector2(w * 0.8, -24), Vector2(w * 1.1, -23.4), Vector2(w * 1.36, -18), Vector2(w * 1.6, 12.4), Vector2(w * 1.1, 14), Vector2(w * 0.98, -9)]), CAMEL)
+	_shape(PackedVector2Array([Vector2(-w * 0.3, -25), Vector2(-w * 0.72, -23.6), Vector2(-w * 0.86, -9), Vector2(-w * 0.48, -13)]), FUR, 1.5)
+	_shape(PackedVector2Array([Vector2(w * 0.74, -24.4), Vector2(w * 1.06, -23), Vector2(w * 1.1, -9), Vector2(w * 0.82, -13)]), FUR, 1.5)
+
+## Strak naar achteren gekamd
+func _draw_slick_hair(hair: Color) -> void:
+	var points := PackedVector2Array([Vector2(-12, -1)])
+	_curve(points, Vector2(-14, -15), Vector2(-2, -16))
+	_curve(points, Vector2(8, -17), Vector2(11, -8.6))
+	_curve(points, Vector2(4, -8), Vector2(-2, -9.4))
+	_curve(points, Vector2(-8, -8), Vector2(-8.6, -1))
+	_shape(points, hair)
+	var shine := PackedVector2Array([Vector2(-8.6, -10)])
+	_curve(shine, Vector2(-2, -15), Vector2(6, -12.6))
+	_pen.draw_polyline(shine, hair.lightened(0.25), 1, true)
+
+func _draw_thick_mustache(hair: Color) -> void:
+	var points := PackedVector2Array([Vector2(-4.6, 9.4)])
+	_curve(points, Vector2(-1, 4), Vector2(3.4, 5.2))
+	_curve(points, Vector2(8, 4), Vector2(11, 9))
+	_curve(points, Vector2(7, 9), Vector2(3.4, 7.8))
+	_curve(points, Vector2(0, 9.4), Vector2(-4.5, 9.5))
+	_shape(points, hair, 1.2)
+
+## Pilotenbril met een gouden rand
+func _draw_aviators() -> void:
+	_pen.draw_line(Vector2(-10, -3.2), Vector2(-4, -3.2), INK, 1.4)
+	for x: float in [-5, 3.9]:
+		var glass := PackedVector2Array([Vector2(x, -4), Vector2(x + 7.3, -4)])
+		_curve(glass, Vector2(x + 7.4, 2.6), Vector2(x + 3.7, 2.8))
+		_curve(glass, Vector2(x + 0.2, 2.6), Vector2(x, -3.9))
+		_shape(glass, Color("5b3550"), 1.6)
+		_pen.draw_line(Vector2(x + 1.8, -2.2), Vector2(x + 3.4, -2.2), Color("f3b8d2"), 1)
+	_pen.draw_line(Vector2(-5, -4.2), Vector2(11.2, -4.2), GOLD, 1.2)
 
 # ---------- Politie ----------
 

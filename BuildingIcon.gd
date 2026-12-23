@@ -110,6 +110,20 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_circle(Vector2(4.6, -8), 2.3, color, true, -1, true)
 			canvas.draw_colored_polygon([Vector2(5.8, -9.6), Vector2(9.4, -7.8), Vector2(9, -4.6), Vector2(7.4, -6.6), Vector2(5.8, -6.4)], color)
 			canvas.draw_circle(Vector2(5, -8.4), 0.6, hole, true, -1, true)
+		GangType.CARTELS:   # stierenschedel
+			for side: int in [-1, 1]:
+				var horn := PackedVector2Array([Vector2(2 * side, -5.4)])
+				for i in range(1, 7):
+					horn.append(Vector2(2 * side, -5.4).bezier_interpolate(Vector2(7 * side, -4.4), Vector2(9 * side, -5.6), Vector2(9.4 * side, -10), i / 6.0))
+				for i in range(6, -1, -1):
+					horn.append(Vector2(2 * side, -1.4).bezier_interpolate(Vector2(8 * side, -0.4), Vector2(11 * side, -4), Vector2(9.4 * side, -10), i / 6.0 * 0.96))
+				canvas.draw_colored_polygon(horn, color)
+				canvas.draw_colored_polygon([Vector2(2.4 * side, -1.6), Vector2(6.8 * side, 0.4), Vector2(3.6 * side, 1.6)], color)   # oor
+			canvas.draw_colored_polygon([Vector2(-4, -5.6), Vector2(0, -6.8), Vector2(4, -5.6), Vector2(4.6, -0.6), Vector2(2.8, 3.4),
+				Vector2(2.8, 8.4), Vector2(0, 9.8), Vector2(-2.8, 8.4), Vector2(-2.8, 3.4), Vector2(-4.6, -0.6)], color)
+			for side: int in [-1, 1]:
+				canvas.draw_colored_polygon([Vector2(1.2 * side, -0.6), Vector2(3.8 * side, -2), Vector2(3.4 * side, 1), Vector2(1.7 * side, 1.4)], hole)
+				canvas.draw_colored_polygon([Vector2(0.5 * side, 8), Vector2(1.6 * side, 5.4), Vector2(1.9 * side, 8.1)], hole)
 		_:   # gewone huizen
 			canvas.draw_rect(Rect2(-7, -3, 6, 11), color)
 			canvas.draw_rect(Rect2(1, -8, 6, 16), color)
