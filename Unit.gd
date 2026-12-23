@@ -207,7 +207,8 @@ func wait_outside(way := Vector2.UP) -> void:
 
 func _enter(delta: float) -> void:
 	position += _way_in * ENTER_SPEED * delta
-	if battle.room.floor_rect.has_point(feet()):
+	# Waar een meubel staat loopt hij nog even door, anders zit hij daar vast
+	if battle.room.floor_rect.has_point(feet()) and battle.room.is_free(feet()):
 		inside = true
 		if battle.comes_as_crowd() and randf() < STUMBLE_CHANCE:
 			figure.take_hit()

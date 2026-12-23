@@ -13,12 +13,14 @@ const TRASH_CHANCE := 0.7
 const BIKE_CHANCE := 0.8
 const EDGE := 50.0             # aan de randen staat niets, daar komen de aanvallers binnen
 const STANDING_SPACE := 66.0   # zoveel ruimte houden de verdedigers rond zich
-const SQUAD := 3               # vanaf zoveel mensen per kant komt er een kant bij
+const SQUAD := 3               # vanaf zoveel mensen per kant komt er een kant bij...
+const MOST_GATES := 5          # ...tot zoveel
 const LINE_SPACE := Vector2(46, 50)   # afstand tussen aanvallers naast en achter elkaar
 
 # Het ene groepje komt wat later dan het andere, hoe groter hoe later. Kwamen ze allemaal tegelijk,
 # dan won een grote aanvallende bende bijna altijd.
 const SQUAD_DELAY := 40.0
+const SMALL_GANG := 8          # tot zoveel mensen komen ze wel tegelijk
 
 var road: Rect2
 
@@ -95,8 +97,8 @@ func around_middle(count: int) -> Array[Vector2]:
 ## Ze zijn verdeeld in groepjes die samen aankomen. De laatste staat achteraan.
 func ways_in(count: int) -> Array[Dictionary]:
 	var gates := _gates()
-	var used := clampi(count / SQUAD, 1, gates.size())
-	var delays: Array = gates.map(func(_gate): return randf() * SQUAD_DELAY * (count - used) / used * _scale)
+	var used := clampi(count / SQUAD, 1, MOST_GATES)
+	var delays: Array = gates.map(func(_gate): return randf() * SQUAD_DELAY * maxf(0, count - SMALL_GANG) / used * _scale)
 	var starts: Array[Dictionary] = []
 	for i in range(count):
 		var gate: Dictionary = gates[i % used]
@@ -108,8 +110,19 @@ func ways_in(count: int) -> Array[Dictionary]:
 		var side := (in_squad % across - (in_row - 1) / 2.0) * LINE_SPACE.x * _scale
 		var way: Vector2 = gate.way
 		var place: Vector2 = gate.place - way * ((60 + row * LINE_SPACE.y + randf() * 20) * _scale + delays[i % used])
-		starts.append({"place": place + way.orthogonal() * side, "way": way})
+		place += way.orthogonal() * side
+		if way == Vector2.UP:
+			place.x = _open_edge(place.x)
+		starts.append({"place": place, "way": way})
 	return starts
+
+## De dichtstbijzijnde plek aan de onderrand waar geen fiets of vuilbak staat
+func _open_edge(x: float) -> float:
+	for i in range(_grid.region.size.x * 2):
+		var other := x + ceili(i / 2.0) * (_cell if i % 2 == 0 else -_cell)
+		if other > floor_rect.position.x and other < floor_rect.end.x and is_free(Vector2(other, floor_rect.end.y)):
+			return other
+	return x
 
 ## De plekken waar een groepje binnenkomt, in de volgorde waarin ze gebruikt worden: eerst van
 ## twee kanten tegenover elkaar, dan ook van onderaan en schuin
