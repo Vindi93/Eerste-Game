@@ -13,6 +13,9 @@ extends Node2D
 ## Zonder animated staat het figuurtje stil (voor een portret). In een gevecht stuurt Unit
 ## het aan met walking, guard, look_towards(), punch(), take_hit(), dodge(), fall() en cheer().
 ##
+## In de stijl Style.GRITTY komt de tekening uit een plaatje, zie GrittyLook. Hier staat dan alleen
+## welke houding erbij hoort. De rest van dit bestand is de klassieke stijl.
+##
 ## Het midden ligt op (0, 0), het is ongeveer 44 breed en 64 hoog. Binnen de tekening is
 ## (0, 0) de grond tussen de voeten en kijkt het figuurtje altijd naar rechts.
 
@@ -71,6 +74,8 @@ const FALL_TIME := 0.4
 const BURST_TIME := 0.22
 const KNOCKOUT_TIME := 0.5
 const KNOCKOUT_WORDS := ["BAM!", "POW!", "WHAM!"]
+const GRITTY_HITS := ["punch", "hook", "kick"]   # klappen zonder slagwapen
+const WALK_FRAMES := 6
 
 var animated := false: set = _set_animated
 var frame_time := 1.0 / 24   # tijd tussen twee tekeningen, langer kost minder rekenkracht
@@ -80,6 +85,8 @@ var guard := false   # vuisten omhoog
 
 var _member: GangMember
 var _color: Color
+var _gritty: GrittyLook = null   # alleen in die stijl
+var _attack := "punch"          # hoe de laatste klap eruitziet, alleen in die stijl
 var _outfit := ""   # gangtype met eigen kleding, "" = gewone trui
 var _facing := 1.0
 
@@ -121,6 +128,7 @@ func _init() -> void:
 
 func show_member(member: GangMember, gang_color: Color, gang_type := "") -> void:
 	_member = member
+	_gritty = GrittyLook.create(member, gang_type) if Style.is_gritty() else null
 	_outfit = gang_type
 	_color = gang_color.lerp(Color("3a3a4a"), 0.2)   # iets zachter dan op de kaart
 	_half = remap(clampi(member.max_health, 70, 140), 70, 140, 7.5, 14.0)
@@ -141,6 +149,8 @@ func look_towards(direction_x: float) -> void:
 
 func punch() -> void:
 	_punch_time = 0.0
+	if _gritty:
+		_attack = "swing" if _swings() else GRITTY_HITS.pick_random()
 
 func take_hit() -> void:
 	_hit_time = 0.0
@@ -156,6 +166,8 @@ func fall() -> void:
 
 ## Waar het midden van iemand die gevallen is op de grond ligt, vanaf de voeten
 func fallen_middle() -> Vector2:
+	if _gritty:
+		return Vector2(_facing * _gritty.lying_middle() * scale.x, 2)
 	return Vector2(-_facing * 28 * scale.x, 5)
 
 func cheer(on := true) -> void:
@@ -278,6 +290,9 @@ func _joint(a: Vector2, b: Vector2, length_a: float, length_b: float, side: floa
 func _draw() -> void:
 	if _member == null:
 		return
+	if _gritty:
+		_draw_gritty()
+		return
 	# In een gevecht kan iemand een level stijgen of aanzien krijgen
 	var look := [_member.is_don, _member.rank, _member.reputation, _member.weapon, _member.speed >= 12, _member.defense >= 12]
 	if look != _parts_look:
@@ -295,6 +310,52 @@ func _draw() -> void:
 		_stamp("ground", ground, _draw_ground)
 	_draw_body(ground * Transform2D(-1.5 * _fall, Vector2(-8, -6) * _fall))
 	_pen.flush(self)
+
+# ---------- Ruwe stijl ----------
+
+func _draw_gritty() -> void:
+	var ground := Transform2D(0, Vector2(_facing, 1), 0, Vector2(0, FEET))
+	if not is_finite(_fall_time):
+		_pen.clear()
+		_pen.draw_set_transform_matrix(ground)
+		_draw_ground()
+		_pen.flush(self)
+	if _cheering:
+		ground.origin.y -= absf(sin(_time * 7)) * 5
+	_gritty.draw(self, _pose(), ground, held if held != "" else _weapon_drawing(), _member.wounds())
+	draw_set_transform(Vector2.ZERO)
+
+## De houding die nu te zien is, zie GrittyLook
+func _pose() -> String:
+	if is_finite(_fall_time):
+		return "fallA" if _fall_time < 0.12 else "fallB" if _fall_time < 0.28 else "down"
+	if _cheering:
+		return "cheer"
+	if _hit_time < HIT_TIME:
+		return "hit" if _hit_time < 0.16 else "stagger"
+	if _dodge_time < DODGE_TIME:
+		return "dodge"
+	if _punch_time < PUNCH_TIME:
+		# De klap komt meteen aan, daarom duurt het uithalen maar heel even
+		var ready: String = {"swing": "raise", "kick": "chamber"}.get(_attack, "windup")
+		if _punch_time < 0.05 or _punch_time > 0.22:
+			return ready
+		return "mid" if _attack == "swing" and _punch_time < 0.09 else _attack
+	if walking:
+		return "walk%d" % (posmod(int(_step / TAU * WALK_FRAMES), WALK_FRAMES))
+	return "idle" if guard else "stand"
+
+## Of een klap met dit wapen of voorwerp een zwaai is
+func _swings() -> bool:
+	return held != "" or _member.weapon in ["bat", "machete"]
+
+## Sommige gangs hebben hun eigen slagwapen
+func _weapon_drawing() -> String:
+	if _member.weapon == "machete" and _is_yakuza():
+		return "katana"
+	if _member.weapon == "bat" and _is_irish():
+		return "blackthorn"
+	return _member.weapon
 
 func _draw_ground() -> void:
 	# Schaduw in de bendekleur
@@ -1294,11 +1355,11 @@ func _draw_burst() -> void:
 	for i in range(18):
 		points.append(Vector2.from_angle(TAU * i / 18) * (14.0 if i % 2 else 23.0) * Vector2(1.25, 1))
 	_burst.draw_polyline(points + points.slice(0, 2), INK, 4, true)
-	_burst.draw_colored_polygon(points, Color("fff04a"))
+	_burst.draw_colored_polygon(points, Color("e8d9b0") if _gritty else Color("fff04a"))
 	if knockout:
 		var font := ThemeDB.fallback_font
 		_burst.draw_string(font, Vector2(-25, 5), _word, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, INK)
-		_burst.draw_string(font, Vector2(-25.6, 4.4), _word, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, Color("e2392e"))
+		_burst.draw_string(font, Vector2(-25.6, 4.4), _word, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, Color("a8160e") if _gritty else Color("e2392e"))
 
 # ---------- Mafia ----------
 

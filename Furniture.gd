@@ -4,6 +4,8 @@ extends Node2D
 ## Een meubel dat in de weg staat. Een nieuw meubel toevoegen: zet in SIZES hoeveel vloer het
 ## inneemt, teken het in _draw() en zet het in een groepje in Room.LAYOUTS.
 
+const WIDE := 240.0   # wat achterin de zaak staat, wordt zo breed als de zaal toelaat, zie Room
+
 # Breedte en diepte op de vloer
 const SIZES := {
 	"bar": Vector2(240, 24), "dining_table": Vector2(240, 30), "reception": Vector2(240, 26),
@@ -46,11 +48,20 @@ const STOCK := {
 	"arcade": {"kinds": ["can"], "every": 80.0, "height": 58.0},
 	"roulette": {"kinds": ["chips"], "every": 55.0, "height": 24.0},
 }
+# De tekeningen voor Style.GRITTY staan in res://gritty/furniture. Van sommige meubels zijn er
+# verschillende kleuren (naam met een nummer) of breedtes (naam met de breedte).
+const PICTURES := "res://gritty/furniture/"
+const PICTURE_SCALE := 1 / 2.6
+const PICTURE_WIDTHS := [220, 320]
+const COLORED := ["sofa", "beanbag", "car", "bike", "container", "container_stack"]
+const TINTS: Array[Color] = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")]
 const WOOD := Color("8a5a3a")
 const LIGHT_WOOD := Color("d8b88c")
 const STEEL := Color("70798a")
 const DARK := Color("2f3542")
 const GOODS := [Color("d8453e"), Color("e9b93a"), Color("4f86c6"), Color("62a85a"), Color("e8843a")]
+
+static var _corners := {}   # tekening -> linkerbovenhoek vanaf het midden van het stuk vloer
 
 var type: String
 var footprint: Rect2   # het stuk vloer dat bezet is, in het scherm
@@ -58,6 +69,9 @@ var _size: Vector2
 var _base: Rect2       # hetzelfde stuk vloer in de tekening
 var stock: Array[Dictionary] = []   # wat er nog op staat: het soort voorwerp en de plek op het blad
 var _tint: Color
+var _picture: Texture2D = null   # alleen in de stijl Style.GRITTY
+var _picture_corner: Vector2
+var _picture_size: Vector2
 var _facing := 1.0      # -1 = in spiegelbeeld, voor auto's en fietsen
 var _pen := Pen.new()
 
@@ -72,13 +86,31 @@ func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> voi
 	position = place - Vector2(0, Figure.FEET * unit_scale)
 	scale = Vector2.ONE * unit_scale
 	_base = Rect2(Vector2(0, Figure.FEET) - _size / 2, _size)
-	_tint = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")].pick_random()
+	_tint = TINTS.pick_random()
 	_facing = [-1.0, 1.0].pick_random()
 	if STOCK.has(type):
 		var goods: Dictionary = STOCK[type]
 		var count := maxi(1, int(_size.x / goods.every))
 		for i in range(count):
 			stock.append({"type": goods.kinds[i % goods.kinds.size()], "x": (i + 0.5) / count})
+	if Style.is_gritty():
+		_load_picture()
+
+func _load_picture() -> void:
+	var picture := type
+	var stretch := 1.0
+	if type in COLORED:
+		picture += str(TINTS.find(_tint))
+	elif SIZES[type].x == WIDE:
+		var width: int = PICTURE_WIDTHS[0] if _size.x < 265 else PICTURE_WIDTHS[1]
+		picture += str(width)
+		stretch = _size.x / width
+	_picture = load(PICTURES + picture + ".webp")
+	if _corners.is_empty():
+		_corners = load("res://gritty/furniture.json").data
+	var by := Vector2(stretch, 1) * PICTURE_SCALE
+	_picture_corner = Vector2(_corners[picture][0], _corners[picture][1]) * by
+	_picture_size = _picture.get_size() * by
 
 ## Iemand pakt dit voorwerp eraf
 func take(kind: String, x: float) -> void:
@@ -92,6 +124,9 @@ func reach_from(x: float, behind: bool) -> Vector2:
 
 func _draw() -> void:
 	_pen.clear()
+	if _picture:
+		_draw_picture()
+		return
 	var b := _base
 	var mid := b.get_center()
 	match type:
@@ -363,6 +398,16 @@ func _draw() -> void:
 		Prop.draw_prop(_pen, item.type)
 	_pen.draw_set_transform(Vector2.ZERO)
 	_pen.flush(self)
+
+func _draw_picture() -> void:
+	var flip := _facing if type in ["car", "bike"] else 1.0
+	draw_set_transform(_base.get_center(), 0, Vector2(flip, 1))
+	draw_texture_rect(_picture, Rect2(_picture_corner, _picture_size), false)
+	for item in stock:   # rechtop op het blad
+		var place := Vector2(lerpf(_base.position.x, _base.end.x, item.x), _base.get_center().y - STOCK[type].height)
+		draw_set_transform(place, -PI / 2, Vector2.ONE * 0.85)
+		GrittyLook.draw_prop(self, item.type)
+	draw_set_transform(Vector2.ZERO)
 
 func _container(base: Rect2, lift: float, color: Color) -> void:
 	var box := Rect2(base.position - Vector2(0, lift), base.size)

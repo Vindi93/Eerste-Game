@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://cobhb0ks8b3ob" path="res://MainMenu.gd" id="1_i26rj"]
 [ext_resource type="Script" path="res://SoundPanel.gd" id="sound_panel"]
+[ext_resource type="Script" path="res://StyleButtons.gd" id="style_buttons"]
 
 [node name="MainMenu" type="Control" unique_id=1347882999]
 layout_mode = 3
@@ -194,6 +195,10 @@ custom_minimum_size = Vector2(0, 60)
 max_value = 5.0
 value = 1.0
 
+[node name="Style" type="HBoxContainer" parent="NewGame"]
+layout_mode = 2
+script = ExtResource("style_buttons")
+
 [node name="Buttons" type="HBoxContainer" parent="NewGame"]
 layout_mode = 2
 theme_override_constants/separation = 20
@@ -238,6 +243,10 @@ horizontal_alignment = 1
 [node name="SoundPanel" type="VBoxContainer" parent="Settings"]
 layout_mode = 2
 script = ExtResource("sound_panel")
+
+[node name="Style" type="HBoxContainer" parent="Settings"]
+layout_mode = 2
+script = ExtResource("style_buttons")
 
 [node name="BackButton" type="Button" parent="Settings"]
 custom_minimum_size = Vector2(0, 110)

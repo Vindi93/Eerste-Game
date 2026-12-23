@@ -21,10 +21,15 @@ var _people: Array[Figure] = []
 var _rows: Array[Node2D] = []  # deze rijen wippen op en neer
 var _time := 0.0
 var _excited := 0.0
+var _pad := PAD            # kleur van de rand en de palen
+var _picture: Texture2D = null   # de mat, alleen in de stijl Style.GRITTY
 
 func _init(screen: Vector2) -> void:
 	rect = Rect2(SIDE, TOP, screen.x - SIDE * 2, screen.y - TOP - BOTTOM)
 	_corner = minf(rect.size.x, rect.size.y) * CORNER
+	if Style.is_gritty():
+		_pad = Color("8a2018")
+		_picture = load("res://gritty/arena/mat.webp")
 	_add_crowd(screen)
 
 ## De dichtstbijzijnde plek op de mat
@@ -78,13 +83,15 @@ func _add_crowd(screen: Vector2) -> void:
 			person.position = Vector2(x, 196 + y * 42 - Figure.FEET + randf_range(-5, 5))
 			var colors := GangType.INFO.values().map(func(info): return info.color)
 			person.show_member(GangMember.recruit([] as Array[String], randf() < 0.3), colors.pick_random())
-			person.modulate = Color(0.62, 0.6, 0.74).lerp(Color.WHITE, y * 0.12)   # in het halfdonker
+			person.modulate = (Color(0.7, 0.66, 0.8) if Style.is_gritty() else Color(0.62, 0.6, 0.74)).lerp(Color.WHITE, y * 0.12)   # in het halfdonker
 			person.look_towards(screen.x / 2 - x)
 			row.add_child(person)
 			_people.append(person)
 	for y in range(2):
 		var row := Backs.new(screen, screen.y - 128 + y * 62)
 		row.z_index = 2
+		if Style.is_gritty():
+			row.modulate = Color(0.55, 0.5, 0.6)
 		add_child(row)
 		_rows.append(row)
 
@@ -138,7 +145,19 @@ func _corners(area: Rect2, corner: float) -> PackedVector2Array:
 func _draw() -> void:
 	var pen := Pen.new()
 	pen.draw_colored_polygon(_corners(rect.grow(10), _corner + 6), Figure.INK)
-	pen.draw_colored_polygon(_corners(rect.grow(6), _corner + 4), PAD)
+	pen.draw_colored_polygon(_corners(rect.grow(6), _corner + 4), _pad)
+	if _picture:
+		pen.flush(self)
+		var mat := _corners(rect.grow(-5), _corner - 2)
+		var on_picture := PackedVector2Array()
+		for point in mat:
+			on_picture.append((point - rect.position) / rect.size)
+		draw_colored_polygon(mat, Color.WHITE, on_picture, _picture)
+	else:
+		_draw_mat(pen)
+	_draw_back_fence()
+
+func _draw_mat(pen: Pen) -> void:
 	pen.draw_colored_polygon(_corners(rect.grow(-5), _corner - 2), Color("d9d2c3"))
 	# Vuile plekken en het logo op de mat
 	for i in range(9):
@@ -153,7 +172,8 @@ func _draw() -> void:
 	pen.flush(self)
 	BuildingIcon.draw(self, Building.FIGHT_CLUB, middle, rect.size.x * 0.24, Color("cb8f80"), Color("d9d2c3"))
 
-	pen = Pen.new()
+func _draw_back_fence() -> void:
+	var pen := Pen.new()
 	var points := _corners(rect.grow(6), _corner + 4)
 	for i in range(5):
 		_fence(pen, points[i], points[i + 1], FENCE)
@@ -177,7 +197,7 @@ func front() -> Node2D:
 
 func _post(pen: Pen, foot: Vector2, height: float) -> void:
 	pen.draw_rect(Rect2(foot.x - 7, foot.y - height - 8, 14, height + 12), Figure.INK)
-	pen.draw_rect(Rect2(foot.x - 4.5, foot.y - height - 5.5, 9, height + 7), PAD)
+	pen.draw_rect(Rect2(foot.x - 4.5, foot.y - height - 5.5, 9, height + 7), _pad)
 
 func _fence(pen: Pen, a: Vector2, b: Vector2, height: float) -> void:
 	var up := Vector2(0, -height)

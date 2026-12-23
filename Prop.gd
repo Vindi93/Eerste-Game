@@ -69,6 +69,9 @@ func _init(prop_type: String) -> void:
 	hits_left = INFO[type].get("hits", 1)
 
 func _draw() -> void:
+	if Style.is_gritty():
+		GrittyLook.draw_prop(self, type)
+		return
 	var pen := Pen.new()
 	draw_prop(pen, type)
 	pen.flush(self)

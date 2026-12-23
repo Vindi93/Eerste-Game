@@ -211,7 +211,7 @@ static func make_row(member: GangMember, gang: Gang, name_perks := false) -> Pan
 	backdrop.size = Vector2(80, 112)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var backdrop_style := StyleBoxFlat.new()
-	backdrop_style.bg_color = BattleGround.STREET
+	backdrop_style.bg_color = Color("4b4a5c") if Style.is_gritty() else BattleGround.STREET
 	backdrop_style.set_corner_radius_all(8)
 	backdrop.add_theme_stylebox_override("panel", backdrop_style)
 	portrait.add_child(backdrop)
