@@ -47,6 +47,15 @@ const LAYOUTS := {
 	Building.NIGHTCLUB: {"back": "dj_booth", "open_center": true, "groups": [
 		[["high_table", Vector2.ZERO], ["stool", Vector2(-32, 6)], ["stool", Vector2(32, 6)]], LOUNGE,
 		[["speaker", Vector2.ZERO]], [["high_table", Vector2.ZERO], ["stool", Vector2(-32, 6)], ["stool", Vector2(32, 6)]]]},
+	Building.HARBOR: {"back": "crane", "groups": [
+		[["container", Vector2.ZERO]], [["crates", Vector2(-34, 6)], ["crates", Vector2(12, -8)], ["barrels", Vector2(46, 14)]],
+		[["container_stack", Vector2.ZERO]], [["forklift", Vector2(-14, 0)], ["crates", Vector2(44, 8)]], [["container", Vector2.ZERO]],
+		[["barrels", Vector2(-26, 0)], ["barrels", Vector2(22, 8)]]]},
+	Building.CASINO: {"back": "vault", "groups": [
+		[["roulette", Vector2.ZERO], ["stool", Vector2(-26, 38)], ["stool", Vector2(26, 38)]],
+		[["slot_machines", Vector2.ZERO]],
+		[["card_table", Vector2.ZERO], ["stool", Vector2(-30, 32)], ["stool", Vector2(0, 38)], ["stool", Vector2(30, 32)]],
+		[["cocktail_bar", Vector2.ZERO], ["stool", Vector2(-28, 28)], ["stool", Vector2(28, 28)]], [["slot_machines", Vector2.ZERO]], PLANTS]},
 }
 
 var floor_rect: Rect2

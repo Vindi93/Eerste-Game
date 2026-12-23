@@ -38,6 +38,28 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_colored_polygon([Vector2(-9, -8), Vector2(9, -8), Vector2(0, 2)], color)
 			canvas.draw_line(Vector2(0, 0), Vector2(0, 8), color, 2.4)
 			canvas.draw_line(Vector2(-5, 7.8), Vector2(5, 7.8), color, 2.4)
+		Building.HARBOR:   # anker
+			canvas.draw_arc(Vector2(0, -7), 2.3, 0, TAU, 16, color, 1.9, true)
+			canvas.draw_line(Vector2(0, -5), Vector2(0, 8.6), color, 2.6)
+			canvas.draw_line(Vector2(-4.6, -2), Vector2(4.6, -2), color, 2.4)
+			canvas.draw_arc(Vector2(0, 0.6), 7.8, 0.25, PI - 0.25, 16, color, 2.6, true)
+			for side: int in [-1, 1]:
+				canvas.draw_colored_polygon([Vector2(9.8 * side, 4.6), Vector2(8.4 * side, -1.6), Vector2(4.6 * side, 3)], color)
+		Building.CASINO:   # dobbelsteen
+			canvas.draw_set_transform(center, -0.2, Vector2.ONE * size / 20.0)
+			canvas.draw_rect(Rect2(-7.4, -6.4, 14.8, 12.8), color)
+			canvas.draw_rect(Rect2(-6.4, -7.4, 12.8, 14.8), color)
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				canvas.draw_circle(corner * 6.4, 1, color, true, -1, true)
+				canvas.draw_circle(corner * 3.8, 1.6, hole, true, -1, true)
+			canvas.draw_circle(Vector2.ZERO, 1.6, hole, true, -1, true)
+		CityPlan.BRIDGE:
+			canvas.draw_rect(Rect2(-10, 0, 20, 2.8), color)
+			for x: float in [-5, 5]:
+				canvas.draw_line(Vector2(x, -7.6), Vector2(x, 7), color, 2.2)
+			canvas.draw_arc(Vector2(0, -10.4), 6.4, 0.5, PI - 0.5, 12, color, 1.5, true)
+			for side: int in [-1, 1]:
+				canvas.draw_line(Vector2(5 * side, -7), Vector2(10 * side, 0), color, 1.5)
 		GangType.MAFIA:   # roos
 			canvas.draw_line(Vector2(0, 2), Vector2(0, 10), color, 1.6)
 			canvas.draw_colored_polygon([Vector2(0, 8), Vector2(3, 4.6), Vector2(7.6, 5), Vector2(4.8, 8.4)], color)

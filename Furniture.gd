@@ -15,6 +15,10 @@ const SIZES := {
 	"bench_press": Vector2(76, 36), "treadmill": Vector2(34, 58), "punching_bag": Vector2(34, 16), "weight_stack": Vector2(34, 22),
 	"bed": Vector2(74, 32), "cabinet": Vector2(20, 14), "screen": Vector2(90, 8), "waiting_chairs": Vector2(96, 16),
 	"shelf": Vector2(112, 22), "freezer": Vector2(100, 34), "crates": Vector2(36, 24), "speaker": Vector2(42, 24),
+	"crane": Vector2(240, 30), "container": Vector2(116, 34), "container_stack": Vector2(116, 34), "barrels": Vector2(40, 22),
+	"forklift": Vector2(62, 28),
+	"vault": Vector2(240, 28), "roulette": Vector2(110, 42), "card_table": Vector2(92, 36), "slot_machines": Vector2(112, 22),
+	"cocktail_bar": Vector2(104, 24),
 }
 const WOOD := Color("8a5a3a")
 const LIGHT_WOOD := Color("d8b88c")
@@ -228,7 +232,133 @@ func _draw() -> void:
 			for y in [18, 50]:
 				_oval(Vector2(mid.x, b.end.y - y), Vector2(14, 14) if y == 18 else Vector2(9, 9), Color("6b6480"))
 				_pen.draw_circle(Vector2(mid.x, b.end.y - y), 5, Color("c23b9a"))
+		"crane": _draw_crane(b)
+		"container":
+			_container(b, 0, _tint)
+		"container_stack":
+			_container(b, 0, _tint.darkened(0.1))
+			_container(b.grow_individual(-5, 0, 5, 0), 37, GOODS[int(absf(b.size.x + _tint.r * 100)) % GOODS.size()])
+		"barrels":
+			for barrel: Vector2 in [Vector2(-10, -4), Vector2(10, 3)]:
+				var color := Color("4f86c6") if barrel.x < 0 else Color("d8453e")
+				var foot := mid + barrel
+				_oval(foot, Vector2(10, 5), color)
+				_rect(Rect2(foot.x - 10, foot.y - 28, 20, 28), color)
+				for y in [-10, -20]:
+					_pen.draw_line(foot + Vector2(-10, y), foot + Vector2(10, y), color.darkened(0.3), 2)
+				_oval(foot - Vector2(0, 28), Vector2(10, 5), color.lightened(0.2))
+		"forklift":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			_rect(Rect2(b.end.x - 20, b.end.y - 5, 22, 4), STEEL)   # vorken
+			_rect(Rect2(b.end.x - 24, b.end.y - 64, 5, 62), DARK)
+			_block(Rect2(b.position.x, b.position.y, b.size.x - 26, b.size.y - 4), 24, 20, Color("f2c23a"), Color("e0a526"))
+			_rect(Rect2(b.position.x + 10, b.position.y - 30, 14, 14), DARK)   # stoel
+			for x in [b.position.x + 2, b.end.x - 32]:
+				_rect(Rect2(x, b.end.y - 62, 4, 42), DARK)
+			_rect(Rect2(b.position.x, b.end.y - 66, b.size.x - 25, 6), Color("e0a526"))
+			for x in [b.position.x + 9, b.end.x - 33]:
+				_oval(Vector2(x, b.end.y - 4), Vector2(8, 8), Color("14121a"))
+				_pen.draw_circle(Vector2(x, b.end.y - 4), 3, STEEL)
+		"vault": _draw_vault(b)
+		"roulette":
+			_legs(b, 18)
+			_block(b, 24, 10, WOOD, Color("5c3626"))
+			_pen.draw_rect(Rect2(b.position - Vector2(0, 24), b.size).grow(-4), Color("2f7a50"))
+			for i in range(12):   # het veld met de nummers
+				_pen.draw_rect(Rect2(mid.x - 4 + i % 6 * 9, mid.y - 36 + i / 6 * 12, 7, 9), Color("c2343a") if (i + i / 6) % 2 == 0 else Color("1b1822"))
+			var wheel := Vector2(b.position.x + 26, mid.y - 26)
+			_oval(wheel, Vector2(20, 14), WOOD)
+			_pen.draw_set_transform(wheel, 0, Vector2(1, 0.7))
+			for i in range(12):
+				var from := i * TAU / 12
+				_pen.draw_colored_polygon([Vector2.ZERO, Vector2.from_angle(from) * 16, Vector2.from_angle(from + TAU / 12) * 16],
+					Color("c2343a") if i % 2 == 0 else Color("1b1822"))
+			_pen.draw_circle(Vector2.ZERO, 6, Figure.GOLD)
+			_pen.draw_set_transform(Vector2.ZERO)
+			_pen.draw_circle(wheel + Vector2(11, -3), 2, Color.WHITE)
+		"card_table":
+			_rect(Rect2(mid.x - 5, mid.y - 18, 10, 24), DARK)
+			_oval(mid + Vector2(0, 7), Vector2(20, 7), DARK)
+			_oval(mid - Vector2(0, 18), Vector2(48, 21), Color("5c3626"))
+			_oval(mid - Vector2(0, 23), Vector2(48, 21), WOOD)
+			_pen.draw_set_transform(mid - Vector2(0, 23), 0, Vector2(1, 0.42))
+			_pen.draw_circle(Vector2.ZERO, 42, Color("2f7a50"))
+			_pen.draw_set_transform(Vector2.ZERO)
+			for i in range(3):
+				_rect(Rect2(mid.x - 30 + i * 24, mid.y - 24 + i % 2 * 5, 7, 9), Color.WHITE)
+				_rect(Rect2(mid.x - 21 + i * 24, mid.y - 22 + i % 2 * 5, 7, 9), Color.WHITE)
+				_oval(Vector2(mid.x - 18 + i * 18, mid.y - 33), Vector2(4, 3), [Color("c2343a"), Figure.GOLD, Color("3a6ea8")][i])
+		"slot_machines":
+			for i in range(4):
+				var machine := Rect2(b.position.x + i * 28, b.position.y, 25, b.size.y)
+				var color: Color = [Color("c2343a"), Color("8a5fb0")][i % 2]
+				_block(machine, 60, 60, color.lightened(0.2), color)
+				var left := machine.position.x
+				_rect(Rect2(left + 3, b.end.y - 57, 19, 8), Figure.GOLD)
+				_rect(Rect2(left + 3, b.end.y - 44, 19, 13), Color.WHITE)
+				for reel in range(3):
+					_pen.draw_circle(Vector2(left + 6.5 + reel * 6, b.end.y - 37.5), 2.3, GOODS[(i + reel * 2) % GOODS.size()])
+				_rect(Rect2(left + 5, b.end.y - 14, 15, 6), DARK)
+				_pen.draw_line(Vector2(left + 26, b.end.y - 28), Vector2(left + 26, b.end.y - 42), STEEL, 2.5)
+				_pen.draw_circle(Vector2(left + 26, b.end.y - 43), 3, Color("d8453e"))
+		"cocktail_bar":
+			_block(b, 36, 36, Color("3a2530"), Color("6b2440"))
+			_pen.draw_line(Vector2(b.position.x, b.end.y - 9), Vector2(b.end.x, b.end.y - 9), Figure.GOLD, 2.5)
+			for i in range(5):
+				var x := b.position.x + 10 + i * 20
+				if i % 2 == 0:
+					_rect(Rect2(x, b.position.y - 46, 6, 20), [Color("4f9a5b"), Color("b5533c"), Color("e9b93a")][i / 2])
+				else:   # cocktailglas
+					_pen.draw_colored_polygon([Vector2(x - 3, b.position.y - 38), Vector2(x + 9, b.position.y - 38), Vector2(x + 3, b.position.y - 30)], Color("ff9ac0"))
+					_pen.draw_line(Vector2(x + 3, b.position.y - 30), Vector2(x + 3, b.position.y - 23), Color.WHITE, 2)
 	_pen.flush(self)
+
+func _container(base: Rect2, lift: float, color: Color) -> void:
+	var box := Rect2(base.position - Vector2(0, lift), base.size)
+	_block(box, 38, 38, color.lightened(0.2), color)
+	for x in range(int(box.position.x) + 8, int(box.end.x) - 26, 9):   # ribbels
+		_pen.draw_line(Vector2(x, box.end.y - 34), Vector2(x, box.end.y - 4), color.darkened(0.22), 2.5)
+	for x in [box.end.x - 24, box.end.x - 12]:   # deuren
+		_pen.draw_rect(Rect2(x, box.end.y - 35, 10, 32), color.darkened(0.12))
+		_pen.draw_line(Vector2(x + 5, box.end.y - 33), Vector2(x + 5, box.end.y - 5), Color.WHITE, 1.5)
+
+## Een kraan die op rails staat en een container optilt
+func _draw_crane(b: Rect2) -> void:
+	var yellow := Color("f2c23a")
+	_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+	var top := b.end.y - 88
+	for x in [b.position.x + 4, b.end.x - 14]:
+		_rect(Rect2(x, top, 10, 86), yellow)
+		_rect(Rect2(x - 5, b.end.y - 8, 20, 8), DARK)
+	_rect(Rect2(b.position.x - 6, top - 8, b.size.x + 12, 11), yellow)
+	for x in range(int(b.position.x), int(b.end.x) - 8, 18):
+		_pen.draw_line(Vector2(x, top + 2), Vector2(x + 9, top - 7), Color("b98a1c"), 2)
+	var hook := b.position.x + b.size.x * 0.4
+	_rect(Rect2(hook - 13, top - 3, 26, 12), DARK)
+	for side: int in [-1, 1]:
+		_pen.draw_line(Vector2(hook, top + 9), Vector2(hook + 38 * side, b.end.y - 54), Figure.INK, 2)
+	_container(Rect2(hook - 50, b.position.y, 100, 12), 6, Color("c2473f"))
+	_container(Rect2(b.end.x - 74, b.position.y, 56, b.size.y - 4), 0, Color("4a6f9c"))
+
+## De kassa met in het midden de deur van de kluis
+func _draw_vault(b: Rect2) -> void:
+	_block(b, 36, 36, Color("e6cf9a"), Color("6b2440"))
+	var mid := b.get_center()
+	for x in range(int(b.position.x) + 10, int(b.end.x) - 10, 22):   # tralies voor de kassa
+		if absf(x - mid.x) > 40:
+			_pen.draw_line(Vector2(x, b.position.y - 66), Vector2(x, b.position.y - 32), Figure.GOLD, 2.5)
+	for side: int in [-1, 1]:
+		var from := mid.x + 40 if side > 0 else b.position.x
+		_rect(Rect2(from, b.position.y - 70, b.size.x / 2 - 40, 6), Figure.GOLD)
+		for i in range(3):   # stapels geld
+			_rect(Rect2(mid.x + side * (56 + i * 16) - 6, b.position.y - 34 - i % 2 * 3, 12, 8 + i % 2 * 3), Color("62a85a"))
+	_rect(Rect2(mid.x - 36, b.end.y - 80, 72, 80), STEEL)
+	_oval(Vector2(mid.x, b.end.y - 40), Vector2(30, 30), Color("9aa4b4"))
+	_oval(Vector2(mid.x, b.end.y - 40), Vector2(22, 22), Color("c3cad3"))
+	for i in range(3):
+		var arm := Vector2.from_angle(i * PI / 3 + 0.3) * 15
+		_pen.draw_line(Vector2(mid.x, b.end.y - 40) - arm, Vector2(mid.x, b.end.y - 40) + arm, DARK, 3)
+	_pen.draw_circle(Vector2(mid.x, b.end.y - 40), 5, Figure.GOLD)
 
 func _draw_bar(b: Rect2) -> void:
 	_block(b, 38, 38, LIGHT_WOOD, WOOD)

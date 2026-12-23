@@ -72,6 +72,7 @@ func _fill() -> void:
 
 	box = _add_section("Reading the map")
 	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A beige or green block has no owner yet.")
+	_add_row(box, _make_tile({"bridge": true}, true), "The city is an island, and nobody can cross the water on foot. In most cities a river runs through the middle, and a bridge is the only way to the other side. You can own and guard a bridge like any other block.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The number is how many troops stand there.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark circle is a gang's own villa, where it started. If another gang takes it, the circle turns white and its money and new troops go to that gang.")
@@ -86,6 +87,7 @@ func _fill() -> void:
 	for type in Building.INFO:
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
 	_add_text(box, "Every gang starts with one villa. Each villa earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy villa and you get its money and troops as well as your own, while your enemy gets none.")
+	_add_text(box, "A city has only one harbor and one casino. The harbor is always by the water and earns the same every turn. The casino is near the center and depends on luck: most nights are normal, some are bad, and about 1 in %d is a jackpot." % roundi(1 / Building.CASINO_NIGHTS[-1][0]))
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed, defense or agility, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
 	_add_text(box, "At the nightclub, people get noticed. Whoever arrived first gains 1 aura per turn, or 2 with a charisma of %d or more. An upgrade makes room for more people and raises the limit: %d, %d or %d aura. More than that must be earned in battle." % ([GangMember.HIGH_CHARISMA] + Building.CLUB_MAX_AURA))
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
@@ -282,7 +284,7 @@ func _add_point(box: Control, text: String) -> void:
 	_add_row(box, dot, text)
 
 ## Een blok zoals op de kaart, zie CityMap.DEFAULTS voor wat je kunt instellen
-func _make_tile(values: Dictionary) -> Control:
+func _make_tile(values: Dictionary, on_water := false) -> Control:
 	# De rand steekt iets buiten het blok, daarom een kader met wat ruimte eromheen
 	var frame := MarginContainer.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -290,6 +292,8 @@ func _make_tile(values: Dictionary) -> Control:
 		frame.add_theme_constant_override("margin_" + side, 10)
 	var map := CityMap.new(1, 1, TILE)
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if on_water:
+		map.sea = Rect2(0, 0, TILE, TILE)
 	map.change(Vector2i.ZERO, {"look": 1}.merged(values, true))
 	frame.add_child(map)
 	return frame

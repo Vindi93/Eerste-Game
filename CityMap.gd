@@ -17,7 +17,13 @@ const PARK := Color("cfdcb9")
 const TREE := Color("bccda3")
 const RED_CROSS := Color("d8383a")
 const HURT := Color("ff6a5c")
-const SIDES := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+const SIDES := CityPlan.SIDES
+const SEA := Color("9cc4d3")
+const SHALLOWS := Color("b4d5df")   # ondiep water langs de kust
+const WAVE := Color("83b1c3")
+const QUAY := Color("7f8a90")
+const COAST_WIDTH := 0.62           # dikte van de lijn van het ondiepe water, in blokken
+const DECK := Color("cdb18a")       # wegdek van een brug
 
 # Daken per soort blok: x, y, breedte en hoogte als deel van het blok
 const ROOFS := [
@@ -30,6 +36,7 @@ const TREES := [Vector2(0.3, 0.34), Vector2(0.68, 0.3), Vector2(0.5, 0.7)]
 const DEFAULTS := {
 	"building": "",             # zie Building, leeg = gewone huizen
 	"level": 1,                 # level van het gebouw, vanaf 2 staan er zoveel stippen bij
+	"bridge": false,            # een brug, met links en rechts of boven en onder land
 	"look": 0,                  # willekeurig getal dat bepaalt welke huizen er staan
 	"owner": Color.TRANSPARENT, # kleur van de eigenaar, doorzichtig = van niemand
 	"text": "",                 # aantal troepen
@@ -40,10 +47,12 @@ const DEFAULTS := {
 }
 
 var tile_size := 48.0
+var sea := Rect2()             # waar het water rond de stad te zien is, leeg = geen water
 var _blocks: Dictionary = {}   # positie -> eigenschappen, zie DEFAULTS
 var _font := FontVariation.new()
 
-func _init(columns: int, rows: int, block_size: float) -> void:
+## Zonder tiles is de hele rechthoek stad, anders alleen die plekken en is de rest water
+func _init(columns: int, rows: int, block_size: float, tiles := []) -> void:
 	tile_size = block_size
 	size = Vector2(columns, rows) * block_size
 	custom_minimum_size = size
@@ -51,7 +60,8 @@ func _init(columns: int, rows: int, block_size: float) -> void:
 	_font.variation_embolden = 0.7
 	for x in range(columns):
 		for y in range(rows):
-			_blocks[Vector2i(x, y)] = DEFAULTS.duplicate()
+			if tiles.is_empty() or Vector2i(x, y) in tiles:
+				_blocks[Vector2i(x, y)] = DEFAULTS.duplicate()
 
 ## Past alleen de genoemde eigenschappen aan (zie DEFAULTS), en tekent alleen opnieuw als dat nodig is
 func change(pos: Vector2i, values: Dictionary) -> void:
@@ -70,18 +80,20 @@ func _gui_input(event: InputEvent) -> void:
 # ---------- Tekenen ----------
 
 func _draw() -> void:
-	var edge := tile_size * 0.12
-	_box(Rect2(Vector2.ZERO, size).grow(edge), STREET, tile_size * 0.3)
-
-	var owners := {}
-	for block in _blocks.values():
-		if block.owner.a > 0:
-			owners[block.owner] = true
-	var borders := {}
-	for color in owners:
-		borders[color] = _draw_territory(color)
+	_draw_land()
+	# Een brug hoort niet bij het vlak van een bende, die krijgt zelf de kleur van de eigenaar
+	var areas := {}   # kleur -> de blokken van die bende
 	for pos in _blocks:
-		_draw_block(pos, _blocks[pos])
+		if _blocks[pos].owner.a > 0 and not _blocks[pos].bridge:
+			areas.get_or_add(_blocks[pos].owner, {})[pos] = true
+	var borders := {}
+	for color in areas:
+		borders[color] = _draw_area(areas[color], color.lerp(Color.WHITE, 0.18))
+	for pos in _blocks:
+		if _blocks[pos].bridge:
+			_draw_bridge(pos, _blocks[pos])
+		else:
+			_draw_block(pos, _blocks[pos])
 	for color in borders:
 		for line in borders[color]:
 			draw_polyline(line, color.lerp(INK, 0.38), tile_size * 0.09, true)
@@ -98,6 +110,47 @@ func _box(rect: Rect2, color: Color, radius: float, line := 0.0, line_color := C
 		style.border_color = line_color
 		style.set_border_width_all(maxi(1, roundi(line)))
 	draw_style_box(style, rect)
+
+## Het water met daarin de stad. De straat steekt overal een stukje buiten de blokken.
+func _draw_land() -> void:
+	if sea.has_area():
+		draw_rect(sea, SEA)
+		_draw_waves()
+	var land := {}
+	for pos in _blocks:
+		if not _blocks[pos].bridge:
+			land[pos] = true
+	# Eerst de dikke lijnen van de kust, met het land eroverheen. Wat je ziet, valt buiten de blokken.
+	var coast := _draw_area(land, STREET)
+	if sea.has_area():
+		for edge in [[COAST_WIDTH, SHALLOWS], [0.36, QUAY]]:
+			for line in coast:
+				draw_polyline(line, edge[1], tile_size * edge[0], true)
+		_draw_area(land, STREET)
+	for line in coast:
+		draw_polyline(line, STREET, tile_size * 0.24, true)
+
+func _draw_waves() -> void:
+	var step := Vector2(92, 58)
+	for y in range(int(sea.size.y / step.y)):
+		for x in range(int(sea.size.x / step.x) + 1):
+			# Steeds op dezelfde plek, maar niet in nette rijen
+			var place := sea.position + step * Vector2(x + 0.5 * (y % 2), y + 0.5)
+			place += Vector2((x * 37 + y * 53) % 30 - 15, (x * 29 + y * 17) % 20 - 10)
+			for side: int in [-1, 1]:
+				draw_arc(place + Vector2(7 * side, 0), 7, 0.35, PI - 0.35, 8, WAVE, 2.5, true)
+
+func _draw_bridge(pos: Vector2i, block: Dictionary) -> void:
+	var middle := (Vector2(pos) + Vector2(0.5, 0.5)) * tile_size
+	var sideways := _blocks.has(pos + Vector2i.LEFT) and _blocks.has(pos + Vector2i.RIGHT)
+	# In de tekening loopt de brug van links naar rechts
+	draw_set_transform(middle, 0.0 if sideways else PI / 2, Vector2.ONE * tile_size)
+	var color: Color = block.owner.lerp(Color.WHITE, 0.25) if block.owner.a > 0 else DECK
+	draw_rect(Rect2(-0.56, -0.36, 1.12, 0.72), color.lerp(INK, 0.5))   # leuning
+	draw_rect(Rect2(-0.56, -0.29, 1.12, 0.58), color)
+	for i in range(8):
+		draw_line(Vector2(-0.49 + i * 0.14, -0.29), Vector2(-0.49 + i * 0.14, 0.29), color.lerp(INK, 0.16), 0.02)
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_block(pos: Vector2i, block: Dictionary) -> void:
 	var gap := tile_size * 0.055
@@ -172,18 +225,12 @@ func _draw_count(center: Vector2, block: Dictionary, height: float, back: Color)
 
 # ---------- Gebied van een bende ----------
 
-func _owned_by(pos: Vector2i, color: Color) -> bool:
-	return _blocks.has(pos) and _blocks[pos].owner == color
-
-## Vult het gebied en geeft de afgeronde randen terug, om later over de blokken te tekenen
-func _draw_territory(color: Color) -> Array[PackedVector2Array]:
-	var fill := color.lerp(Color.WHITE, 0.18)
+## Vult deze blokken als één vlak en geeft de afgeronde randen terug, om later over de blokken te tekenen
+func _draw_area(area: Dictionary, fill: Color) -> Array[PackedVector2Array]:
 	var radius := tile_size * 0.26
-	for pos in _blocks:
-		if not _owned_by(pos, color):
-			continue
+	for pos in area:
 		# Alleen een hoek die naar buiten steekt wordt rond, de rest sluit aan op de buren
-		var side := SIDES.map(func(d): return _owned_by(pos + d, color))
+		var side := SIDES.map(func(d): return area.has(pos + d))
 		var style := StyleBoxFlat.new()
 		style.bg_color = fill
 		style.anti_aliasing = false   # anders zie je naden tussen de blokken
@@ -194,7 +241,7 @@ func _draw_territory(color: Color) -> Array[PackedVector2Array]:
 		draw_style_box(style, Rect2(Vector2(pos) * tile_size, Vector2.ONE * tile_size))
 
 	var lines: Array[PackedVector2Array] = []
-	for outline in _outlines(color):
+	for outline in _outlines(area):
 		var line := PackedVector2Array()
 		for i in range(outline.size()):
 			var corner := Vector2(outline[i]) * tile_size
@@ -215,15 +262,13 @@ func _draw_territory(color: Color) -> Array[PackedVector2Array]:
 	return lines
 
 ## De hoekpunten van alle randen rond het gebied, met de klok mee
-func _outlines(color: Color) -> Array:
-	# Elke zijde van een blok zonder buur van dezelfde bende is een stukje rand
+func _outlines(area: Dictionary) -> Array:
+	# Elke zijde van een blok zonder buur uit het gebied is een stukje rand
 	var next := {}   # beginpunt -> lijst met eindpunten
-	for pos in _blocks:
-		if not _owned_by(pos, color):
-			continue
+	for pos in area:
 		var corners := [pos, pos + Vector2i(1, 0), pos + Vector2i(1, 1), pos + Vector2i(0, 1)]
 		for i in range(4):
-			if not _owned_by(pos + SIDES[i], color):
+			if not area.has(pos + SIDES[i]):
 				next.get_or_add(corners[i], []).append(corners[(i + 1) % 4])
 
 	var outlines := []
