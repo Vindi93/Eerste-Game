@@ -156,6 +156,10 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	if not in_cage:
 		_scatter_props(place)   # in de kooi vechten ze met blote vuisten
 
+	Sound.music("cage" if in_cage else "fight")
+	if in_cage:
+		Sound.ambience("crowd")
+		Sound.play("bell")
 	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
 
 func _rows(unit_scale: float) -> int:
@@ -232,6 +236,7 @@ func has_entered(by: Unit) -> void:
 	_outside -= 1
 	if not alarm:
 		alarm = true
+		Sound.play("door")
 		by.shout("This is our place now!")
 
 ## Er is iemand gevallen. Sommige bendes slaan dan terug, zie GangType.
@@ -282,6 +287,7 @@ func _add_speed_bar() -> void:
 	_speed_bar = HBoxContainer.new()
 	_speed_bar.add_theme_constant_override("separation", 6)
 	_speed_bar.z_index = 3
+	_speed_bar.add_child(_make_sound_button())
 	var group := ButtonGroup.new()
 	for value in SPEEDS:
 		var button := Button.new()
@@ -307,6 +313,34 @@ func _add_speed_bar() -> void:
 	var screen := get_viewport_rect().size
 	var bar := _speed_bar.get_combined_minimum_size()
 	_speed_bar.position = screen - bar - Vector2(8, 10)   # in de hoek, het midden blijft vrij
+
+## Zet al het geluid aan of uit. Muziek en effecten apart regel je in het menu.
+func _make_sound_button() -> Button:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = SPEED_BUTTON
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("2b2838")
+		style.border_color = Figure.INK
+		style.set_border_width_all(3)
+		style.set_corner_radius_all(12)
+		button.add_theme_stylebox_override(state, style)
+	button.draw.connect(func():
+		var middle := SPEED_BUTTON / 2 - Vector2(6, 0)
+		var color := Color(0.6, 0.6, 0.66) if Sound.muted else Color.WHITE
+		button.draw_colored_polygon(PackedVector2Array([Vector2(-14, -6), Vector2(-7, -6), Vector2(3, -15),
+			Vector2(3, 15), Vector2(-7, 6), Vector2(-14, 6)].map(func(p): return middle + p)), color)
+		if Sound.muted:
+			button.draw_line(middle + Vector2(10, -7), middle + Vector2(24, 7), color, 4)
+			button.draw_line(middle + Vector2(24, -7), middle + Vector2(10, 7), color, 4)
+		else:
+			for radius in [10.0, 18.0]:
+				button.draw_arc(middle + Vector2(4, 0), radius, -0.9, 0.9, 12, color, 4))
+	button.pressed.connect(func():
+		Sound.set_volumes(Sound.music_volume, Sound.effects_volume, not Sound.muted)
+		button.queue_redraw())
+	return button
 
 func _set_speed(value: int) -> void:
 	speed = value
@@ -365,6 +399,7 @@ func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
 	tween.tween_callback(func():
 		prop.queue_free()
 		if is_instance_valid(from) and is_instance_valid(target) and target.is_alive and not _finished:
+			Sound.hit(prop.type)
 			from.hit_with_throw(target, Prop.INFO[prop.type].throw, start))
 
 # ---------- Tactiek ----------
@@ -536,6 +571,12 @@ func _end_battle() -> void:
 		_turncoat.has_moved = true
 		(att_rem if winner == attacker_gang else def_rem).append(_turncoat)
 
+	if cage:
+		Sound.play("bell_end")
+		Sound.play("cheer")
+	if attacker_gang.is_player or defender_gang.is_player:
+		Sound.music("")
+		Sound.play("win" if winner.is_player else "lose")
 	print("Winner: ", winner.gang_name)
 	_title.text = "Winner: " + winner.gang_name
 
@@ -548,6 +589,8 @@ func _end_battle() -> void:
 	_tactic_label.hide()
 	var has_news := _show_summary()
 	await get_tree().create_timer(3.0 if has_news else 1.5).timeout
+	Sound.ambience("")
+	Sound.music("city")
 	battle_finished.emit(winner, att_rem, def_rem)
 	queue_free()
 

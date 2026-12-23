@@ -85,6 +85,7 @@ var fight_club := FightClub.new(self)
 signal turn_started(gang: Gang)
 
 func _ready() -> void:
+	Sound.music("city")
 	var tree = get_tree()
 	if tree.has_meta("load_game"):
 		var data: Dictionary = tree.get_meta("load_game")
@@ -510,9 +511,13 @@ func _show_menu(message: String) -> void:
 	else:
 		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
 	buttons.append(["Gangs in this city", _show_gangs])
+	buttons.append(["Sound", _show_sound])
 	buttons.append(["Main menu", _on_quit_pressed])
 	buttons.append(["Keep playing", _hide_menu])
 	_show_menu_panel(message, buttons)
+
+func _show_sound() -> void:
+	_show_menu_panel("Sound", [["Back", func(): _show_menu("Turn %d" % turn_number)]], SoundPanel.new())
 
 func _show_gangs() -> void:
 	_hide_menu()
@@ -567,7 +572,8 @@ func _open_list(screen: ListScreen) -> void:
 	menu_ui = screen
 	add_child(menu_ui)
 
-func _show_menu_panel(message: String, buttons: Array) -> void:
+## content komt tussen de tekst en de knoppen, als er meer nodig is dan dat
+func _show_menu_panel(message: String, buttons: Array, content: Control = null) -> void:
 	_hide_menu()
 	# Donkere laag over het hele scherm, die ook het tikken op de kaart tegenhoudt
 	menu_ui = ColorRect.new()
@@ -600,6 +606,8 @@ func _show_menu_panel(message: String, buttons: Array) -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", 30)
 	vbox.add_child(label)
+	if content:
+		vbox.add_child(content)
 
 	for entry in buttons:
 		var button := Button.new()
@@ -649,6 +657,7 @@ func _reopen_roster(tab: Roster.Tab, scroll_value: int) -> void:
 
 func _on_promote(member: GangMember) -> void:
 	member.set_rank(member.rank + 1)
+	Sound.play("promote")
 	unsaved = true
 	_refresh_all_tiles()
 	_update_roster_button()
@@ -768,6 +777,7 @@ func _update_roster_button() -> void:
 func _on_tile_tapped(pos: Vector2i) -> void:
 	if not _player_can_act() or move_ui:
 		return
+	Sound.play("tap")
 	var node: MapNode = nodes[pos]
 	viewed_pos = Vector2i(-1, -1)
 	if node.building == Building.FIGHT_CLUB:
@@ -1008,6 +1018,7 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 	# De characters vertrekken in beide gevallen van de begintegel
 	from_node.take_troops(moving)
 
+	Sound.play("step")
 	# Eigen, lege of onbewaakte tegel: gewoon verplaatsen
 	if to_node.owner == null or to_node.owner == current_gang or to_node.troop_count == 0:
 		var previous := to_node.owner
@@ -1089,6 +1100,7 @@ func _change_owner(node: MapNode, new_owner: Gang) -> void:
 
 ## Nieuws dat de speler moet wegtikken. Staat er al nieuws, dan komt dit eronder.
 func _notify(text: String) -> void:
+	Sound.play("news")
 	notice = text if notice == "" else notice + "\n\n" + text
 	_show_menu_panel(notice, [["Continue", func():
 		notice = ""
@@ -1195,6 +1207,8 @@ func _income_of(gang: Gang) -> int:
 
 func _show_news(news: Dictionary) -> void:
 	# Teksten die boven de gebouwen omhoog zweven
+	if not news.is_empty():
+		Sound.play("coins")
 	for pos in news:
 		var label := Label.new()
 		label.text = news[pos]
@@ -1223,6 +1237,8 @@ func _pay(gang: Gang, cost: int) -> bool:
 	if gang.money < cost:
 		return false
 	gang.money -= cost
+	if gang.is_player:
+		Sound.play("buy")
 	return true
 
 ## De villa waar gekochte troepen aankomen: liefst de aangetikte, dan de eigen startplek en
@@ -1521,6 +1537,7 @@ func _check_game_over() -> bool:
 
 func _show_game_over(text: String) -> void:
 	game_over = true
+	Sound.play("win" if text == "You won!" else "lose")
 	menu_button.visible = false
 	end_turn_button.visible = false
 	info_label.text = text
@@ -1675,6 +1692,7 @@ func _start_turn() -> void:
 	print("=== Turn: ", current_gang.gang_name, " ===")
 	if current_gang.is_player:
 		turn_number += 1
+		Sound.play("turn")
 	unsaved = true
 	_show_turn()
 
