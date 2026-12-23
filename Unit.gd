@@ -47,6 +47,9 @@ const WAY_AHEAD := 230.0          # zo ver kijkt iemand vooruit op zijn weg
 const DODGE_STEP := 110.0         # zo'n stap zet iemand om aan een groep vijanden te ontkomen
 const POST_RANGE := 120.0         # verder van zijn staplek gaat iemand eerst terug
 const AT_POST := 16.0             # zo dichtbij staat iemand op zijn plek
+const STUCK_TIME := 1.0           # wie zo lang loopt maar niet vooruitkomt, staat vast...
+const STUCK_RANGE := 30.0         # ...als hij binnen deze afstand blijft
+const SQUEEZE_TIME := 1.0         # zo lang loopt hij daarna dwars door zijn vrienden heen
 const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
 const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
 
@@ -80,6 +83,9 @@ var _escape_goal := Vector2.INF   # waar hij heen stapt om niet omsingeld te rak
 var _route_goal := Vector2.INF    # waar de huidige route naartoe gaat
 var _route_point := Vector2.ZERO  # het eerste punt op die route
 var _route_wait := 0.0
+var _stuck_place := Vector2.INF   # hier begon iemand die misschien vaststaat
+var _stuck_time := 0.0
+var _squeeze_left := 0.0
 
 var is_alive: bool:
 	get: return member.health > battle.limit_of(member)
@@ -140,6 +146,22 @@ func step(delta: float) -> void:
 		figure.look_towards(move.x)
 	position = battle.step(position, position + (move + _push() + _knock) * delta)
 	_knock = _knock.move_toward(Vector2.ZERO, KNOCK_BRAKE * delta)
+	if battle.room:
+		_notice_stuck(delta)
+
+## Twee vrienden aan weerskanten van een smalle doorgang kunnen elkaar blijven wegduwen, zodat er
+## niemand doorheen komt en het gevecht nooit stopt. Wie vaststaat, wordt daarom even niet geduwd.
+func _notice_stuck(delta: float) -> void:
+	_squeeze_left -= delta
+	if not figure.walking or position.distance_to(_stuck_place) > STUCK_RANGE * scale.x \
+			or target == null or not is_instance_valid(target) or _distance_to(target) <= ATTACK_RANGE * scale.x:
+		_stuck_place = position
+		_stuck_time = 0
+		return
+	_stuck_time += delta
+	if _stuck_time > STUCK_TIME:
+		_stuck_time = 0
+		_squeeze_left = SQUEEZE_TIME
 
 ## De plek op de vloer waar deze eenheid staat
 func feet() -> Vector2:
@@ -452,7 +474,7 @@ func _push() -> Vector2:
 	var place := position
 	var settled := _has_post() and _is_at_post()   # wie op zijn plek staat, wordt niet door vrienden weggeduwd
 	for u in _near:
-		if not is_instance_valid(u) or not u.is_alive or (settled and u.gang == gang):
+		if not is_instance_valid(u) or not u.is_alive or (u.gang == gang and (settled or _squeeze_left > 0)):
 			continue
 		# Hetzelfde als _distance_to(), maar dit wordt het vaakst van alles uitgerekend
 		var away := place - u.position

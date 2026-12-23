@@ -13,6 +13,7 @@ extends Resource
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
 @export var patients: Array[GangMember] = []   # opgenomen in dit ziekenhuis, zij vechten en bewegen niet mee
 @export var progress: int = 0       # beurten die de eigenaar al op een nieuwe rekruut wacht
+@export var new_land: int = 0       # zoveel beurten van de eigenaar is dit nog nieuw gebied, zie MapController._reachable
 
 var troop_count: int:
 	get: return troops.size()

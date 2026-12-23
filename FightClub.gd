@@ -355,6 +355,7 @@ func _settle(deal: Deal, winner: Gang, standing: Array[GangMember]) -> void:
 		map._notify(text)
 	for gang in [loser, winner]:
 		map._appoint_new_don(gang)
+	map._drop_cut_off()
 	map._update_roster_button()
 	map._refresh_all_tiles()
 
@@ -379,3 +380,14 @@ func _hand_over(node: MapNode, winner: Gang, standing: Array[GangMember]) -> voi
 			from.take_troops([m] as Array[GangMember])
 			node.add_troops([m] as Array[GangMember])
 			guards += 1
+	if guards == 0:
+		# Zonder bewaker vervalt een gebouw dat los ligt van de rest. Dan komt er iemand van de
+		# tegel met de meeste troepen.
+		var from: MapNode = null
+		for other: MapNode in map.nodes.values():
+			if other.owner == winner and other.troop_count > 1 and (from == null or other.troop_count > from.troop_count):
+				from = other
+		if from:
+			var guard: Array[GangMember] = [from.troops.filter(func(m): return not m.is_don)[0]]
+			from.take_troops(guard)
+			node.add_troops(guard)
