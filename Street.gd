@@ -9,8 +9,8 @@ const SIDEWALK := 0.2          # deel van de vloer per voetpad
 const CAR_SPACE := 200.0       # ruimte per parkeerplaats, er moet altijd iemand tussendoor kunnen
 const CAR_CHANCE := 0.7
 const LAMP_SPACE := 250.0
-const TRASH_CHANCE := 0.75
-const BIKE_CHANCE := 0.6
+const TRASH_CHANCE := 0.7
+const BIKE_CHANCE := 0.8
 const EDGE := 50.0             # aan de randen staat niets, daar komen de aanvallers binnen
 const STANDING_SPACE := 66.0   # zoveel ruimte houden de verdedigers rond zich
 const SQUAD := 3               # vanaf zoveel mensen per kant komt er een kant bij
@@ -62,11 +62,10 @@ func _furnish_sidewalk(top: bool) -> void:
 		_put("lamp_post", lamp)
 		if randf() < TRASH_CHANCE:
 			_put("trash_can", lamp + Vector2([-28, 28].pick_random() * _scale, 0))
-		var place := Vector2(from + slot * (i + randf_range(0.3, 0.7)), far)
 		if randf() < BIKE_CHANCE:
-			_put("bike", place)
-		elif randf() < TRASH_CHANCE:
-			_put("trash_can", place)
+			_put("bike", Vector2(from + slot * (i + randf_range(0.2, 0.4)), far))
+		if randf() < TRASH_CHANCE:
+			_put("trash_can", Vector2(from + slot * (i + randf_range(0.7, 0.9)), far))
 
 # ---------- Beginplekken ----------
 

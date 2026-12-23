@@ -21,6 +21,31 @@ const SIZES := {
 	"cocktail_bar": Vector2(104, 24),
 	"car": Vector2(150, 38), "bike": Vector2(58, 10), "lamp_post": Vector2(12, 8), "trash_can": Vector2(24, 14),
 }
+# Meubels die iemand in hun geheel kan oppakken, en als welk voorwerp uit Prop
+const LOOSE := {
+	"stool": "stool", "chair_left": "chair", "chair_right": "chair", "chair_back": "chair", "plant": "plant",
+	"trash_can": "trash_can",
+}
+# Losse voorwerpen die op een meubel staan. kinds = om de beurt welke, every = ruimte per stuk,
+# height = hoe hoog het blad is. Het meubel blijft staan als ze weg zijn.
+const STOCK := {
+	"bar": {"kinds": ["glass", "bottle", "glass"], "every": 30.0, "height": 38.0},
+	"cocktail_bar": {"kinds": ["bottle", "glass"], "every": 22.0, "height": 36.0},
+	"round_table": {"kinds": ["glass"], "every": 22.0, "height": 23.0},
+	"high_table": {"kinds": ["bottle", "glass"], "every": 15.0, "height": 40.0},
+	"table": {"kinds": ["glass", "bottle", "glass"], "every": 30.0, "height": 22.0},
+	"dining_table": {"kinds": ["glass"], "every": 46.0, "height": 20.0},
+	"card_table": {"kinds": ["glass"], "every": 44.0, "height": 23.0},
+	"dj_booth": {"kinds": ["bottle", "glass"], "every": 70.0, "height": 36.0},
+	"shelf": {"kinds": ["can"], "every": 36.0, "height": 66.0},
+	"checkout": {"kinds": ["can", "bottle"], "every": 60.0, "height": 28.0},
+	"cabinet": {"kinds": ["medicine"], "every": 20.0, "height": 24.0},
+	"reception": {"kinds": ["medicine"], "every": 80.0, "height": 34.0},
+	"dumbbells": {"kinds": ["plate"], "every": 80.0, "height": 40.0},
+	"weight_stack": {"kinds": ["plate"], "every": 30.0, "height": 34.0},
+	"arcade": {"kinds": ["can"], "every": 80.0, "height": 58.0},
+	"roulette": {"kinds": ["chips"], "every": 55.0, "height": 24.0},
+}
 const WOOD := Color("8a5a3a")
 const LIGHT_WOOD := Color("d8b88c")
 const STEEL := Color("70798a")
@@ -31,6 +56,7 @@ var type: String
 var footprint: Rect2   # het stuk vloer dat bezet is, in het scherm
 var _size: Vector2
 var _base: Rect2       # hetzelfde stuk vloer in de tekening
+var stock: Array[Dictionary] = []   # wat er nog op staat: het soort voorwerp en de plek op het blad
 var _tint: Color
 var _facing := 1.0      # -1 = in spiegelbeeld, voor auto's en fietsen
 var _pen := Pen.new()
@@ -48,6 +74,21 @@ func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> voi
 	_base = Rect2(Vector2(0, Figure.FEET) - _size / 2, _size)
 	_tint = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")].pick_random()
 	_facing = [-1.0, 1.0].pick_random()
+	if STOCK.has(type):
+		var goods: Dictionary = STOCK[type]
+		var count := maxi(1, int(_size.x / goods.every))
+		for i in range(count):
+			stock.append({"type": goods.kinds[i % goods.kinds.size()], "x": (i + 0.5) / count})
+
+## Iemand pakt dit voorwerp eraf
+func take(kind: String, x: float) -> void:
+	stock = stock.filter(func(item): return item.type != kind or item.x != x)
+	queue_redraw()
+
+## Waar iemand op de vloer moet staan om erbij te kunnen: erachter of ervoor
+func reach_from(x: float, behind: bool) -> Vector2:
+	var away := (Room.BODY.y + 6) * scale.x
+	return Vector2(lerpf(footprint.position.x, footprint.end.x, x), footprint.position.y - away if behind else footprint.end.y + away)
 
 func _draw() -> void:
 	_pen.clear()
@@ -99,9 +140,9 @@ func _draw() -> void:
 				_pen.draw_circle(Vector2(cabinet.get_center().x + (i * 5) % 9 - 4, b.end.y - 41), 3, Color("9fe0b0"))
 				_rect(Rect2(cabinet.position.x + 4, b.end.y - 26, cabinet.size.x - 8, 5), DARK)
 		"stool":
-			_rect(Rect2(mid.x - 2, mid.y - 18, 4, 20), STEEL)
-			_oval(mid + Vector2(0, 2), Vector2(8, 4), STEEL)
-			_oval(mid - Vector2(0, 20), Vector2(11, 6), Color("c2473f"))
+			for x in [-7, 0, 5]:
+				_rect(Rect2(mid.x + x, mid.y - 18, 2.5, 20 if x != 0 else 23), Prop.WOOD)
+			_oval(mid - Vector2(0, 20), Vector2(11, 6), Prop.SEAT)
 		"chair_left", "chair_right":
 			var back: float = b.end.x - 5 if type == "chair_left" else b.position.x
 			_legs(b, 14)
@@ -116,19 +157,14 @@ func _draw() -> void:
 			_oval(mid + Vector2(0, 5), Vector2(15, 6), DARK)
 			_oval(mid - Vector2(0, 19), Vector2(29, 16), Color("5c3626"))
 			_oval(mid - Vector2(0, 23), Vector2(29, 16), LIGHT_WOOD)
-			_rect(Rect2(mid.x - 13, mid.y - 34, 7, 9), Color.WHITE)
-			_rect(Rect2(mid.x + 6, mid.y - 30, 7, 9), Color("e9b93a"))
 		"high_table":
 			_rect(Rect2(mid.x - 3, mid.y - 36, 6, 40), STEEL)
 			_oval(mid + Vector2(0, 4), Vector2(12, 5), STEEL)
 			_oval(mid - Vector2(0, 38), Vector2(20, 10), Color("e84fb8"))
 			_oval(mid - Vector2(0, 40), Vector2(20, 10), Color("3b2560"))
-			_rect(Rect2(mid.x - 4, mid.y - 56, 6, 15), Color("4f9a5b"))
 		"table":
 			_legs(b, 20)
 			_block(b, 22, 6, LIGHT_WOOD, WOOD)
-			for x in [-32, 2, 30]:
-				_rect(Rect2(mid.x + x, mid.y - 34, 7, 10), Color("e9b93a"))
 		"sofa":
 			_block(Rect2(b.position, Vector2(b.size.x, 8)), 40, 40, _tint.lightened(0.15), _tint.darkened(0.15))
 			_block(b, 16, 16, _tint.lightened(0.1), _tint)
@@ -322,13 +358,10 @@ func _draw() -> void:
 		"cocktail_bar":
 			_block(b, 36, 36, Color("3a2530"), Color("6b2440"))
 			_pen.draw_line(Vector2(b.position.x, b.end.y - 9), Vector2(b.end.x, b.end.y - 9), Figure.GOLD, 2.5)
-			for i in range(5):
-				var x := b.position.x + 10 + i * 20
-				if i % 2 == 0:
-					_rect(Rect2(x, b.position.y - 46, 6, 20), [Color("4f9a5b"), Color("b5533c"), Color("e9b93a")][i / 2])
-				else:   # cocktailglas
-					_pen.draw_colored_polygon([Vector2(x - 3, b.position.y - 38), Vector2(x + 9, b.position.y - 38), Vector2(x + 3, b.position.y - 30)], Color("ff9ac0"))
-					_pen.draw_line(Vector2(x + 3, b.position.y - 30), Vector2(x + 3, b.position.y - 23), Color.WHITE, 2)
+	for item in stock:   # rechtop op het blad
+		_pen.draw_set_transform(Vector2(lerpf(b.position.x, b.end.x, item.x), mid.y - STOCK[type].height), -PI / 2, Vector2.ONE * 0.85)
+		Prop.draw_prop(_pen, item.type)
+	_pen.draw_set_transform(Vector2.ZERO)
 	_pen.flush(self)
 
 func _container(base: Rect2, lift: float, color: Color) -> void:
@@ -429,13 +462,6 @@ func _draw_bar(b: Rect2) -> void:
 		_pen.draw_line(Vector2(x, b.end.y - 33), Vector2(x, b.end.y - 4), Color("6d4630"), 2)
 	_pen.draw_line(Vector2(b.position.x, b.end.y - 8), Vector2(b.end.x, b.end.y - 8), Figure.GOLD, 2.5)
 	var top := b.position.y - 38
-	for i in range(int(b.size.x / 34)):
-		var x := b.position.x + 16 + i * 34
-		if i % 3 == 1:
-			_rect(Rect2(x, top - 14, 6, 22), [Color("4f9a5b"), Color("b5533c")][i % 2])
-		else:
-			_rect(Rect2(x, top + 2, 8, 11), Color("e9b93a"))
-			_pen.draw_rect(Rect2(x, top + 1, 8, 4), Color.WHITE)
 	# Biertap
 	var mid := b.get_center().x
 	_rect(Rect2(mid - 3, top - 18, 6, 24), Figure.GOLD)

@@ -136,6 +136,11 @@ func _fill() -> void:
 	_add_point(box, "They go for enemies who are close, wounded or not yet surrounded, and help friends in trouble.")
 	_add_point(box, "Someone who is badly wounded backs off once to catch their breath, unless they are loyal enough (%d or more)." % Unit.NEVER_BACKS_OFF)
 	_add_point(box, "A gang with at most %d fighters for every 10 enemies fights carefully. They pick fights they can win, help friends close by, step back from a mob and take %d%% less damage. Once they start losing people, they pull together at a spot nearby that is hard to surround. Nobody runs through a crowd of enemies to get there." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
+	_add_row(box, _make_raging_figure(), "Rage: a kill can send someone into a rage for %d seconds. The chance is %d%% for the first kill in a battle, %d%% for the second and %d%% after that. They hit %d%% harder and move and strike %d%% faster, and stop being careful. Another rage on top makes it stronger, up to %d%% harder and %d%% faster." % ([
+		roundi(Unit.RAGE_TIME)] + (Unit.RAGE_CHANCE + [Unit.RAGE_DAMAGE[0], Unit.RAGE_SPEED[0], Unit.RAGE_DAMAGE[-1], Unit.RAGE_SPEED[-1]]).map(func(f): return roundi(f * 100))))
+	_add_point(box, "Someone who feels death coming, below %d%% health, can also fly into a rage instead of backing off. That chance comes once per battle and is %d%%." % [
+		roundi(Unit.LAST_STAND_HEALTH * 100), roundi(Unit.LAST_STAND_CHANCE * 100)])
+	_add_point(box, "Rage does not add up with the revenge of the Mexican Cartels. Only the strongest of the two counts.")
 	_add_text(box, "Tap 1x, 2x or 4x at the bottom to speed up the battle. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
@@ -154,13 +159,24 @@ func _fill() -> void:
 	box = _add_section("Arenas and objects")
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders are spread out over the place and need a moment to notice, some longer than others. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
 	_add_text(box, "A big group of attackers cannot get through the door at once. They stumble in a few at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time.")
-	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group. On any other block you fight in the open street.")
-	_add_text(box, "Every place also has objects on the floor. A fighter who passes one picks it up. Some are thrown at an enemy from a distance, others hit harder than fists until they break. If someone falls, the object drops and anyone can take it.")
+	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group.")
+	_add_text(box, "On any other block you fight in the street, between parked cars, bikes, lamp posts and trash cans. The defenders stand together on the road. The attackers come in small groups from the left, the right and the bottom, so a bigger gang arrives from more sides at once.")
+	_add_row(box, _make_props(["trash_can", "stone"]), "The trash cans can be picked up too, to throw or to swing. Stones, bricks and glass bottles lie around everywhere.")
+	_add_text(box, "Almost anything can be a weapon. Fighters grab what lies on the floor, the glasses and bottles from the tables and from behind the bar, and even the stools, chairs and plants. Whoever takes a stool also clears the way.")
+	_add_row(box, _make_props(["glass", "stool"]), "They throw it at an enemy, or swing it to hit harder than with their fists. Things that survive a throw stay on the floor for the next person.")
+	_add_row(box, _make_props(["broken_bottle", "sharp_stick"]), "Things break, and that can make it worse. A smashed bottle may leave a broken bottle in the hand (+%d strength), and a broken stool, chair or broom may leave a sharp stick (+%d strength)." % [Prop.INFO.broken_bottle.strength, Prop.INFO.sharp_stick.strength])
+	_add_text(box, "If someone falls, what they were holding drops and anyone can take it. This is what you find where:")
 	for place in Prop.PLACES:
 		var kinds: Array = Prop.PLACES[place]
-		_add_row(box, _make_props(kinds), "%s: %s to throw, %s to swing (+%d strength, breaks after %d hits)." % [
-			Building.title(place) if place != "" else "Any other block", Prop.title(kinds[0]).to_lower(),
-			Prop.title(kinds[1]).to_lower(), Prop.INFO[kinds[1]].strength, Prop.INFO[kinds[1]].hits])
+		var lines: Array[String] = []
+		for kind in kinds:
+			var uses: Array[String] = []
+			if Prop.is_throwable(kind):
+				uses.append("throw")
+			if Prop.is_swingable(kind):
+				uses.append("swing, +%d strength" % Prop.INFO[kind].strength)
+			lines.append("%s (%s)" % [Prop.title(kind).to_lower(), " or ".join(uses)])
+		_add_row(box, _make_props(kinds), "%s: %s." % [Building.title(place) if place != "" else "Any other block", ", ".join(lines)])
 	_add_text(box, "People with a better weapon of their own keep using that, but they still throw things.")
 
 	box = _add_section("Your troops")
@@ -356,4 +372,14 @@ func _make_figure(values: Dictionary, color := PLAYER_COLOR, type := "") -> Cont
 	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
 	figure.show_member(member, color, type)
 	portrait.add_child(figure)
+	return portrait
+
+## Een voorbeeldpersonage met de vlammen van rage
+func _make_raging_figure() -> Control:
+	var portrait := _make_figure({"weapon": "bat"})
+	var figure: Figure = portrait.get_child(-1)
+	var flame := RageFlame.new()
+	flame.show_behind_parent = true
+	figure.add_child(flame)
+	flame.burn(1)
 	return portrait
