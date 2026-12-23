@@ -81,8 +81,9 @@ var target: Unit = null
 var pursuers := 0                 # hoeveel vijanden op deze eenheid afgaan
 var flank := Vector2.INF          # hierlangs loopt hij om de vijanden heen, INF = er recht op af
 var backup := 0                   # hoeveel vrienden er vlak bij hem staan
-var inside := true                # nog buiten voor de deur doet iemand niet mee
+var inside := true                # nog buiten voor de deur of buiten beeld doet iemand niet mee
 
+var _way_in := Vector2.ZERO       # de kant op waar deze aanvaller naar binnen loopt
 var _think_wait := 0.0
 var _near: Array[Unit] = []       # wie er zo dichtbij staan dat ze kunnen duwen
 var _aura := 0                    # sterkste aura van een vriend in de buurt
@@ -212,14 +213,17 @@ func relax(surprise: float) -> void:
 	figure.guard = false
 	figure.look_towards([-100.0, 100.0].pick_random())
 
-## Een aanvaller die nog door de ingang naar binnen moet
-func wait_outside() -> void:
+## Een aanvaller die nog naar binnen moet: door de ingang, of op straat vanaf een rand van het beeld
+func wait_outside(way := Vector2.UP) -> void:
 	inside = false
+	_way_in = way
+	figure.look_towards(way.x)
 	figure.walking = true
 
 func _enter(delta: float) -> void:
-	position.y -= ENTER_SPEED * delta
-	if feet().y < battle.room.door.y:
+	position += _way_in * ENTER_SPEED * delta
+	# Waar een meubel staat loopt hij nog even door, anders zit hij daar vast
+	if battle.room.floor_rect.has_point(feet()) and battle.room.is_free(feet()):
 		inside = true
 		if battle.comes_as_crowd() and randf() < STUMBLE_CHANCE:
 			figure.take_hit()
@@ -502,7 +506,7 @@ func _choose_move(delta: float) -> Vector2:
 		_throw()
 	if _fall_back_left > 0:
 		# Weg van de vijand en richting de eigen kant
-		return (battle.home_direction(gang) - to_target.normalized() * 0.6).normalized() * _walk_speed()
+		return (_way_back() - to_target.normalized() * 0.6).normalized() * _walk_speed()
 	if in_range:
 		if attack_cooldown <= 0:
 			_attack(target)
@@ -521,6 +525,10 @@ func _choose_move(delta: float) -> Vector2:
 	if flank != Vector2.INF and _distance_to(target) > FLANK_UNTIL * scale.x:
 		return _walk_to(flank)
 	return _walk_to(target.feet())
+
+## De kant op waar het veilig is. Op straat gaat een aanvaller terug naar waar hij vandaan kwam.
+func _way_back() -> Vector2:
+	return -_way_in if battle.room and battle.room.is_street else battle.home_direction(gang)
 
 ## Zoekt een opening, en blijft intussen in beweging
 func _careful_move(delta: float) -> Vector2:

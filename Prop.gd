@@ -31,6 +31,8 @@ const INFO := {
 	"sharp_stick": {"name": "Sharp stick", "strength": 8, "hits": 4, "shards": WOOD},
 	"plant": {"name": "Plant pot", "throw": 16, "shards": Color("c9774f")},
 	"brick": {"name": "Brick", "throw": 14, "hits": 2, "shards": Color("b5533c")},
+	"stone": {"name": "Stone", "throw": 12, "hits": 3},
+	"trash_can": {"name": "Trash can", "throw": 17, "strength": 7, "hits": 3},
 	"wrench": {"name": "Wrench", "throw": 15, "hits": 2},
 	"crowbar": {"name": "Crowbar", "strength": 9, "hits": 6},
 	"chips": {"name": "Poker chips", "throw": 10},
@@ -39,7 +41,7 @@ const INFO := {
 
 # Wat er waar op de vloer ligt. "" = gewone straat
 const PLACES := {
-	"": ["brick", "pipe"],
+	"": ["stone", "bottle", "brick", "pipe"],
 	Building.VILLA: ["vase", "golf_club", "glass"],
 	Building.GYM: ["plate", "barbell"],
 	Building.HOSPITAL: ["medicine", "drip_stand"],
@@ -143,6 +145,14 @@ static func draw_prop(pen: Pen, prop_type: String) -> void:
 		"stool":
 			_bar(pen, -2, 20, 3, WOOD)
 			_box(pen, Rect2(20, -8, 5, 16), SEAT)
+		"stone":
+			_shape(pen, [Vector2(-3, 2), Vector2(-1, -4), Vector2(5, -6), Vector2(11, -2), Vector2(10, 4), Vector2(2, 5)], Color("a3a0ad"))
+			pen.draw_line(Vector2(2, -3), Vector2(6, -3.5), Color.WHITE, 1.5)
+		"trash_can":
+			_box(pen, Rect2(-3, -8, 25, 16), Color("70798a"))
+			for y in [-4, 0, 4]:
+				pen.draw_line(Vector2(1, y), Vector2(18, y), Color("2f3542"), 1.6)
+			_box(pen, Rect2(22, -9.5, 4, 19), METAL)
 		"wrench":
 			_bar(pen, -4, 14, 4, METAL)
 			_disc(pen, Vector2(16, 0), 5, METAL)
