@@ -71,6 +71,7 @@ func _fill() -> void:
 	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn, up to 2 blocks inside your own territory. Tap End turn when you are done.")
 
 	box = _add_section("Reading the map")
+	_add_text(box, "Pinch with two fingers to zoom in or out, and drag to move the map. With a mouse, use the wheel to zoom.")
 	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A beige or green block has no owner yet.")
 	_add_row(box, _make_tile({"bridge": true}, true), "The city is an island, and nobody can cross the water on foot. In most cities a river runs through the middle, and a bridge is the only way to the other side. You can own and guard a bridge like any other block.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The number is how many troops stand there.")
@@ -135,7 +136,8 @@ func _fill() -> void:
 	_add_text(box, "Move onto a tile with enemy troops to attack. The battle plays out by itself until one side is gone. There is no retreat, but everyone thinks for themselves:")
 	_add_point(box, "They go for enemies who are close, wounded or not yet surrounded, and help friends in trouble.")
 	_add_point(box, "Someone who is badly wounded backs off once to catch their breath, unless they are loyal enough (%d or more)." % Unit.NEVER_BACKS_OFF)
-	_add_point(box, "A gang with at most %d fighters for every 10 enemies fights carefully. They pick fights they can win, help friends close by, step back from a mob and take %d%% less damage. Once they start losing people, they pull together at a spot nearby that is hard to surround. Nobody runs through a crowd of enemies to get there." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
+	_add_point(box, "A gang with at most %d fighters for every 10 enemies fights carefully. They keep moving, step out of a mob to make room, gang up on anyone who gets separated from the rest, and take %d%% less damage. If no chance comes along, they attack anyway. Once they start losing people, they stay closer together." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
+	_add_point(box, "The bigger gang spreads out and closes in from all sides.")
 	_add_row(box, _make_raging_figure(), "Rage: a kill can send someone into a rage for %d seconds. The chance is %d%% for the first kill in a battle, %d%% for the second and %d%% after that. They hit %d%% harder and move and strike %d%% faster, and stop being careful. Another rage on top makes it stronger, up to %d%% harder and %d%% faster." % ([
 		roundi(Unit.RAGE_TIME)] + (Unit.RAGE_CHANCE + [Unit.RAGE_DAMAGE[0], Unit.RAGE_SPEED[0], Unit.RAGE_DAMAGE[-1], Unit.RAGE_SPEED[-1]]).map(func(f): return roundi(f * 100))))
 	_add_point(box, "Someone who feels death coming, below %d%% health, can also fly into a rage instead of backing off. That chance comes once per battle and is %d%%." % [
@@ -154,6 +156,7 @@ func _fill() -> void:
 	_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
 	_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
 	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. A knockout gives half the experience of a kill." % [FightClub.WIN_AURA, FightClub.LEADER_AURA])
+	_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their villa is in danger." % FightClub.AI_CAREFUL_UNTIL)
 	_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
 	box = _add_section("Arenas and objects")
@@ -324,6 +327,7 @@ func _make_tile(values: Dictionary, on_water := false) -> Control:
 	for side in ["left", "right", "top", "bottom"]:
 		frame.add_theme_constant_override("margin_" + side, 10)
 	var map := CityMap.new(1, 1, TILE)
+	map.custom_minimum_size = map.size
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if on_water:
 		map.sea = Rect2(0, 0, TILE, TILE)

@@ -19,10 +19,16 @@ const MONEY := [50, 100, 250]
 const LEADER_MONEY := [250, 500, 1000]   # leiders vechten om meer, en ook om villa's
 const LEADER_RANK := GangMember.Rank.CAPO
 
-const AI_FIRST_TURN := 3       # eerder daagt niemand de speler uit
+const AI_FIRST_TURN := 5       # eerder daagt de computer niemand uit
+# Hoeveel van zijn bende de computer hoogstens riskeert, en in de eerste beurten de helft daarvan
+const AI_RISK := 0.5
+const AI_RISK_DEADLY := 0.33
+const AI_CAREFUL_UNTIL := 10
+const AI_MONEY_RISK := 0.5     # zoveel van zijn geld zet de computer hoogstens zelf in
 const AI_CHANCE := 0.3         # kans per beurt dat de computer iemand uitdaagt als dat mag
 const AI_MIN_ODDS := 0.85      # zo sterk moet de computer minstens zijn vergeleken met de ander
 const AI_SIZES := [1, 1, 1, 3, 3, 5, 5, 9, 20]   # wat hier vaker staat, kiest de computer vaker
+const AI_SURE_ODDS := 1.2      # voor een dodelijk gevecht of een gebouw wil hij sterker zijn
 const AI_DEADLY_CHANCE := 0.25 # tussen twee computerbendes
 
 enum Stake { MONEY, BUILDING, TRUCE }
@@ -183,17 +189,35 @@ func pick_team(deal: Deal, gang: Gang, may_send_don := false) -> void:
 		fit.push_front(fit.pop_back())
 	deal.teams[gang] = fit.slice(0, deal.size)
 
+## Hoeveel mensen een bende verstandig kan missen voor één gevecht. De computer stuurt nooit meer.
+func most_at_risk(gang: Gang, deadly: bool) -> int:
+	var share := AI_RISK_DEADLY if deadly else AI_RISK
+	if map.turn_number < AI_CAREFUL_UNTIL:
+		share /= 2
+	return maxi(1, int(map._members_of(gang).size() * share))
+
 ## Kans dat de uitgedaagde computerbende ja zegt
 func accept_chance(deal: Deal) -> float:
+	if deal.size > most_at_risk(deal.opponent, deal.deadly):
+		return 0.0
 	pick_team(deal, deal.opponent, true)
 	var odds := power(deal.teams[deal.opponent]) / maxf(1, power(deal.teams[deal.challenger]))
 	var chance := clampf(remap(odds, 0.3, 1.0, 0.1, 0.95), 0.05, 0.95)
 	if deal.deadly:
 		chance *= 0.75
 	if deal.stake == Stake.BUILDING:
-		chance *= 0.5 if deal.buildings[deal.opponent].building == Building.VILLA else 0.85
-	elif deal.stake == Stake.MONEY and deal.amount > deal.opponent.money / 2:
-		chance *= 0.8
+		var risk: MapNode = deal.buildings[deal.opponent]
+		var gain: MapNode = deal.buildings[deal.challenger]
+		if risk.building == Building.VILLA:
+			chance *= 0.3
+		elif _worth(risk) > _worth(gain) * 1.5:
+			chance *= 0.4   # een slechte ruil
+		else:
+			chance *= 0.85
+	elif deal.stake == Stake.MONEY and deal.amount > deal.opponent.money * AI_MONEY_RISK:
+		chance *= 0.4
+	if deal.size > 1 and map._threatened_villa(deal.opponent) != null:
+		chance *= 0.3   # die mensen zijn thuis nodig
 	return chance
 
 func _start_rest(deal: Deal) -> void:
@@ -212,8 +236,10 @@ func _lose_face(gang: Gang) -> int:
 # ---------- De computer daagt uit ----------
 
 func ai_turn(gang: Gang) -> void:
-	if place() == null or gang.challenge_wait > 0 or randf() >= AI_CHANCE:
+	if place() == null or gang.challenge_wait > 0 or map.turn_number < AI_FIRST_TURN or randf() >= AI_CHANCE:
 		return
+	if map._threatened_villa(gang) != null:
+		return   # eerst de eigen villa verdedigen
 	var deal := _ai_deal(gang)
 	if deal == null:
 		return
@@ -231,8 +257,6 @@ func _ai_deal(gang: Gang) -> Deal:
 	var targets := opponents(gang)
 	targets.shuffle()
 	for target in targets:
-		if target.is_player and map.turn_number < AI_FIRST_TURN:
-			continue
 		var sizes := AI_SIZES.duplicate()
 		sizes.shuffle()
 		for size in sizes:
@@ -241,6 +265,10 @@ func _ai_deal(gang: Gang) -> Deal:
 			deal.opponent = target
 			deal.size = size
 			deal.deadly = not target.is_player and randf() < AI_DEADLY_CHANCE
+			# De speler mag er altijd een gevecht tot de dood van maken, dus daar rekent hij op
+			var worst := deal.deadly or target.is_player
+			if size > mini(most_at_risk(gang, worst), most_at_risk(target, worst)):
+				continue
 			deal.leaders = size == 1 and randf() < 0.5 \
 				and fit_members(gang, true).any(func(m): return not m.is_don) and not fit_members(target, true).is_empty()
 			pick_team(deal, gang)
@@ -248,12 +276,18 @@ func _ai_deal(gang: Gang) -> Deal:
 			if deal.teams[gang].size() < size or deal.teams[target].size() < size \
 					or deal.teams[gang].any(func(m): return m.is_don):
 				continue
-			if power(deal.teams[gang]) < power(deal.teams[target]) * AI_MIN_ODDS:
+			var odds := power(deal.teams[gang]) / maxf(1, power(deal.teams[target]))
+			if odds < (AI_SURE_ODDS if deal.deadly else AI_MIN_ODDS):
 				continue
-			var stakes := Stake.values().filter(func(s): return can_stake(deal, s))
+			var affordable := amounts(deal).filter(func(a): return a <= gang.money * AI_MONEY_RISK)
+			var stakes: Array = [Stake.TRUCE]
+			if not affordable.is_empty():
+				stakes.append(Stake.MONEY)
+			if odds >= AI_SURE_ODDS and can_stake(deal, Stake.BUILDING):
+				stakes.append(Stake.BUILDING)
 			deal.stake = stakes.pick_random()
 			if deal.stake == Stake.MONEY:
-				deal.amount = amounts(deal).pick_random()
+				deal.amount = affordable.pick_random()
 			fix_stake(deal)
 			return deal
 	return null
