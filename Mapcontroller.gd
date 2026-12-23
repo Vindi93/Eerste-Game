@@ -32,6 +32,7 @@ const AI_CUT_OFF_MAX := 4.0     # ...tot dit maximum
 const RECRUIT_PRICE := 40       # een nieuwe troep kost dit bedrag...
 const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al heeft
 const NEW_LAND_TURNS := 2       # veroverd gebied is nieuw in de beurt zelf en in de volgende beurt van de eigenaar
+const MAX_DETOUR := 4   # zoveel stappen mag het van de ene kant van een neutraal gebouw naar de andere zijn
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const SEA_MARGIN := 10.0        # het water loopt door tot vlak bij de strook en het kaartje
 const BACKGROUND := Color("ece7dc")
@@ -52,8 +53,8 @@ var current_gang: Gang:
 	get: return gangs[current_gang_index] if gangs.size() > 0 else null
 
 var city_map: CityMap
+var map_view: MapView             # laat de kaart zien en regelt zoomen, slepen en tikken
 var city_seed := 0                # bepaalt welke gewone huizen waar staan
-var grid_offset: Vector2 = Vector2.ZERO
 var selected_pos: Vector2i = Vector2i(-1, -1)
 var viewed_pos: Vector2i = Vector2i(-1, -1)   # aangetikt om te bekijken, niet om te verplaatsen
 var move_ui: PanelContainer
@@ -139,15 +140,11 @@ func _fit_grid_to_screen() -> void:
 	var free_h := screen.y - TOP_MARGIN - BOTTOM_MARGIN
 	tile_size = int(min(free_w / grid_width, free_h / (grid_height + CityMap.COAST_WIDTH / 2)))
 	tile_size = clampi(tile_size, 24, 120)
-	var grid_px := Vector2(grid_width, grid_height) * tile_size
-	grid_offset = Vector2((screen.x - grid_px.x) / 2.0, TOP_MARGIN + (free_h - grid_px.y) / 2.0)
 	RenderingServer.set_default_clear_color(BACKGROUND)
 	city_map = CityMap.new(grid_width, grid_height, tile_size, nodes.keys())
-	city_map.position = grid_offset
-	city_map.sea = Rect2(0, TOP_MARGIN - SEA_MARGIN, screen.x, free_h + SEA_MARGIN * 2)
-	city_map.sea.position -= grid_offset
-	city_map.tapped.connect(_on_tile_tapped)
-	add_child(city_map)
+	map_view = MapView.new(city_map, Rect2(0, TOP_MARGIN - SEA_MARGIN, screen.x, free_h + SEA_MARGIN * 2))
+	map_view.tapped.connect(_on_tile_tapped)
+	add_child(map_view)
 
 func _create_ui() -> void:
 	var screen := get_viewport_rect().size
@@ -304,6 +301,9 @@ func _place_landmark(type: String) -> void:
 	if Building.is_neutral(type):
 		# Niemand kan hier straks nog staan of langs
 		spots = spots.filter(func(n): return n.troops.is_empty() and _is_connected_without(n.position))
+		var out_of_the_way := spots.filter(func(n): return not _is_passage(n.position))
+		if not out_of_the_way.is_empty():
+			spots = out_of_the_way
 	# In een spel dat al bezig is, het liefst op een plek die nog van niemand is
 	for wish: Callable in [
 			func(n): return Building.INFO[type].spot != "waterside" or DIRECTIONS.any(func(d): return not nodes.has(n.position + d)),
@@ -344,6 +344,28 @@ func _is_connected_without(pos: Vector2i) -> bool:
 	var rest := nodes.duplicate()
 	rest.erase(pos)
 	return rest.is_empty() or CityPlan.distances(rest, [rest.keys()[0]]).size() == rest.size()
+
+## Of je flink moet omlopen als deze tegel dicht is, zoals op een landtong naar een brug
+func _is_passage(pos: Vector2i) -> bool:
+	var rest := nodes.duplicate()
+	rest.erase(pos)
+	var sides := DIRECTIONS.map(func(d): return pos + d).filter(func(side): return rest.has(side))
+	if sides.any(func(side): return nodes[side].is_bridge):
+		return true
+	for side in sides:
+		var steps := CityPlan.distances(rest, [side])
+		if sides.any(func(other): return steps.get(other, INF) > MAX_DETOUR):
+			return true
+	return false
+
+## In spellen van voor deze regel kan de fight club een brug blokkeren. Dan verhuist ze.
+func _move_blocking_fight_club() -> void:
+	var club := fight_club.place()
+	if club != null and not _is_passage(club.position):
+		return
+	if club != null:
+		club.building = ""
+	_place_landmark(Building.FIGHT_CLUB)
 
 # ---------- Opslaan en laden ----------
 
@@ -449,6 +471,7 @@ func _load_game(data: Dictionary) -> void:
 		for type in Building.landmarks():
 			if not nodes.values().any(func(n): return n.building == type):
 				_place_landmark(type)
+	_move_blocking_fight_club()
 	if int(data.version) < 5:
 		_add_missing_heirs()
 	randomize()
@@ -1339,6 +1362,10 @@ func _show_news(news: Dictionary, sound := "coins") -> void:
 	if not news.is_empty() and sound != "":
 		Sound.play(sound)
 	for pos in news:
+		var center := map_view.point_of(Vector2(pos) + Vector2(0.5, 0.3))
+		if not Rect2(Vector2.ZERO, map_view.size).has_point(center):
+			continue   # ingezoomd op een ander deel van de stad
+		center += map_view.position
 		var label := Label.new()
 		label.text = news[pos]
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1349,7 +1376,6 @@ func _show_news(news: Dictionary, sound := "coins") -> void:
 		label.add_theme_constant_override("outline_size", 8)
 		add_child(label)
 		label.size = label.get_combined_minimum_size()
-		var center: Vector2 = grid_offset + (Vector2(pos) + Vector2(0.5, 0.3)) * tile_size
 		label.position = center - label.size / 2
 		label.position.x = clampf(label.position.x, 4, get_viewport_rect().size.x - label.size.x - 4)
 		var tween := label.create_tween()

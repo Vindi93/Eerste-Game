@@ -205,6 +205,7 @@ func _update_team() -> void:
 		var style: StyleBoxFlat = _rows[member].get_theme_stylebox("panel")
 		style.border_color = player.color
 		style.set_border_width_all(3 if selected else 0)
+	_fight_button.text = "Fight!" if _is_challenged() else "Challenge " + deal.opponent.name_with_the
 	var ready := picked.size() == deal.size
 	_fight_button.disabled = not ready
 	_count.text = "%d of %d chosen." % [picked.size(), deal.size]
@@ -214,10 +215,15 @@ func _update_team() -> void:
 		_count.text += " Tap someone to take them out or put them in."
 	if ready and not _is_challenged():
 		deal.teams[player] = picked
+		var most := club.most_at_risk(deal.opponent, deal.deadly)
+		if deal.size > most:
+			_fight_button.disabled = true
+			_count.text += "\n%s will not risk that many people. Right now they send at most %d%s." % [
+				_enemy().name_with_the.capitalize(), most, " to a fight to the death" if deal.deadly else ""]
+			return
 		var chance := club.accept_chance(deal)
 		_count.text += "\n%s will %s." % [_enemy().name_with_the.capitalize(),
 			"probably accept" if chance > 0.65 else "maybe accept" if chance > 0.35 else "probably refuse"]
-	_fight_button.text = "Fight!" if _is_challenged() else "Challenge " + deal.opponent.name_with_the
 
 # ---------- Hulpjes ----------
 

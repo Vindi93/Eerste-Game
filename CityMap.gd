@@ -5,8 +5,6 @@ extends Control
 ## achtergrond, het gebied van een bende is één vlak met één rand eromheen, en alleen
 ## gebouwen en troepen springen eruit. Kleur betekent altijd: van welke bende is dit.
 
-signal tapped(pos: Vector2i)
-
 enum Highlight { NONE, NEIGHBOR, SELECTED, VIEWED }
 
 const INK := Color("262233")
@@ -48,6 +46,7 @@ const DEFAULTS := {
 
 var tile_size := 48.0
 var sea := Rect2()             # waar het water rond de stad te zien is, leeg = geen water
+var _wave_scale := 1.0         # de golfjes groeien mee als de blokken groter worden
 var _blocks: Dictionary = {}   # positie -> eigenschappen, zie DEFAULTS
 var _font := FontVariation.new()
 
@@ -55,7 +54,6 @@ var _font := FontVariation.new()
 func _init(columns: int, rows: int, block_size: float, tiles := []) -> void:
 	tile_size = block_size
 	size = Vector2(columns, rows) * block_size
-	custom_minimum_size = size
 	_font.base_font = ThemeDB.fallback_font
 	_font.variation_embolden = 0.7
 	for x in range(columns):
@@ -70,12 +68,17 @@ func change(pos: Vector2i, values: Dictionary) -> void:
 		_blocks[pos] = updated
 		queue_redraw()
 
-func _gui_input(event: InputEvent) -> void:
-	# Werkt met muis én met aanraken (aanraken wordt als muisklik doorgegeven)
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var pos := Vector2i((event.position / tile_size).floor())
-		if _blocks.has(pos):
-			tapped.emit(pos)
+func has_block(pos: Vector2i) -> bool:
+	return _blocks.has(pos)
+
+## Tekent dezelfde kaart met blokken van een andere grootte
+func resize_blocks(block_size: float) -> void:
+	var factor := block_size / tile_size
+	tile_size = block_size
+	size *= factor
+	sea = Rect2(sea.position * factor, sea.size * factor)
+	_wave_scale *= factor
+	queue_redraw()
 
 # ---------- Tekenen ----------
 
@@ -131,14 +134,14 @@ func _draw_land() -> void:
 		draw_polyline(line, STREET, tile_size * 0.24, true)
 
 func _draw_waves() -> void:
-	var step := Vector2(92, 58)
+	var step := Vector2(92, 58) * _wave_scale
 	for y in range(int(sea.size.y / step.y)):
 		for x in range(int(sea.size.x / step.x) + 1):
 			# Steeds op dezelfde plek, maar niet in nette rijen
 			var place := sea.position + step * Vector2(x + 0.5 * (y % 2), y + 0.5)
-			place += Vector2((x * 37 + y * 53) % 30 - 15, (x * 29 + y * 17) % 20 - 10)
+			place += Vector2((x * 37 + y * 53) % 30 - 15, (x * 29 + y * 17) % 20 - 10) * _wave_scale
 			for side: int in [-1, 1]:
-				draw_arc(place + Vector2(7 * side, 0), 7, 0.35, PI - 0.35, 8, WAVE, 2.5, true)
+				draw_arc(place + Vector2(7 * side, 0) * _wave_scale, 7 * _wave_scale, 0.35, PI - 0.35, 8, WAVE, 2.5 * _wave_scale, true)
 
 func _draw_bridge(pos: Vector2i, block: Dictionary) -> void:
 	var middle := (Vector2(pos) + Vector2(0.5, 0.5)) * tile_size
