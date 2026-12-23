@@ -8,6 +8,10 @@ extends Resource
 @export var money: int = 100
 @export var members: Array[GangMember] = []
 @export var base_position: Vector2i
+# Afspraken uit de fight club, zie FightClub
+var challenge_wait := 0     # beurten tot deze bende weer iemand mag uitdagen
+var challenged_wait := 0    # beurten tot deze bende weer uitgedaagd mag worden
+var truces := {}            # bende die ze niet mag aanvallen -> hoeveel beurten nog
 
 ## De naam met een lidwoord voor midden in een zin: "the Hooligans", maar niet "the The Irish"
 var name_with_the: String:

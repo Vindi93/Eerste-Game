@@ -16,6 +16,7 @@ const YOUTH_CENTER := "youth_center"
 const CAFE := "cafe"
 const SHOP := "shop"
 const NIGHTCLUB := "nightclub"
+const FIGHT_CLUB := "fight_club"   # neutraal: niemand kan haar bezitten of erop staan, zie FightClub
 
 const MAX_LEVEL := 3
 const MAX_TRAINED := 8               # zoveel verbeteringen kan één personage in de gym halen
@@ -38,10 +39,15 @@ const INFO := {
 	CAFE: {"name": "Café", "tiles_per": 30, "income": [10, 20, 35], "costs": [50, 100]},
 	SHOP: {"name": "Shop", "tiles_per": 30, "income": [15, 30, 50], "costs": [70, 140]},
 	NIGHTCLUB: {"name": "Nightclub", "tiles_per": 80, "income": [30, 55, 90], "costs": [120, 250]},
+	FIGHT_CLUB: {"name": "Fight club", "spot": "center", "neutral": true},
 }
 
 static func title(type: String) -> String:
 	return INFO[type].name
+
+## Of niemand dit gebouw kan bezitten
+static func is_neutral(type: String) -> bool:
+	return type != "" and INFO[type].get("neutral", false)
 
 ## De waarde uit een lijst hierboven die bij dit level hoort
 static func at_level(values: Array, level: int) -> Variant:
@@ -76,6 +82,8 @@ static func description(type: String, level: int, gang: Gang = null) -> String:
 			return "Earns its owner $%d per turn. %s here gain%s aura every turn, up to %d." % [
 				income(type, level, gang), "One person" if spots == 1 else "%d people" % spots, "s" if spots == 1 else "",
 				at_level(CLUB_MAX_AURA, level)]
+		FIGHT_CLUB:
+			return "Nobody owns this place. Settle your beef here: challenge a gang to a fair fight with bare fists, for money, a building or a truce."
 	return "Earns its owner $%d per turn." % income(type, level, gang)
 
 static func _every(turns: int) -> String:

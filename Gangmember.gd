@@ -304,9 +304,17 @@ func aura_reward(enemy: GangMember, streak: int) -> int:
 func register_kill(enemy: GangMember, streak := 1) -> int:
 	kills += 1
 	gain_aura(aura_reward(enemy, streak))
+	return gain_xp(enemy.xp_reward())
+
+## Iemand knock-out slaan in de fight club telt niet als kill en levert de helft op
+func register_knockout(enemy: GangMember) -> int:
+	return gain_xp(enemy.xp_reward() / 2)
+
+## Geeft terug hoeveel levels het personage steeg
+func gain_xp(amount: int) -> int:
 	if level >= MAX_LEVEL:
 		return 0
-	xp += enemy.xp_reward()
+	xp += amount
 	var gained := 0
 	while level < MAX_LEVEL and xp >= xp_for_next_level():
 		xp -= xp_for_next_level()
