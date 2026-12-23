@@ -24,6 +24,7 @@ const FLANK_TURN := 0.7        # zo'n stuk van de kring kijkt iemand vooruit bij
 const CLOSE_ENOUGH := 0.4      # wie zo dicht bij zijn kant van de kring is, valt aan
 const MAX_PROP_PAIRS := 7
 const THROW_SPEED := 700.0
+const MAX_BARTENDERS := 3
 const REACH := 45.0            # zo ver van een meubel kan iemand er nog iets van pakken
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
@@ -227,6 +228,10 @@ func _spawn_in_room() -> void:
 	defenders.shuffle()
 	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
 	var places := room.spread_out(defenders.size())
+	# In een café staat er altijd iemand achter de bar, maar niet de Don
+	var bar := room.behind_bar(mini(defenders.size() / 3, MAX_BARTENDERS))
+	for i in range(bar.size()):
+		places[i + 1] = bar[i]
 	for i in range(defenders.size()):
 		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle).relax(randf_range(0.1, SURPRISE_TIME))
 	var attackers := _attackers.duplicate()
