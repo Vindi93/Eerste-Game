@@ -9,6 +9,7 @@ extends RefCounted
 ## club = eigen naam van de bende, met een eigen pictogram in BuildingIcon (hoeft niet)
 ## short = naam voor waar weinig plaats is (hoeft niet)
 ## defect = kans (0 tot 1) dat na een verloren gevecht iemand overloopt naar de winnaar (hoeft niet)
+## revenge = zoveel harder slaan vrienden in de buurt als er iemand valt (0.3 = 30%), REVENGE_TIME lang (hoeft niet)
 ## factors = waarmee prijzen, inkomsten en aantallen worden vermenigvuldigd, zie FACTORS
 
 const MAFIA := "mafia"
@@ -18,6 +19,9 @@ const YAKUZA := "yakuza"
 const HOOLIGANS := "hooligans"
 const IRISH := "irish"
 const MIAMI := "miami"
+const CARTELS := "cartels"
+
+const REVENGE_TIME := 5.0   # seconden
 
 const INFO := {
 	MAFIA: {
@@ -62,6 +66,12 @@ const INFO := {
 		"stats": {"loyalty": -4}, "defect": 0.5,
 		"factors": {"income": 1.5},
 	},
+	CARTELS: {
+		"name": "Mexican Cartels", "short": "Cartels", "club": "Hueso Blanco", "color": Color("f5cf2a"),
+		"motto": "The old guard from the border. Hurt one of them and the rest come for you.",
+		"stats": {}, "revenge": 0.3,
+		"factors": {"upgrade_cost": 1.3},
+	},
 }
 
 # Per factor: de uitleg bij meer en bij minder, en of meer gunstig is
@@ -89,6 +99,10 @@ static func icon(type: String) -> String:
 static func defect_chance(type: String) -> float:
 	return INFO.get(type, {}).get("defect", 0.0)
 
+## Hoeveel harder iemand slaat nadat er vlakbij een vriend viel
+static func revenge(type: String) -> float:
+	return INFO.get(type, {}).get("revenge", 0.0)
+
 static func strengths(type: String) -> Array[String]:
 	return _effects(type, true)
 
@@ -107,6 +121,8 @@ static func _effects(type: String, good: bool) -> Array[String]:
 		var more: bool = factors[key] > 1.0
 		if (more == FACTORS[key][2]) == good:
 			lines.append(FACTORS[key][0 if more else 1] % roundi(absf(factors[key] - 1.0) * 100))
+	if good and revenge(type) > 0:
+		lines.append("When someone falls, friends close by hit %d%% harder for %d seconds" % [roundi(revenge(type) * 100), roundi(REVENGE_TIME)])
 	if not good and defect_chance(type) > 0:
 		lines.append("After a lost fight, %d%% chance that someone joins the winner" % roundi(defect_chance(type) * 100))
 	return lines

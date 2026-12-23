@@ -233,6 +233,14 @@ func has_entered(by: Unit) -> void:
 		alarm = true
 		by.shout("This is our place now!")
 
+## Er is iemand gevallen. Sommige bendes slaan dan terug, zie GangType.
+func call_for_revenge(fallen: Unit) -> void:
+	if GangType.revenge(fallen.gang.type) <= 0:
+		return
+	for u in units:
+		if is_instance_valid(u) and u.is_alive and u.gang == fallen.gang:
+			u.seek_revenge(fallen)
+
 ## Welk deel van de schade bij deze bende aankomt
 func damage_factor(gang: Gang) -> float:
 	if gang != defender_gang:
