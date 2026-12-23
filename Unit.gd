@@ -82,7 +82,7 @@ var _route_point := Vector2.ZERO  # het eerste punt op die route
 var _route_wait := 0.0
 
 var is_alive: bool:
-	get: return member.health > 0
+	get: return member.health > battle.limit_of(member)
 
 @onready var figure: Figure = $Figure
 @onready var name_label: Label = $Name
@@ -546,7 +546,7 @@ func _register_kill(enemy: Unit) -> void:
 	_streak += 1
 	var aura := member.aura
 	var reputation := member.reputation
-	var levels := member.register_kill(enemy.member, _streak)
+	var levels := member.register_knockout(enemy.member) if battle.knockout > 0 else member.register_kill(enemy.member, _streak)
 	var news: Array[String] = []
 	if levels > 0:
 		news.append("Level %d!" % member.level)
@@ -593,7 +593,7 @@ func _update_name() -> void:
 		name_label.text += " %d" % member.level
 
 func take_damage(amount: int) -> void:
-	member.health = maxi(0, member.health - amount)
+	member.health = maxi(battle.limit_of(member), member.health - amount)
 	if _surprise > 0:   # wie geraakt wordt, is meteen wakker
 		_surprise = 0
 		figure.guard = true
@@ -644,10 +644,14 @@ func knock_back(from: Vector2, power: int) -> void:
 ## Valt om, blijft even liggen en verdwijnt dan
 func _fall_down() -> void:
 	figure.fall()
-	battle.blood.pool(feet() + figure.fallen_middle() * scale)
+	if battle.cage:
+		battle.cage.excite()
 	name_label.hide()
 	hp_bar.hide()
 	$HpBack.hide()
+	if battle.knockout > 0:
+		return   # knock-out: blijft op de mat liggen
+	battle.blood.pool(feet() + figure.fallen_middle() * scale)
 	var tween := create_tween()
 	tween.tween_interval(1.4)
 	tween.tween_property(self, "modulate:a", 0.0, 0.4)

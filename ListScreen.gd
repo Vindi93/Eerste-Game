@@ -9,6 +9,7 @@ const MARGIN := 24
 var list := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 var heading: Label
+var close_button := Button.new()
 
 func _init(title: String, title_color: Color, screen: Vector2, on_close: Callable) -> void:
 	color = Color(0.08, 0.08, 0.1)
@@ -36,12 +37,11 @@ func _init(title: String, title_color: Color, screen: Vector2, on_close: Callabl
 	list.add_theme_constant_override("separation", 10)
 	scroll.add_child(list)
 
-	var close := Button.new()
-	close.text = "Close"
-	close.custom_minimum_size = Vector2(0, 100)
-	close.add_theme_font_size_override("font_size", 30)
-	close.pressed.connect(on_close)
-	vbox.add_child(close)
+	close_button.text = "Close"
+	close_button.custom_minimum_size = Vector2(0, 100)
+	close_button.add_theme_font_size_override("font_size", 30)
+	close_button.pressed.connect(on_close)
+	vbox.add_child(close_button)
 
 ## Houdt rechts naast de titel ruimte vrij, gemeten vanaf de rand van het scherm
 func keep_right_free(width: float) -> void:

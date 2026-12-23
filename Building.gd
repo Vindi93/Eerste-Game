@@ -2,7 +2,8 @@ class_name Building
 extends RefCounted
 
 ## De speciale gebouwen in de stad en wat ze doen. Een nieuw gebouw toevoegen:
-## 1. zet het hier in INFO (tiles_per = één per zoveel tegels, spot = één per stad, op zo'n plek),
+## 1. zet het hier in INFO (tiles_per = één per zoveel tegels, spot = één per stad, op zo'n plek,
+##    neutral = niemand kan het bezitten),
 ## 2. geef het een tekening in BuildingIcon.draw(),
 ## 3. doet het meer dan geld opbrengen, voeg dat dan toe in MapController._use_buildings().
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
@@ -16,6 +17,7 @@ const YOUTH_CENTER := "youth_center"
 const CAFE := "cafe"
 const SHOP := "shop"
 const NIGHTCLUB := "nightclub"
+const FIGHT_CLUB := "fight_club"   # neutraal: niemand kan haar bezitten of erop staan, zie FightClub
 const HARBOR := "harbor"
 const CASINO := "casino"
 
@@ -44,12 +46,17 @@ const INFO := {
 	CAFE: {"name": "Café", "tiles_per": 30, "income": [10, 20, 35], "costs": [50, 100]},
 	SHOP: {"name": "Shop", "tiles_per": 30, "income": [15, 30, 50], "costs": [70, 140]},
 	NIGHTCLUB: {"name": "Nightclub", "tiles_per": 80, "income": [30, 55, 90], "costs": [120, 250]},
+	FIGHT_CLUB: {"name": "Fight club", "spot": "center", "neutral": true},
 	HARBOR: {"name": "Harbor", "spot": "waterside", "income": [60, 110, 180], "costs": [160, 320]},
 	CASINO: {"name": "Casino", "spot": "center", "income": [50, 100, 170], "costs": [150, 300]},   # gemiddeld, zie CASINO_NIGHTS
 }
 
 static func title(type: String) -> String:
 	return INFO[type].name
+
+## Of niemand dit gebouw kan bezitten
+static func is_neutral(type: String) -> bool:
+	return type != "" and INFO[type].get("neutral", false)
 
 ## De waarde uit een lijst hierboven die bij dit level hoort
 static func at_level(values: Array, level: int) -> Variant:
@@ -84,6 +91,8 @@ static func description(type: String, level: int, gang: Gang = null) -> String:
 			return "Earns its owner $%d per turn. %s here gain%s aura every turn, up to %d." % [
 				income(type, level, gang), "One person" if spots == 1 else "%d people" % spots, "s" if spots == 1 else "",
 				at_level(CLUB_MAX_AURA, level)]
+		FIGHT_CLUB:
+			return "Nobody owns this place. Settle your beef here: challenge a gang to a fair fight with bare fists, for money, a building or a truce."
 		HARBOR:
 			return "Earns its owner $%d per turn. Weapons cost them %d%% less." % [
 				income(type, level, gang), roundi(at_level(HARBOR_DISCOUNT, level) * 100)]

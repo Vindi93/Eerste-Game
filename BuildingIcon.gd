@@ -38,6 +38,12 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_colored_polygon([Vector2(-9, -8), Vector2(9, -8), Vector2(0, 2)], color)
 			canvas.draw_line(Vector2(0, 0), Vector2(0, 8), color, 2.4)
 			canvas.draw_line(Vector2(-5, 7.8), Vector2(5, 7.8), color, 2.4)
+		Building.FIGHT_CLUB:   # bokshandschoen
+			canvas.draw_circle(Vector2(1, -2.4), 6.8, color, true, -1, true)
+			canvas.draw_rect(Rect2(-5.6, -3, 11.6, 7.4), color)
+			canvas.draw_arc(Vector2(-4.4, -1.4), 3.6, 0, TAU, 20, hole, 1.3, true)
+			canvas.draw_circle(Vector2(-4.4, -1.4), 3.1, color, true, -1, true)
+			canvas.draw_rect(Rect2(-5, 5.6, 10.4, 3.6), color)
 		Building.HARBOR:   # anker
 			canvas.draw_arc(Vector2(0, -7), 2.3, 0, TAU, 16, color, 1.9, true)
 			canvas.draw_line(Vector2(0, -5), Vector2(0, 8.6), color, 2.6)

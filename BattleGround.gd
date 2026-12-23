@@ -16,6 +16,7 @@ const STYLES := {
 	Building.YOUTH_CENTER: [Color("35558c"), Color("42649e"), Color("e9e2d0"), Color("cf9f68")],
 	Building.CAFE: [Color("5c3d2e"), Color("6d4a38"), Color("d8b88c"), Color("b58f6b")],
 	Building.SHOP: [Color("3f7a5a"), Color("4c8b69"), Color("f0ead8"), Color("cfc7ae")],
+	Building.FIGHT_CLUB: [Color("33262e"), Color("463440"), Color("c2473f"), Color("4a4354")],
 	Building.NIGHTCLUB: [Color("2a1a45"), Color("3b2560"), Color("c23b9a"), Color("6a5a94")],
 	Building.HARBOR: [Color("3d6478"), Color("4a7389"), Color("e0a526"), Color("a3a6a4")],
 	Building.CASINO: [Color("5a1f33"), Color("6b2a40"), Color("e6bf5a"), Color("8f3240")],
@@ -49,6 +50,7 @@ func _draw() -> void:
 		Building.CAFE: _planks(46, Color("9c7756"))
 		Building.SHOP: _checker(120, Color("dad3bc"))
 		Building.NIGHTCLUB: _draw_dance_floor()
+		Building.FIGHT_CLUB: _checker(96, Color("443d4e"))
 		Building.HARBOR: _draw_quay()
 		Building.CASINO: _draw_casino_carpet()
 		_: _draw_puddles()
@@ -64,7 +66,7 @@ func _draw() -> void:
 	_pen.draw_rect(Rect2(0, _wall_height - 4, _size.x, 5), Figure.INK)
 	_pen.draw_rect(Rect2(0, _wall_height + 20, _size.x, 4), Figure.INK)
 
-	if _place != "":
+	if _place not in ["", Building.FIGHT_CLUB]:
 		_draw_entrance(style)
 
 	# De inrichting staat links en rechts tegen de muur, zodat de titel leesbaar blijft
@@ -79,6 +81,9 @@ func _draw() -> void:
 			Building.CAFE: _draw_bottles()
 			Building.SHOP: _draw_shelf()
 			Building.NIGHTCLUB: _draw_speaker()
+			Building.FIGHT_CLUB:
+				if side < 0:   # rechts staat het geld
+					_draw_poster()
 			Building.HARBOR: _draw_ship()
 			Building.CASINO: _draw_neon_sign()
 			_: _draw_street_lamp()
@@ -261,6 +266,17 @@ func _draw_shelf() -> void:
 		_pen.draw_rect(Rect2(-49, -103 + y * 34, 98, 29), Color("5a4430"))
 		for x in range(5):
 			_box(Rect2(-45 + x * 19, -94 + y * 34, 12, 19), goods[(x + y * 2) % 5])
+
+func _draw_poster() -> void:
+	_pen.draw_colored_polygon([Vector2(14, -118), Vector2(46, -118), Vector2(150, -4), Vector2(40, -4)], Color(1, 0.9, 0.6, 0.12))
+	_box(Rect2(10, -120, 40, 12), Color("5c6370"))   # schijnwerper
+	_pen.draw_rect(Rect2(14, -108, 32, 5), Color("ffe58a"))
+	_box(Rect2(-50, -104, 56, 78), Color("e9dfc4"))
+	_pen.draw_rect(Rect2(-46, -100, 48, 12), Color("c2473f"))
+	for side in [-1, 1]:   # twee vuisten tegenover elkaar
+		_ball(Vector2(-22 + 12 * side, -68), 9, Color("c2473f") if side < 0 else Color("4f86c6"))
+	for y in [-48, -40]:
+		_pen.draw_rect(Rect2(-42, y, 40, 3), Figure.INK)
 
 func _draw_speaker() -> void:
 	_pen.draw_colored_polygon([Vector2(26, -120), Vector2(60, -10), Vector2(120, -10)], Color(1, 0.4, 0.85, 0.25))

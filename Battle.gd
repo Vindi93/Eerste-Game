@@ -34,6 +34,9 @@ const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger
 
 const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een overloper weer op
 
+const MOST_NAMES := 5
+const MAX_CAGE_SCALE := 1.8    # een duel in de fight club staat groot in beeld
+
 const SPEEDS: Array[int] = [1, 2, 4]
 const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
@@ -70,6 +73,8 @@ var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
 var blood: Blood
 var room: Room = null         # het gebouw met de meubels, of null op straat
 var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
+var cage: Cage = null         # alleen in de fight club
+var knockout := 0.0           # bij dit deel van zijn gezondheid ligt iemand eruit, 0 = tot de dood
 var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
 
 var unit_scene = preload("res://Unit.tscn")
@@ -86,7 +91,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	var screen := get_viewport_rect().size
 
-	var front := screen.y if place == "" else screen.y - STREET_HEIGHT
+	var in_cage := place == Building.FIGHT_CLUB
+	var front := screen.y if place == "" or in_cage else screen.y - STREET_HEIGHT
 	var ground := BattleGround.new(screen, TOP - 70, front, place)
 	add_child(ground)
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
@@ -120,11 +126,20 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
 
 	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
-	if place != "":
+	if in_cage:
+		cage = Cage.new(screen)
+		ground.add_child(cage)
+		add_child(cage.front())
+		_unit_scale = _cage_scale(attackers.size())
+	elif place != "":
 		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
 	blood = Blood.new(ground.floor_rect(), _unit_scale)
 	ground.add_child(blood)
-	if place == "":
+	if in_cage:
+		alarm = true
+		_spawn_in_cage(attacker, attackers, true)
+		_spawn_in_cage(defender, defenders, false)
+	elif place == "":
 		alarm = true   # op straat zie je elkaar aankomen
 		_spawn_side(attacker, attackers, true, _unit_scale)
 		_spawn_side(defender, defenders, false, _unit_scale)
@@ -138,7 +153,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	units.shuffle()
 	for unit in units:
 		move_child(unit, -1)
-	_scatter_props(place)
+	if not in_cage:
+		_scatter_props(place)   # in de kooi vechten ze met blote vuisten
 
 	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
 
@@ -164,6 +180,26 @@ func _spawn_side(gang: Gang, members: Array[GangMember], is_attacker: bool, unit
 		if not is_attacker:
 			x = get_viewport_rect().size.x - x
 		_spawn_unit(members[i], gang, Vector2(x, TOP + cell.y * (i % per_column + 0.5)))
+
+func _cage_scale(count: int) -> float:
+	var unit_scale := MAX_CAGE_SCALE
+	while unit_scale > 0.3:
+		var per_column := maxi(1, int(cage.rect.size.y * 0.8 / (CELL.y * unit_scale)))
+		if ceilf(float(count) / per_column) * CELL.x * unit_scale <= cage.rect.size.x * 0.4:
+			break
+		unit_scale -= 0.05
+	return unit_scale
+
+## Beide kanten beginnen tegen hun eigen kant van de kooi, midden voor elkaar
+func _spawn_in_cage(gang: Gang, members: Array[GangMember], is_attacker: bool) -> void:
+	var cell := CELL * _unit_scale
+	var per_column := maxi(1, int(cage.rect.size.y * 0.8 / cell.y))
+	var middle := cage.rect.get_center()
+	for i in range(members.size()):
+		var in_column := mini(per_column, members.size() - i / per_column * per_column)
+		var x := cage.rect.size.x / 2 - cell.x * (i / per_column + 0.7)
+		var y := (i % per_column - (in_column - 1) / 2.0) * cell.y
+		_spawn_unit(members[i], gang, keep_inside(middle + Vector2(-x if is_attacker else x, y) - Vector2(0, Figure.FEET * _unit_scale)))
 
 func _spawn_unit(member: GangMember, gang: Gang, place: Vector2) -> Unit:
 	var unit: Unit = unit_scene.instantiate()
@@ -234,6 +270,9 @@ func can_walk(from: Vector2, to: Vector2) -> bool:
 
 ## Houdt een eenheid binnen het scherm
 func keep_inside(pos: Vector2) -> Vector2:
+	if cage:
+		var feet := Vector2(0, Figure.FEET * _unit_scale)
+		return cage.clamp_inside(pos + feet) - feet
 	var screen := get_viewport_rect().size
 	return pos.clamp(Vector2(30, TOP), Vector2(screen.x - 30, screen.y - BOTTOM))
 
@@ -402,8 +441,8 @@ func _form_line() -> void:
 		if _leader == null or u.member.is_don or (not _leader.member.is_don and u.member.aura > _leader.member.aura):
 			_leader = u
 	var feet := Vector2(0, Figure.FEET * _unit_scale)
-	var area := room.floor_rect if room else Rect2(keep_inside(Vector2.ZERO) + feet, keep_inside(Vector2.INF) - keep_inside(Vector2.ZERO))
-	var is_free := room.is_free if room else func(_place: Vector2): return true
+	var area := room.floor_rect if room else cage.rect if cage else Rect2(keep_inside(Vector2.ZERO) + feet, keep_inside(Vector2.INF) - keep_inside(Vector2.ZERO))
+	var is_free := room.is_free if room else cage.has_point if cage else func(_place: Vector2): return true
 	_posts = Stronghold.new(area, _unit_scale, is_free).find(waiting.size(), friends, enemies)
 
 	# De leider staat op de best beschermde plek. De buitenste plekken gaan naar wie er het dichtst bij is.
@@ -472,12 +511,16 @@ func _somebody_fell() -> bool:
 
 func _anyone_left(members: Array[GangMember]) -> bool:
 	for m in members:
-		if m.health > 0:
+		if m.health > limit_of(m):
 			return true
 	return false
 
+## Met zo weinig levenspunten ligt iemand eruit
+func limit_of(member: GangMember) -> int:
+	return ceili(member.max_health * knockout) if knockout > 0 else 0
+
 func _survivors(members: Array[GangMember]) -> Array[GangMember]:
-	return members.filter(func(m): return m.health > 0)
+	return members.filter(func(m): return m.health > limit_of(m))
 
 func _end_battle() -> void:
 	_finished = true   # zorgt dat het einde maar één keer gebeurt
@@ -511,7 +554,7 @@ func _end_battle() -> void:
 ## Wie van de verliezers bij de winnaar gaat horen, of null. Alleen een Runner of Soldier doet dat.
 func _pick_turncoat(winner: Gang) -> GangMember:
 	var loser := defender_gang if winner == attacker_gang else attacker_gang
-	if randf() >= GangType.defect_chance(loser.type):
+	if cage or randf() >= GangType.defect_chance(loser.type):
 		return null
 	var losers := _defenders if winner == attacker_gang else _attackers
 	var willing := losers.filter(func(m): return not m.is_don and m.rank < GangMember.Rank.CAPO)
@@ -532,8 +575,10 @@ func _show_summary() -> bool:
 	box.z_index = 3
 	add_child(box)
 	if not fallen.is_empty():
-		var names := fallen.map(func(m): return m.short_name)
-		box.add_child(_make_summary_label("Fallen: " + ", ".join(names), Color(1, 0.6, 0.55)))
+		box.add_child(_make_summary_label("Fallen: " + _names_of(fallen, own), Color(1, 0.6, 0.55)))
+	var beaten := own.filter(func(m): return m.health > 0 and m.health <= limit_of(m)) if knockout > 0 else []
+	if not beaten.is_empty():
+		box.add_child(_make_summary_label("Knocked out: " + _names_of(beaten, own), Color(1, 0.6, 0.55)))
 	if not risen.is_empty():
 		var names := risen.map(func(m): return "%s (%d)" % [m.short_name, m.level])
 		box.add_child(_make_summary_label("Leveled up: " + ", ".join(names), Color("ffd76a")))
@@ -548,7 +593,18 @@ func _show_summary() -> bool:
 	var enemies := _defenders if attacker_gang.is_player else _attackers
 	if enemies.any(func(m): return m.is_don and m.health <= 0):
 		box.add_child(_make_summary_label("The Don of %s has fallen!" % enemy.name_with_the, Color.WHITE))
+	if cage:   # anders valt de tekst weg tegen het publiek
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.08, 0.06, 0.1, 0.8)
+		for label in box.get_children():
+			label.add_theme_stylebox_override("normal", back)
 	return box.get_child_count() > 0
+
+## Namen achter elkaar. In de fight club is weinig plaats, daar wordt een lange rij een aantal.
+func _names_of(members: Array, everyone: Array) -> String:
+	if cage and members.size() > MOST_NAMES:
+		return "%d of your %d" % [members.size(), everyone.size()]
+	return ", ".join(members.map(func(m): return m.short_name))
 
 func _make_summary_label(text: String, color: Color) -> Label:
 	var label := Label.new()

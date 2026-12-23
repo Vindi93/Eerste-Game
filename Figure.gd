@@ -158,8 +158,8 @@ func fall() -> void:
 func fallen_middle() -> Vector2:
 	return Vector2(-_facing * 28 * scale.x, 5)
 
-func cheer() -> void:
-	_cheering = true
+func cheer(on := true) -> void:
+	_cheering = on
 	walking = false
 
 func _process(delta: float) -> void:

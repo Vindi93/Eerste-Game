@@ -80,6 +80,8 @@ var notice := ""            # belangrijk nieuws dat de speler nog moet wegtikken
 var move_rows: Dictionary = {}   # personage -> regel in het verplaatsscherm
 var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
 
+var fight_club := FightClub.new(self)
+
 signal turn_started(gang: Gang)
 
 func _ready() -> void:
@@ -294,6 +296,9 @@ func _place_buildings() -> void:
 ## bendes moeten er ongeveer even ver vandaan zitten, zodat niemand het cadeau krijgt.
 func _place_landmark(type: String) -> void:
 	var spots := nodes.values().filter(func(n): return n.building == "" and not n.is_bridge)
+	if Building.is_neutral(type):
+		# Niemand kan hier straks nog staan of langs
+		spots = spots.filter(func(n): return n.troops.is_empty() and _is_connected_without(n.position))
 	# In een spel dat al bezig is, het liefst op een plek die nog van niemand is
 	for wish: Callable in [
 			func(n): return Building.INFO[type].spot != "waterside" or DIRECTIONS.any(func(d): return not nodes.has(n.position + d)),
@@ -326,6 +331,14 @@ func _place_landmark(type: String) -> void:
 			best_score = score
 	if best:
 		best.building = type
+		if Building.is_neutral(type):
+			best.owner = null
+
+## Of je nog overal kunt komen als deze tegel dicht is
+func _is_connected_without(pos: Vector2i) -> bool:
+	var rest := nodes.duplicate()
+	rest.erase(pos)
+	return rest.is_empty() or CityPlan.distances(rest, [rest.keys()[0]]).size() == rest.size()
 
 # ---------- Opslaan en laden ----------
 
@@ -339,6 +352,9 @@ func _to_save_data() -> Dictionary:
 			"is_player": g.is_player,
 			"money": g.money,
 			"base": [g.base_position.x, g.base_position.y],
+			"challenge_wait": g.challenge_wait,
+			"challenged_wait": g.challenged_wait,
+			"truces": g.truces.keys().map(func(other): return [gangs.find(other), g.truces[other]]),
 		})
 	var node_list := []
 	for pos in nodes:
@@ -384,7 +400,12 @@ func _load_game(data: Dictionary) -> void:
 		gang.is_player = g.is_player
 		gang.money = int(g.money)
 		gang.base_position = Vector2i(int(g.base[0]), int(g.base[1]))
+		gang.challenge_wait = int(g.get("challenge_wait", 0))
+		gang.challenged_wait = int(g.get("challenged_wait", 0))
 		gangs.append(gang)
+	for i in range(gangs.size()):
+		for truce in data.gangs[i].get("truces", []):
+			gangs[i].truces[gangs[int(truce[0])]] = int(truce[1])
 
 	# Bij het omzetten van oude spellen zorgt het vaste begingetal ervoor dat je bij
 	# opnieuw laden steeds dezelfde personages en karakters krijgt
@@ -416,9 +437,11 @@ func _load_game(data: Dictionary) -> void:
 		_add_missing_dons()
 	if int(data.version) < 4:
 		_place_buildings()   # spellen van voor de stad
-	elif int(data.version) < 6:
+	elif int(data.version) < 7:
+		# Haven en casino kwamen in versie 6, de fight club in versie 7
 		for type in Building.landmarks():
-			_place_landmark(type)
+			if not nodes.values().any(func(n): return n.building == type):
+				_place_landmark(type)
 	if int(data.version) < 5:
 		_add_missing_heirs()
 	randomize()
@@ -747,6 +770,12 @@ func _on_tile_tapped(pos: Vector2i) -> void:
 		return
 	var node: MapNode = nodes[pos]
 	viewed_pos = Vector2i(-1, -1)
+	if node.building == Building.FIGHT_CLUB:
+		selected_pos = Vector2i(-1, -1)
+		_highlight_selection()
+		_update_info()
+		fight_club.open()
+		return
 
 	if pos == selected_pos:
 		# Nogmaals op de geselecteerde tegel tikken = selectie opheffen
@@ -770,6 +799,11 @@ func _player_can_act() -> bool:
 func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
 	var available = nodes[from].unmoved_count   # alleen troepen die nog niet bewogen hebben
 	if available <= 0:
+		return
+	if _has_truce(current_gang, nodes[to].owner):
+		var turns: int = current_gang.truces[nodes[to].owner]
+		_notify("You lost a truce in the fight club.\nYou cannot attack %s for %d more turn%s." % [
+			nodes[to].owner.name_with_the, turns, "" if turns == 1 else "s"])
 		return
 	_pending_move = {"from": from, "to": to}
 	_show_move_ui(nodes[from].movable_troops(), nodes[to].owner != null and nodes[to].owner != current_gang)
@@ -943,13 +977,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ---------- Spelregels ----------
 
-## Of troepen op deze plek kunnen staan. Water heeft geen tegel.
+## Of troepen op deze plek kunnen staan. Water heeft geen tegel, en neutraal terrein is van niemand.
 func _can_enter(pos: Vector2i) -> bool:
-	return nodes.has(pos)
+	return nodes.has(pos) and not Building.is_neutral(nodes[pos].building)
+
+## Of deze bende de andere niet mag aanvallen, na een verloren gevecht in de fight club
+func _has_truce(gang: Gang, other: Gang) -> bool:
+	return other != null and gang.truces.has(other)
 
 ## Aantal stappen vanaf elke tegel naar de dichtstbijzijnde van deze plekken, zie CityPlan.distances
 func _steps_from(places: Array, extra := {}) -> Dictionary:
-	return CityPlan.distances(nodes, places, extra)
+	var land := {}
+	for pos in nodes:
+		if _can_enter(pos):
+			land[pos] = true
+	return CityPlan.distances(land, places, extra)
 
 func _is_adjacent(a: Vector2i, b: Vector2i) -> bool:
 	return (a - b).abs().length_squared() == 1
@@ -973,10 +1015,12 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 		to_node.add_troops(moving)
 		if previous != null and previous != current_gang:
 			_appoint_new_don(previous)   # de Don kan patiënt zijn geweest
+			previous.truces.erase(current_gang)   # wie zelf aanvalt, verbreekt de wapenstilstand
 		print("Moved ", moving.size(), " troops to ", to)
 	# Vijandige tegel: gevecht, en wachten tot het klaar is
 	else:
 		print("Attack on ", to, " with ", moving.size(), " troops")
+		to_node.owner.truces.erase(current_gang)
 		await _run_battle(current_gang, to_node, moving)
 
 	menu_button.visible = current_gang.is_player
@@ -1618,6 +1662,7 @@ func _start_turn() -> void:
 		current_gang_index = (current_gang_index + 1) % gangs.size()
 		tries += 1
 
+	fight_club.new_turn(current_gang)
 	_regenerate(current_gang)
 	var news := _use_buildings(current_gang)
 	if current_gang.is_player:
@@ -1670,6 +1715,9 @@ func _do_ai_turn() -> void:
 	_send_wounded_ai(current_gang)
 	_spend_ai(current_gang)
 	_refresh_all_tiles()
+	await fight_club.ai_turn(current_gang)
+	if game_over:
+		return
 	for i in range(AI_MOVES):
 		var move := _ai_pick_move(current_gang)
 		if move.is_empty():
@@ -1687,6 +1735,8 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 	var enemies: Array[Vector2i] = []
 	for pos in nodes:
 		var node: MapNode = nodes[pos]
+		if not _can_enter(pos) or _has_truce(gang, node.owner):
+			continue
 		if node.building != "" and node.owner != gang:
 			goals.append(pos)
 		elif node.building == Building.GYM and node.troop_count < AI_TRAINEES:
@@ -1721,6 +1771,8 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			if not _can_enter(to):
 				continue
 			var target: MapNode = nodes[to]
+			if _has_truce(gang, target.owner):
+				continue
 			var guarded := target.owner != null and target.owner != gang and target.troop_count > 0
 
 			if group.is_empty():

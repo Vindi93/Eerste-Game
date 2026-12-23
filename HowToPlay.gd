@@ -94,7 +94,7 @@ func _fill() -> void:
 
 	box = _add_section("Upgrading buildings")
 	_add_text(box, "Every building has %d levels. Tap a building you own and then Money to see what the next level does and what it costs. Your other buildings are listed below it." % Building.MAX_LEVEL)
-	for type in Building.INFO:
+	for type in Building.INFO.keys().filter(func(t): return not Building.is_neutral(t)):
 		var costs: Array = Building.INFO[type].costs
 		_add_row(box, _make_tile({"building": type, "level": Building.MAX_LEVEL}), "%s: $%d for level 2, $%d for level 3. At level 3: %s" % [
 			Building.title(type), costs[0], costs[1], Building.description(type, Building.MAX_LEVEL)])
@@ -132,6 +132,15 @@ func _fill() -> void:
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
 	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
+
+	box = _add_section("The fight club")
+	_add_row(box, _make_tile({"building": Building.FIGHT_CLUB}), "Nobody owns the fight club and nobody can stand there. Tap it during your turn to challenge another gang to an organised fight. Afterwards everyone goes back to where they were.")
+	_add_point(box, "Choose the size: 1v1, 3v3, 5v5, 9v9 or 20v20. Both sides send the same number, with at least %d%% health. They fight with bare fists in a cage." % roundi(FightClub.FIT * 100))
+	_add_point(box, "Choose when it ends. Until %d%% health means nobody dies: whoever drops that low is out. To the death means that whoever falls is gone for good. You decide this for every fight you are in, also when another gang challenges you." % roundi(FightClub.KNOCKOUT * 100))
+	_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
+	_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
+	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. A knockout gives half the experience of a kill." % [FightClub.WIN_AURA, FightClub.LEADER_AURA])
+	_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
 	box = _add_section("Arenas and objects")
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders are spread out over the place and need a moment to notice, some longer than others. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
@@ -178,6 +187,7 @@ func _fill() -> void:
 		GangMember.AURA_PER_RANK, GangMember.AURA_PER_RANK * (GangMember.Rank.DON - GangMember.Rank.RUNNER)])
 	_add_point(box, "Get many kills: %d for every %d kills in one battle, and %d for every %d kills in a lifetime." % [
 		GangMember.STREAK_AURA, GangMember.KILLS_PER_STREAK, GangMember.FAME_AURA, GangMember.KILLS_PER_FAME])
+	_add_point(box, "Win in the fight club.")
 	_add_point(box, "Get promoted, or be seen at a nightclub you own.")
 
 	box = _add_section("Perks")
