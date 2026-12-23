@@ -18,6 +18,8 @@ const STYLES := {
 	Building.SHOP: [Color("3f7a5a"), Color("4c8b69"), Color("f0ead8"), Color("cfc7ae")],
 	Building.FIGHT_CLUB: [Color("33262e"), Color("463440"), Color("c2473f"), Color("4a4354")],
 	Building.NIGHTCLUB: [Color("2a1a45"), Color("3b2560"), Color("c23b9a"), Color("6a5a94")],
+	Building.HARBOR: [Color("3d6478"), Color("4a7389"), Color("e0a526"), Color("a3a6a4")],
+	Building.CASINO: [Color("5a1f33"), Color("6b2a40"), Color("e6bf5a"), Color("8f3240")],
 }
 const CURB_HEIGHT := 22.0
 const FRONT_WALL := 34.0   # hoogte van de muur onderaan, met de ingang erin
@@ -49,6 +51,8 @@ func _draw() -> void:
 		Building.SHOP: _checker(120, Color("dad3bc"))
 		Building.NIGHTCLUB: _draw_dance_floor()
 		Building.FIGHT_CLUB: _checker(96, Color("443d4e"))
+		Building.HARBOR: _draw_quay()
+		Building.CASINO: _draw_casino_carpet()
 		_: _draw_puddles()
 
 	_pen.draw_rect(Rect2(0, 0, _size.x, _wall_height), style[0])
@@ -78,6 +82,8 @@ func _draw() -> void:
 			Building.SHOP: _draw_shelf()
 			Building.NIGHTCLUB: _draw_speaker()
 			Building.FIGHT_CLUB: _draw_poster()
+			Building.HARBOR: _draw_ship()
+			Building.CASINO: _draw_neon_sign()
 			_: _draw_street_lamp()
 	_pen.draw_set_transform(Vector2.ZERO)
 	_pen.flush(self)
@@ -165,6 +171,29 @@ func _draw_dance_floor() -> void:
 	for y in range(ceili((_size.y - _floor_top) / tile)):
 		for x in range(columns):
 			_pen.draw_rect(Rect2(x * tile, _floor_top + y * tile, tile, tile).grow(-4), colors[(x * 3 + y * 5 + x * y) % 4])
+
+## Beton met gele vakken voor de containers
+func _draw_quay() -> void:
+	for y in range(ceili((_size.y - _floor_top) / 150)):
+		_pen.draw_line(Vector2(0, _floor_top + y * 150), Vector2(_size.x, _floor_top + y * 150), Color("90938f"), 3)
+	for x in range(150, int(_size.x), 150):
+		_pen.draw_line(Vector2(x, _floor_top), Vector2(x, _size.y), Color("90938f"), 3)
+	var line := Color("d9b84a")
+	var lane := floor_rect(34)
+	_pen.draw_rect(lane, line, false, 6)
+	for y in range(1, 3):
+		var height := lane.position.y + lane.size.y * y / 3
+		for x in range(int(lane.position.x), int(lane.end.x) - 30, 60):
+			_pen.draw_rect(Rect2(x, height, 34, 6), line)
+
+func _draw_casino_carpet() -> void:
+	var step := 72.0
+	for y in range(ceili((_size.y - _floor_top) / step)):
+		for x in range(ceili(_size.x / step) + 1):
+			var place := Vector2((x + 0.5 * (y % 2)) * step, _floor_top + (y + 0.5) * step)
+			_pen.draw_colored_polygon([place - Vector2(0, 26), place + Vector2(22, 0), place + Vector2(0, 26), place - Vector2(22, 0)], Color("a13c49"))
+			_pen.draw_circle(place, 5, Color("c98f4a"))
+	_pen.draw_rect(floor_rect(16), Color("d9a94f"), false, 5)
 
 # ---------- Inrichting ----------
 
@@ -254,3 +283,26 @@ func _draw_speaker() -> void:
 	_ball(Vector2(-17, -32), 21, Color("6b6480"))
 	_pen.draw_circle(Vector2(-17, -32), 8, Color("c23b9a"))
 	_pen.draw_circle(Vector2(-17, -78), 5, Color("c23b9a"))
+
+## De boeg van een vrachtschip aan de kade
+func _draw_ship() -> void:
+	_pen.draw_rect(Rect2(-62, -16, 124, 16), Color("6fa3b8"))
+	_box(Rect2(4, -104, 34, 34), Color.WHITE)
+	for x in [10, 24]:
+		_pen.draw_rect(Rect2(x, -96, 8, 8), Figure.INK)
+	_box(Rect2(12, -118, 12, 14), Color("d8453e"))
+	_pen.draw_colored_polygon([Vector2(-60, -74), Vector2(64, -74), Vector2(64, -7), Vector2(-34, -7)], Figure.INK)
+	_pen.draw_colored_polygon([Vector2(-56, -71), Vector2(64, -71), Vector2(64, -10), Vector2(-32, -10)], Color("2f3542"))
+	_pen.draw_colored_polygon([Vector2(-40, -26), Vector2(64, -26), Vector2(64, -10), Vector2(-32, -10)], Color("b5433c"))
+	_pen.draw_circle(Vector2(-28, -54), 5, Color("c3cad3"))
+
+func _draw_neon_sign() -> void:
+	_box(Rect2(-46, -112, 92, 74), Color("1f1226"))
+	for i in range(8):   # lampjes
+		for y in [-107, -43]:
+			_pen.draw_circle(Vector2(-40 + i * 11.4, y), 3, Color("ffe58a") if i % 2 == 0 else Color("ff7a5c"))
+	for i in range(3):   # drie rode ruiten op een rij, gespiegeld ziet dat er hetzelfde uit
+		var x := -23 + i * 23
+		_box(Rect2(x - 10, -95, 20, 40), Color.WHITE)
+		_pen.draw_colored_polygon([Vector2(x, -88), Vector2(x + 7, -75), Vector2(x, -62), Vector2(x - 7, -75)], Color("d8343e"))
+	_box(Rect2(-5, -36, 10, 36), Color("d9a94f"))

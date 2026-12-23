@@ -21,6 +21,9 @@ const INFO := {
 	"golf_club": {"name": "Golf club", "strength": 9, "hits": 5},
 	"stool": {"name": "Bar stool", "strength": 9, "hits": 3},
 	"brick": {"name": "Brick", "throw": 14},
+	"wrench": {"name": "Wrench", "throw": 15},
+	"crowbar": {"name": "Crowbar", "strength": 9, "hits": 6},
+	"chips": {"name": "Poker chips", "throw": 10},
 	"pipe": {"name": "Pipe", "strength": 7, "hits": 6},
 }
 
@@ -34,6 +37,8 @@ const PLACES := {
 	Building.CAFE: ["bottle", "chair"],
 	Building.SHOP: ["can", "broom"],
 	Building.NIGHTCLUB: ["bottle", "stool"],
+	Building.HARBOR: ["wrench", "crowbar"],
+	Building.CASINO: ["chips", "stool"],
 }
 
 const METAL := Color("c3cad3")
@@ -109,6 +114,17 @@ static func draw_prop(pen: Pen, prop_type: String) -> void:
 		"stool":
 			_bar(pen, -2, 20, 3, METAL)
 			_box(pen, Rect2(20, -8, 5, 16), Color("c23b72"))
+		"wrench":
+			_bar(pen, -4, 14, 4, METAL)
+			_disc(pen, Vector2(16, 0), 5, METAL)
+			pen.draw_rect(Rect2(16, -1.8, 6, 3.6), Figure.INK)
+		"crowbar":
+			_bar(pen, -6, 26, 3, Color("d2453c"))
+			_box(pen, Rect2(24, -6, 3.5, 7.5), Color("d2453c"))
+		"chips":
+			for i in range(3):
+				_disc(pen, Vector2(3 + i * 5, i % 2 * 3 - 1.5), 5, [Color("d2453c"), Color("3a6ea8"), Color("3c8a5c")][i])
+				pen.draw_arc(Vector2(3 + i * 5, i % 2 * 3 - 1.5), 3, 0, TAU, 12, Color.WHITE, 1.4)
 		"brick":
 			_box(pen, Rect2(-2, -4, 14, 8), Color("b5533c"))
 		"pipe":

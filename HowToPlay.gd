@@ -72,6 +72,7 @@ func _fill() -> void:
 
 	box = _add_section("Reading the map")
 	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A beige or green block has no owner yet.")
+	_add_row(box, _make_tile({"bridge": true}, true), "The city is an island, and nobody can cross the water on foot. In most cities a river runs through the middle, and a bridge is the only way to the other side. You can own and guard a bridge like any other block.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The number is how many troops stand there.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark circle is a gang's own villa, where it started. If another gang takes it, the circle turns white and its money and new troops go to that gang.")
@@ -86,13 +87,14 @@ func _fill() -> void:
 	for type in Building.INFO:
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
 	_add_text(box, "Every gang starts with one villa. Each villa earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy villa and you get its money and troops as well as your own, while your enemy gets none.")
+	_add_text(box, "A city has only one harbor and one casino. The harbor is always by the water and earns the same every turn. The casino is near the center and depends on luck: most nights are normal, some are bad, and about 1 in %d is a jackpot." % roundi(1 / Building.CASINO_NIGHTS[-1][0]))
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed, defense or agility, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
 	_add_text(box, "At the nightclub, people get noticed. Whoever arrived first gains 1 aura per turn, or 2 with a charisma of %d or more. An upgrade makes room for more people and raises the limit: %d, %d or %d aura. More than that must be earned in battle." % ([GangMember.HIGH_CHARISMA] + Building.CLUB_MAX_AURA))
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
 
 	box = _add_section("Upgrading buildings")
 	_add_text(box, "Every building has %d levels. Tap a building you own and then Money to see what the next level does and what it costs. Your other buildings are listed below it." % Building.MAX_LEVEL)
-	for type in Building.INFO:
+	for type in Building.INFO.keys().filter(func(t): return not Building.is_neutral(t)):
 		var costs: Array = Building.INFO[type].costs
 		_add_row(box, _make_tile({"building": type, "level": Building.MAX_LEVEL}), "%s: $%d for level 2, $%d for level 3. At level 3: %s" % [
 			Building.title(type), costs[0], costs[1], Building.description(type, Building.MAX_LEVEL)])
@@ -130,6 +132,15 @@ func _fill() -> void:
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
 	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
+
+	box = _add_section("The fight club")
+	_add_row(box, _make_tile({"building": Building.FIGHT_CLUB}), "Nobody owns the fight club and nobody can stand there. Tap it during your turn to challenge another gang to an organised fight. Afterwards everyone goes back to where they were.")
+	_add_point(box, "Choose the size: 1v1, 3v3, 5v5, 9v9 or 20v20. Both sides send the same number, with at least %d%% health. They fight with bare fists in a cage." % roundi(FightClub.FIT * 100))
+	_add_point(box, "Choose when it ends. Until %d%% health means nobody dies: whoever drops that low is out. To the death means that whoever falls is gone for good. You decide this for every fight you are in, also when another gang challenges you." % roundi(FightClub.KNOCKOUT * 100))
+	_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
+	_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
+	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. A knockout gives half the experience of a kill." % [FightClub.WIN_AURA, FightClub.LEADER_AURA])
+	_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
 	box = _add_section("Arenas and objects")
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders are spread out over the place and need a moment to notice, some longer than others. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
@@ -176,6 +187,7 @@ func _fill() -> void:
 		GangMember.AURA_PER_RANK, GangMember.AURA_PER_RANK * (GangMember.Rank.DON - GangMember.Rank.RUNNER)])
 	_add_point(box, "Get many kills: %d for every %d kills in one battle, and %d for every %d kills in a lifetime." % [
 		GangMember.STREAK_AURA, GangMember.KILLS_PER_STREAK, GangMember.FAME_AURA, GangMember.KILLS_PER_FAME])
+	_add_point(box, "Win in the fight club.")
 	_add_point(box, "Get promoted, or be seen at a nightclub you own.")
 
 	box = _add_section("Perks")
@@ -282,7 +294,7 @@ func _add_point(box: Control, text: String) -> void:
 	_add_row(box, dot, text)
 
 ## Een blok zoals op de kaart, zie CityMap.DEFAULTS voor wat je kunt instellen
-func _make_tile(values: Dictionary) -> Control:
+func _make_tile(values: Dictionary, on_water := false) -> Control:
 	# De rand steekt iets buiten het blok, daarom een kader met wat ruimte eromheen
 	var frame := MarginContainer.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -290,6 +302,8 @@ func _make_tile(values: Dictionary) -> Control:
 		frame.add_theme_constant_override("margin_" + side, 10)
 	var map := CityMap.new(1, 1, TILE)
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if on_water:
+		map.sea = Rect2(0, 0, TILE, TILE)
 	map.change(Vector2i.ZERO, {"look": 1}.merged(values, true))
 	frame.add_child(map)
 	return frame

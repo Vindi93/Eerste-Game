@@ -2,7 +2,8 @@ class_name Building
 extends RefCounted
 
 ## De speciale gebouwen in de stad en wat ze doen. Een nieuw gebouw toevoegen:
-## 1. zet het hier in INFO (tiles_per = één per zoveel tegels),
+## 1. zet het hier in INFO (tiles_per = één per zoveel tegels, spot = één per stad, op zo'n plek,
+##    neutral = niemand kan het bezitten),
 ## 2. geef het een tekening in BuildingIcon.draw(),
 ## 3. doet het meer dan geld opbrengen, voeg dat dan toe in MapController._use_buildings().
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
@@ -17,6 +18,8 @@ const CAFE := "cafe"
 const SHOP := "shop"
 const NIGHTCLUB := "nightclub"
 const FIGHT_CLUB := "fight_club"   # neutraal: niemand kan haar bezitten of erop staan, zie FightClub
+const HARBOR := "harbor"
+const CASINO := "casino"
 
 const MAX_LEVEL := 3
 const MAX_TRAINED := 8               # zoveel verbeteringen kan één personage in de gym halen
@@ -28,6 +31,10 @@ const HOSPITAL_MIN := [25, 40, 60]   # herstel per beurt in een bed
 const HOSPITAL_MAX := [35, 50, 70]
 const CLUB_SPOTS := [1, 2, 3]        # zoveel personages krijgen per beurt aura in de nachtclub
 const CLUB_MAX_AURA := [15, 20, 25]  # meer aura moet je in gevechten verdienen
+const HARBOR_DISCOUNT := [0.2, 0.3, 0.4]   # zoveel goedkoper zijn wapens voor de eigenaar
+# Een avond in het casino: [kans, deel van de gemiddelde opbrengst, wat erbij staat].
+# Gemiddeld komt dit precies uit op het bedrag bij income.
+const CASINO_NIGHTS := [[0.3, 0.2, "Bad night"], [0.6, 0.9, ""], [0.1, 4.0, "Jackpot!"]]
 const RECRUIT_TURNS := [3, 2, 1]     # het jeugdhuis levert om de zoveel beurten iemand
 
 # costs = de prijs van level 2 en van level 3
@@ -40,6 +47,8 @@ const INFO := {
 	SHOP: {"name": "Shop", "tiles_per": 30, "income": [15, 30, 50], "costs": [70, 140]},
 	NIGHTCLUB: {"name": "Nightclub", "tiles_per": 80, "income": [30, 55, 90], "costs": [120, 250]},
 	FIGHT_CLUB: {"name": "Fight club", "spot": "center", "neutral": true},
+	HARBOR: {"name": "Harbor", "spot": "waterside", "income": [60, 110, 180], "costs": [160, 320]},
+	CASINO: {"name": "Casino", "spot": "center", "income": [50, 100, 170], "costs": [150, 300]},   # gemiddeld, zie CASINO_NIGHTS
 }
 
 static func title(type: String) -> String:
@@ -84,12 +93,32 @@ static func description(type: String, level: int, gang: Gang = null) -> String:
 				at_level(CLUB_MAX_AURA, level)]
 		FIGHT_CLUB:
 			return "Nobody owns this place. Settle your beef here: challenge a gang to a fair fight with bare fists, for money, a building or a truce."
+		HARBOR:
+			return "Earns its owner $%d per turn. Weapons cost them %d%% less." % [
+				income(type, level, gang), roundi(at_level(HARBOR_DISCOUNT, level) * 100)]
+		CASINO:
+			var average := income(type, level, gang)
+			return "Earns its owner about $%d per turn: $%d on a bad night, $%d with a jackpot." % [
+				average, roundi(average * CASINO_NIGHTS[0][1]), roundi(average * CASINO_NIGHTS[-1][1])]
 	return "Earns its owner $%d per turn." % income(type, level, gang)
+
+## Wat het casino deze beurt opbrengt: het bedrag en wat erbij staat
+static func casino_night(level: int, gang: Gang) -> Array:
+	var luck := randf()
+	for night in CASINO_NIGHTS:
+		luck -= night[0]
+		if luck < 0 or night == CASINO_NIGHTS[-1]:
+			return [roundi(income(CASINO, level, gang) * night[1]), night[2]]
+	return []
+
+## De gebouwen waar er precies één van in de stad staat
+static func landmarks() -> Array:
+	return INFO.keys().filter(func(type): return INFO[type].has("spot"))
 
 static func _every(turns: int) -> String:
 	return "every turn" if turns == 1 else "every %d turns" % turns
 
-## Hoeveel er van elk gebouw in een stad van deze grootte komen, minstens één
+## Hoeveel er van elk gewoon gebouw in een stad van deze grootte komen, minstens één
 static func counts_for(tile_count: int) -> Dictionary:
 	var counts := {}
 	for type in INFO:

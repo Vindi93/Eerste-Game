@@ -22,6 +22,7 @@ const LEADER_RANK := GangMember.Rank.CAPO
 const AI_FIRST_TURN := 3       # eerder daagt niemand de speler uit
 const AI_CHANCE := 0.3         # kans per beurt dat de computer iemand uitdaagt als dat mag
 const AI_MIN_ODDS := 0.85      # zo sterk moet de computer minstens zijn vergeleken met de ander
+const AI_SIZES := [1, 1, 1, 3, 3, 5, 5, 9, 20]   # wat hier vaker staat, kiest de computer vaker
 const AI_DEADLY_CHANCE := 0.25 # tussen twee computerbendes
 
 enum Stake { MONEY, BUILDING, TRUCE }
@@ -112,7 +113,7 @@ func stakeable(gang: Gang, leaders: bool) -> Array[MapNode]:
 	return found
 
 func _worth(node: MapNode) -> int:
-	return Building.income(node.building, node.level) + map.AI_EXTRA_WORTH.get(node.building, 0) + node.level
+	return Building.income(node.building, node.level) + MapController.AI_EXTRA_WORTH.get(node.building, 0) + node.level
 
 ## De bedragen die beide bendes kunnen betalen
 func amounts(deal: Deal) -> Array:
@@ -232,7 +233,7 @@ func _ai_deal(gang: Gang) -> Deal:
 	for target in targets:
 		if target.is_player and map.turn_number < AI_FIRST_TURN:
 			continue
-		var sizes := SIZES.duplicate()
+		var sizes := AI_SIZES.duplicate()
 		sizes.shuffle()
 		for size in sizes:
 			var deal := Deal.new()
@@ -365,8 +366,9 @@ func _hand_over(node: MapNode, winner: Gang, standing: Array[GangMember]) -> voi
 	node.troops = []
 	map._change_owner(node, winner)
 	var home: MapNode = null
+	var steps := map._steps_from([node.position])
 	for other: MapNode in map.nodes.values():
-		if other.owner == loser and (home == null or _distance(node, other) < _distance(node, home)):
+		if other.owner == loser and (home == null or steps.get(other.position, INF) < steps.get(home.position, INF)):
 			home = other
 	if home:
 		home.add_troops(leaving)
@@ -377,7 +379,3 @@ func _hand_over(node: MapNode, winner: Gang, standing: Array[GangMember]) -> voi
 			from.take_troops([m] as Array[GangMember])
 			node.add_troops([m] as Array[GangMember])
 			guards += 1
-
-func _distance(a: MapNode, b: MapNode) -> int:
-	var step: Vector2i = (a.position - b.position).abs()
-	return step.x + step.y

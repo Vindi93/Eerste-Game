@@ -9,6 +9,7 @@ extends Resource
 		owner = value
 @export var troops: Array[GangMember] = []   # de personages op deze tegel
 @export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
+@export var is_bridge := false       # een brug over de rivier, hier komt nooit een gebouw
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
 @export var patients: Array[GangMember] = []   # opgenomen in dit ziekenhuis, zij vechten en bewegen niet mee
 @export var progress: int = 0       # beurten die de eigenaar al op een nieuwe rekruut wacht
