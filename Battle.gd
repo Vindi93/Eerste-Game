@@ -20,6 +20,7 @@ const LOSING_BELOW := 0.85     # hoogstens dit deel van de bende staat nog overe
 const TACTICS_TIME := 0.5
 const MAX_PROP_PAIRS := 7
 const THROW_SPEED := 700.0
+const REACH := 45.0            # zo ver van een meubel kan iemand er nog iets van pakken
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
 # In een gebouw komen de aanvallers door de ingang binnen, de verdedigers zijn verspreid over de zaak
@@ -71,6 +72,7 @@ var _shout_wait := 0.0
 var _unit_scale := 1.0
 var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
 var blood: Blood
+var debris: Debris
 var room: Room = null         # het gebouw met de meubels, of null op straat
 var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
 var cage: Cage = null         # alleen in de fight club
@@ -135,6 +137,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
 	blood = Blood.new(ground.floor_rect(), _unit_scale)
 	ground.add_child(blood)
+	debris = Debris.new(ground.floor_rect(), _unit_scale)
+	ground.add_child(debris)
 	if in_cage:
 		alarm = true
 		_spawn_in_cage(attacker, attackers, true)
@@ -358,6 +362,7 @@ func _scatter_props(place: String) -> void:
 	var kinds: Array = Prop.PLACES[place]
 	var first := randi()
 	if room:
+		_offer_furniture()
 		# In een gebouw slingeren ze overal rond
 		for i in range(pairs * 2):
 			drop_prop(Prop.new(kinds[(first + i) % kinds.size()]), room.random_spot())
@@ -371,6 +376,28 @@ func _scatter_props(place: String) -> void:
 		drop_prop(Prop.new(type), Vector2(x, y))
 		drop_prop(Prop.new(type), Vector2(screen.x - x, y))
 
+## Krukken, stoelen en wat er op de tafels en achter de bar staat, kan iemand ook pakken. Daarvoor ligt
+## er een onzichtbaar voorwerp op de plek waar je erbij kunt. Het meubel tekent het zelf.
+func _offer_furniture() -> void:
+	for piece in room.furniture:
+		if Furniture.LOOSE.has(piece.type):
+			_offer(Prop.new(Furniture.LOOSE[piece.type]), piece, piece.footprint.get_center())
+		var behind := randf() < 0.5
+		for item in piece.stock:
+			var prop := Prop.new(item.type)
+			prop.spot = item.x
+			_offer(prop, piece, piece.reach_from(item.x, behind))
+			behind = not behind
+
+func _offer(prop: Prop, piece: Furniture, place: Vector2) -> void:
+	var spot := room.nearest_free(place)
+	if spot.distance_to(place) > REACH * _unit_scale:
+		prop.free()   # hier kan niemand bij
+		return
+	drop_prop(prop, spot)
+	prop.home = piece
+	prop.hide()
+
 func drop_prop(prop: Prop, place: Vector2) -> void:
 	prop.position = place
 	prop.scale = Vector2.ONE * _unit_scale
@@ -382,6 +409,15 @@ func drop_prop(prop: Prop, place: Vector2) -> void:
 func take_prop(prop: Prop) -> void:
 	props.erase(prop)
 	remove_child(prop)
+	if prop.home == null:
+		return
+	if Furniture.LOOSE.has(prop.home.type):
+		room.remove(prop.home)
+		prop.home.queue_free()
+	else:
+		prop.home.take(prop.type, prop.spot)
+	prop.home = null
+	prop.show()
 
 ## Laat een voorwerp met een boog van hand naar hand vliegen
 func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
@@ -390,17 +426,51 @@ func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
 	prop.z_index = 2
 	var start := from.position
 	var flight := clampf(start.distance_to(target.position) / THROW_SPEED, 0.15, 0.8)
+	var landing := [target.feet()]   # het doel kan onderweg verdwijnen
 	var tween := prop.create_tween()
 	tween.tween_method(func(f: float):
 		if is_instance_valid(target):
 			var place := start.lerp(target.position, f)
 			prop.position = place + Vector2(0, -sin(f * PI) * 50 * _unit_scale)
+			landing[0] = target.feet()
 		prop.rotation = f * TAU * 1.5, 0.0, 1.0, flight)
 	tween.tween_callback(func():
-		prop.queue_free()
 		if is_instance_valid(from) and is_instance_valid(target) and target.is_alive and not _finished:
 			Sound.hit(prop.type)
-			from.hit_with_throw(target, Prop.INFO[prop.type].throw, start))
+			from.hit_with_throw(target, Prop.INFO[prop.type].throw, start)
+		prop.rotation = 0
+		prop.z_index = 0
+		remove_child(prop)
+		var left := wear_out(prop, landing[0])
+		if left:
+			drop_near(left, landing[0]))
+
+## Een voorwerp heeft een klap of worp achter de rug. Geeft terug wat er nog van over is: hetzelfde
+## voorwerp, een stuk ervan, of null. Het voorwerp mag dan niet meer in de scène hangen.
+func wear_out(prop: Prop, place: Vector2) -> Prop:
+	prop.hits_left -= 1
+	if prop.hits_left > 0:
+		return prop
+	var info: Dictionary = Prop.INFO[prop.type]
+	prop.queue_free()
+	if info.has("shards"):
+		Sound.play("smash")
+		debris.burst(place, info.shards)
+	if info.has("leaves") and randf() < info.leaves[1]:
+		return Prop.new(info.leaves[0])
+	return null
+
+## Een plek vlak naast deze, waar iemand bij kan
+func _near_on_floor(place: Vector2) -> Vector2:
+	place += Vector2(randf_range(-30, 30), randf_range(-14, 14)) * _unit_scale
+	if room:
+		return room.nearest_free(place)
+	var feet := Vector2(0, Figure.FEET * _unit_scale)
+	return keep_inside(place - feet) + feet
+
+## Laat iets naast iemand op de grond vallen
+func drop_near(prop: Prop, place: Vector2) -> void:
+	drop_prop(prop, _near_on_floor(place))
 
 # ---------- Tactiek ----------
 

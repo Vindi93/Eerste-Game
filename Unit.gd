@@ -24,10 +24,21 @@ const REVENGE_RANGE := 160.0       # wie zo dichtbij een vriend ziet vallen, wil
 const REVENGE_TINT := Color(1.25, 0.8, 0.7)
 const NEVER_BACKS_OFF := 14       # vanaf deze loyaliteit blijft iemand altijd staan
 const PROP_RANGE := 170.0         # zo ver loopt iemand om voor een voorwerp
-const PROP_RANGE_HOLDING := 80.0  # of als hij voorzichtig vecht
+const PROP_RANGE_FAR := 320.0     # of als er nog geen vijand in de buurt is
+const PROP_RANGE_HOLDING := 130.0  # of als hij voorzichtig vecht
 const PICK_UP_RANGE := 22.0
+const GRAB_RANGE := 45.0          # zo dichtbij grijpt iemand ook midden in een gevecht iets
+const GRAB_TIME := 0.2
+const THROW_CHANCE := 0.4         # kans dat iemand gooit met iets waar hij ook mee kan slaan
 const THROW_RANGE := 260.0
 const GIANT_SCALE := 1.25
+# Rage: na een kill, of als iemand voelt dat hij eraan gaat
+const RAGE_CHANCE := [0.4, 0.65, 0.9]       # bij de eerste, tweede en elke volgende kill in dit gevecht
+const RAGE_DAMAGE := [0.15, 0.25, 0.35]     # zoveel harder slaan, per trap
+const RAGE_SPEED := [0.1, 0.2, 0.3]         # zoveel sneller slaan en lopen, per trap
+const RAGE_TIME := 6.0
+const LAST_STAND_HEALTH := 0.25             # onder dit deel van zijn gezondheid is iemand in levensgevaar
+const LAST_STAND_CHANCE := 0.35             # hoogstens één keer per gevecht
 const STUMBLE_CHANCE := 0.4       # in het gedrang over de drempel struikelen
 const STUMBLE_SPEED := 260.0
 const STUMBLE_TIME := 0.7         # zo lang kan iemand daarna niet slaan
@@ -72,7 +83,12 @@ var _fall_back_left := 0.0
 var _has_fallen_back := false
 var _has_shouted := false
 var _revenge_left := 0.0          # zo lang slaat iemand nog harder om een gevallen vriend
+var _rage := 0                    # trap van de rage, 0 = geen
+var _rage_left := 0.0
+var _has_feared_death := false
+var _flame := RageFlame.new()
 var _held: Prop = null            # voorwerp in de hand
+var _will_throw := false          # gooit hij het, of slaat hij ermee
 var _wanted: Prop = null          # voorwerp waar deze eenheid naartoe loopt
 var _streak := 0                  # kills in dit gevecht
 var _surprise := 0.0              # zo lang duurt het na het alarm nog voor deze eenheid meedoet
@@ -107,6 +123,8 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	# Groter, met de voeten op dezelfde hoogte
 	figure.scale = Vector2.ONE * size
 	figure.position.y = -Figure.FEET * (size - 1.0)
+	add_child(_flame)
+	move_child(_flame, 0)   # achter het figuurtje
 	_think_wait = randf() * THINK_TIME   # niet iedereen denkt in dezelfde frame na
 	attack_cooldown = randf() * 0.5      # anders slaat steeds dezelfde kant als eerste
 	_update_name()
@@ -131,6 +149,10 @@ func step(delta: float) -> void:
 		_revenge_left -= delta
 		if _revenge_left <= 0:
 			figure.modulate = Color.WHITE
+	if _rage > 0:
+		_rage_left -= delta
+		if _rage_left <= 0:
+			_calm_down()
 	_think_wait -= delta
 	var lost_target := target != null and (not is_instance_valid(target) or not target.is_alive)
 	if _think_wait <= 0 or lost_target:
@@ -258,7 +280,7 @@ func _is_distracted(enemy: Unit) -> bool:
 
 ## In de minderheid kiest iemand zijn gevechten, behalve wie Reckless is
 func _is_careful() -> bool:
-	return battle.is_holding(gang) and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
+	return battle.is_holding(gang) and _rage == 0 and (not member.has_perk(Perk.RECKLESS) or battle.is_leader(self))
 
 ## De bende verliest en trekt samen, en deze eenheid heeft daar een plek
 func _has_post() -> bool:
@@ -352,19 +374,31 @@ func _look_for_prop() -> void:
 	if _held != null or target == null or _fall_back_left > 0:
 		return
 	var best: Prop = null
-	var best_dist := minf(PROP_RANGE_HOLDING if _is_careful() else PROP_RANGE, _distance_to(target) / scale.x)
+	var to_target := _distance_to(target) / scale.x
+	var reach := PROP_RANGE_HOLDING if _is_careful() else PROP_RANGE
+	if to_target > PROP_RANGE_FAR:
+		reach = PROP_RANGE_FAR
+	var best_dist := maxf(GRAB_RANGE, minf(reach, to_target))
 	for prop in battle.props:
 		var dist := feet().distance_to(prop.position) / scale.x
 		if dist >= best_dist or not _is_useful(prop.type):
 			continue
-		if not is_instance_valid(prop.claimed_by) or not prop.claimed_by.is_alive:
-			best_dist = dist
-			best = prop
+		if is_instance_valid(prop.claimed_by) and prop.claimed_by.is_alive:
+			continue
+		if dist > GRAB_RANGE and not battle.can_walk(feet(), prop.position):
+			dist *= 2   # ligt achter een meubel, dus omlopen
+			if dist >= best_dist:
+				continue
+		best_dist = dist
+		best = prop
 	_set_wanted(best)
 
 ## Gooien kan iedereen, slaan alleen als het beter is dan het eigen wapen
 func _is_useful(type: String) -> bool:
-	return Prop.is_throwable(type) or Prop.INFO[type].strength > Weapon.strength(member.weapon)
+	return Prop.is_throwable(type) or _is_good_club(type)
+
+func _is_good_club(type: String) -> bool:
+	return Prop.is_swingable(type) and Prop.INFO[type].strength > Weapon.strength(member.weapon)
 
 func _set_wanted(prop: Prop) -> void:
 	if _wanted != null and is_instance_valid(_wanted) and _wanted.claimed_by == self:
@@ -375,6 +409,7 @@ func _set_wanted(prop: Prop) -> void:
 
 func _hold(prop: Prop) -> void:
 	_held = prop
+	_will_throw = prop != null and Prop.is_throwable(prop.type) and (randf() < THROW_CHANCE or not _is_good_club(prop.type))
 	figure.held = prop.type if prop else ""
 
 func _pick_up() -> void:
@@ -386,8 +421,9 @@ func _pick_up() -> void:
 func _throw() -> void:
 	figure.punch()
 	Sound.play("throw")
-	battle.throw_prop(_held, self, target)
+	var prop := _held
 	_hold(null)
+	battle.throw_prop(prop, self, target)
 	attack_cooldown = _attack_pause()
 
 ## Een geworpen voorwerp komt aan
@@ -407,11 +443,14 @@ func _exit_tree() -> void:
 func _choose_move() -> Vector2:
 	var to_target := target.position - position
 	var in_range := _distance_to(target) <= ATTACK_RANGE * scale.x
-	if _wanted != null and not in_range and _fall_back_left <= 0:
-		if feet().distance_to(_wanted.position) > PICK_UP_RANGE * scale.x:
+	if _wanted != null and _fall_back_left <= 0:
+		var to_prop := feet().distance_to(_wanted.position)
+		if to_prop <= (GRAB_RANGE if in_range else PICK_UP_RANGE) * scale.x:
+			_pick_up()
+			attack_cooldown = maxf(attack_cooldown, GRAB_TIME)
+		elif not in_range:
 			return _walk_to(_wanted.position)
-		_pick_up()
-	if _held != null and Prop.is_throwable(_held.type) and attack_cooldown <= 0 and _fall_back_left <= 0 and _distance_to(target) < THROW_RANGE * scale.x:
+	if _will_throw and attack_cooldown <= 0 and _fall_back_left <= 0 and _distance_to(target) < THROW_RANGE * scale.x:
 		_throw()
 	if _fall_back_left > 0:
 		# Weg van de vijand en richting de eigen kant
@@ -489,17 +528,17 @@ func _push() -> Vector2:
 # Een gemiddeld personage (alles 10) doet ongeveer 15 schade per seconde
 
 func _walk_speed() -> float:
-	return 100.0 + member.speed * 6.0
+	return (100.0 + member.speed * 6.0) * (1.0 + _rage_bonus(RAGE_SPEED))
 
 func _attack_pause() -> float:
-	return clampf(1.4 - member.hit_speed * 0.04, 0.4, 1.4)
+	return clampf(1.4 - member.hit_speed * 0.04, 0.4, 1.4) / (1.0 + _rage_bonus(RAGE_SPEED))
 
 ## Kracht van een klap, met het voorwerp in de hand of anders het eigen wapen
 func _power() -> int:
 	return member.strength + Prop.INFO[_held.type].strength if _is_swinging() else member.hit_strength
 
 func _is_swinging() -> bool:
-	return _held != null and not Prop.is_throwable(_held.type)
+	return _held != null and not _will_throw
 
 func _roll_damage(enemy: Unit, power: int) -> int:
 	var hit := power * randf_range(1.7, 2.7) * _damage_dealt(enemy)
@@ -521,8 +560,8 @@ func _damage_dealt(enemy: Unit) -> float:
 		factor *= Perk.LOYAL_DAMAGE
 	if member.has_perk(Perk.OPPORTUNIST) and (_is_distracted(enemy) or enemy.member.health_ratio() < 0.5):
 		factor *= Perk.OPPORTUNIST_DAMAGE
-	if _revenge_left > 0:
-		factor *= 1.0 + GangType.revenge(gang.type)
+	# Wraak en rage tellen niet bij elkaar op, alleen de sterkste geldt
+	factor *= 1.0 + maxf(GangType.revenge(gang.type) if _revenge_left > 0 else 0.0, _rage_bonus(RAGE_DAMAGE))
 	if battle.is_holding(gang):
 		factor *= clampf(1.0 + (member.loyalty - 10) * LOYALTY_DAMAGE, 0.7, 1.4)
 	return factor
@@ -552,11 +591,22 @@ func _attack(enemy: Unit) -> void:
 		shout("Come on!")
 	_strike(enemy, _power(), position)
 	if _is_swinging():
-		_held.hits_left -= 1
-		if _held.hits_left <= 0:   # kapot
-			Sound.play("smash")
-			_held.queue_free()
-			_hold(null)
+		_wear_out_held(enemy)
+
+## Na elke klap slijt het voorwerp. Breekt het, dan valt er soms iets bruikbaars van af.
+func _wear_out_held(enemy: Unit) -> void:
+	var keeps: bool = Prop.INFO[_held.type].get("keeps", false)
+	var before := _held
+	var left := battle.wear_out(before, enemy.feet())
+	if left == before:
+		return
+	_hold(null)
+	if left == null:
+		return
+	if keeps and _is_good_club(left.type):
+		_hold(left)
+	else:
+		battle.drop_near(left, enemy.feet())
 
 func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 	var damage := _roll_damage(enemy, power)
@@ -584,8 +634,34 @@ func _register_kill(enemy: Unit) -> void:
 		news.append("+%d aura" % (member.aura - aura))
 	if member.reputation > reputation:
 		news.append("%s!" % member.reputation_title)
-	if not news.is_empty():
+	if is_alive and randf() < RAGE_CHANCE[mini(_streak, RAGE_CHANCE.size()) - 1]:
+		_fly_into_rage(news)
+	elif not news.is_empty():
 		_float_text("\n".join(news), Color("ffd76a"), 20)
+
+# ---------- Rage ----------
+
+## Een trap erbij en weer de volle tijd. Zo loopt het op bij wie blijft winnen.
+## news is wat er tegelijk nog meer te melden is, anders staan die teksten door elkaar.
+func _fly_into_rage(news: Array[String] = []) -> void:
+	_rage = mini(_rage + 1, RAGE_DAMAGE.size())
+	_rage_left = RAGE_TIME
+	_fall_back_left = 0
+	_flame.burn(_rage)
+	Sound.play("shout", voice_pitch() * 0.8)
+	_float_text("\n".join(["RAGE" + "!".repeat(_rage)] + news), Color("ff8a3d"), 20 + 3 * _rage)
+
+func _calm_down() -> void:
+	_rage = 0
+	_flame.hide()
+
+func _rage_bonus(steps: Array) -> float:
+	return steps[_rage - 1] if _rage > 0 else 0.0
+
+## Wat er nog over is tot iemand eruit ligt, van 1 (gezond) tot 0. In de fight club telt de grens voor een knock-out.
+func _life_left() -> float:
+	var limit := battle.limit_of(member)
+	return float(member.health - limit) / (member.max_health - limit)
 
 ## Roept iets, hoogstens één keer per gevecht
 func shout(text: String) -> void:
@@ -638,11 +714,16 @@ func take_damage(amount: int) -> void:
 			var prop := _held
 			_hold(null)
 			battle.drop_prop(prop, position + Vector2(0, Figure.FEET * scale.y))
+		_calm_down()
 		battle.call_for_revenge(self)
 		_fall_down()
 		return
 	figure.take_hit()
-	if member.health_ratio() < FALL_BACK_HEALTH:
+	if not _has_feared_death and _life_left() < LAST_STAND_HEALTH:
+		_has_feared_death = true
+		if randf() < LAST_STAND_CHANCE:
+			_fly_into_rage()
+	if _rage == 0 and member.health_ratio() < FALL_BACK_HEALTH:
 		if member.has_perk(Perk.DIE_HARD):
 			shout("Not today!")
 		elif not _has_fallen_back and _wants_to_fall_back():
@@ -695,6 +776,7 @@ func _fall_down() -> void:
 
 func celebrate() -> void:
 	figure.modulate = Color.WHITE
+	_calm_down()
 	figure.cheer()
 
 func _update_hp() -> void:

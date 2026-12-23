@@ -57,6 +57,7 @@ const AMBIENCE := {"crowd": -13.0}
 # Hoe een klap of worp met dit wapen of voorwerp klinkt. Wat hier niet staat, klinkt als hout.
 const OBJECTS := {
 	"": "punch", "knuckles": "punch", "basketball": "punch", "knife": "blade", "machete": "blade",
+	"sharp_stick": "blade", "broken_bottle": "blade", "glass": "glass", "plant": "glass",
 	"bottle": "glass", "vase": "glass", "medicine": "glass", "plate": "metal", "barbell": "metal",
 	"wrench": "metal", "crowbar": "metal", "pipe": "metal", "drip_stand": "metal", "can": "metal", "chips": "coins",
 }
