@@ -3,7 +3,7 @@ extends RefCounted
 
 ## De binnenkant van een gebouw waar gevochten wordt: waar de meubels staan, waar je kunt lopen
 ## en hoe je ergens komt. Elk gevecht krijgt een andere inrichting. Alle plekken zijn plekken op
-## de vloer, dus waar iemands voeten staan. Een straat ("") heeft geen Room.
+## de vloer, dus waar iemands voeten staan. Vechten ze op straat, dan is dat een Street.
 ##
 ## Een nieuw soort gebouw inrichten: zet in LAYOUTS wat er achterin staat ("back") en welke
 ## groepjes meubels er in de zaak kunnen staan ("groups"). Maten zijn in de schaal van de
@@ -61,6 +61,7 @@ const LAYOUTS := {
 var floor_rect: Rect2
 var door: Vector2             # midden van de ingang
 var door_width: float
+var is_street := false        # dan is er geen deur, zie Street
 var furniture: Array[Furniture] = []
 
 var _scale: float
@@ -75,7 +76,7 @@ func _init(place: String, area: Rect2, unit_scale: float) -> void:
 	floor_rect = area.grow_individual(-24, 0, -24, -8)
 	door = Vector2(area.get_center().x, floor_rect.end.y)
 	door_width = door_width_for(area.size.x)
-	_furnish(LAYOUTS[place])
+	_furnish(LAYOUTS.get(place, {}))
 	_build_grid()
 
 static func door_width_for(screen_width: float) -> float:
@@ -191,6 +192,10 @@ func is_clear(from: Vector2, to: Vector2) -> bool:
 		if not is_free(from.lerp(to, float(i) / steps)):
 			return false
 	return true
+
+## Waar iemand die nu nog buiten is, straks binnenkomt
+func way_in(_outside: Vector2) -> Vector2:
+	return door
 
 func new_frame() -> void:
 	_routes_left = ROUTES_PER_FRAME

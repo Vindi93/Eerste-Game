@@ -24,6 +24,7 @@ const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
 # In een gebouw komen de aanvallers door de ingang binnen, de verdedigers zijn verspreid over de zaak
 const STREET_HEIGHT := 130.0   # de voorste muur en de stoep, met daarop de snelheidsknoppen
+const STREET_BOTTOM := 92.0    # op straat lopen ze door tot vlak boven de snelheidsknoppen
 const MAX_ROOM_SCALE := 1.25   # niet groter, anders passen er te weinig meubels in
 # Verspreid staan is voor een kleine groep lastig. Die kent wel de weg en krijgt in een gebouw wat minder
 # schade. Een grote groep heeft dat niet nodig, want dan komen de aanvallers in golfjes binnen.
@@ -71,7 +72,7 @@ var _shout_wait := 0.0
 var _unit_scale := 1.0
 var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
 var blood: Blood
-var room: Room = null         # het gebouw met de meubels, of null op straat
+var room: Room = null         # het gebouw met de meubels of de straat (Street), null in de kooi
 var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
 var cage: Cage = null         # alleen in de fight club
 var knockout := 0.0           # bij dit deel van zijn gezondheid ligt iemand eruit, 0 = tot de dood
@@ -131,7 +132,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		ground.add_child(cage)
 		add_child(cage.front())
 		_unit_scale = _cage_scale(attackers.size())
-	elif place != "":
+	else:
 		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
 	blood = Blood.new(ground.floor_rect(), _unit_scale)
 	ground.add_child(blood)
@@ -141,13 +142,13 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_spawn_in_cage(defender, defenders, false)
 	elif place == "":
 		alarm = true   # op straat zie je elkaar aankomen
-		_spawn_side(attacker, attackers, true, _unit_scale)
-		_spawn_side(defender, defenders, false, _unit_scale)
+		var street := Street.new(Rect2(0, TOP + 20, screen.x, screen.y - STREET_BOTTOM - TOP - 20), _unit_scale)
+		ground.road = street.road
+		_enter_room(street)
+		_spawn_on_street(street)
 	else:
 		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
-		room = Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale)
-		for piece in room.furniture:
-			add_child(piece)
+		_enter_room(Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale))
 		_spawn_in_room()
 	# Wie eerder in de lijst staat, beweegt net iets eerder. Door elkaar is dat eerlijk voor beide kanten.
 	units.shuffle()
@@ -174,16 +175,6 @@ func _fitting_scale(biggest_side: int) -> float:
 			break
 		unit_scale -= 0.05
 	return unit_scale
-
-func _spawn_side(gang: Gang, members: Array[GangMember], is_attacker: bool, unit_scale: float) -> void:
-	# Eenheden in kolommen zetten, de eerste kolom staat het dichtst bij de rand
-	var cell := CELL * unit_scale
-	var per_column := _rows(unit_scale)
-	for i in range(members.size()):
-		var x := cell.x * (i / per_column + 0.6)
-		if not is_attacker:
-			x = get_viewport_rect().size.x - x
-		_spawn_unit(members[i], gang, Vector2(x, TOP + cell.y * (i % per_column + 0.5)))
 
 func _cage_scale(count: int) -> float:
 	var unit_scale := MAX_CAGE_SCALE
@@ -213,6 +204,29 @@ func _spawn_unit(member: GangMember, gang: Gang, place: Vector2) -> Unit:
 	unit.setup(member, gang, self)   # daarna setup
 	units.append(unit)
 	return unit
+
+func _enter_room(new_room: Room) -> void:
+	room = new_room
+	for piece in room.furniture:
+		add_child(piece)
+
+## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen in groepjes van alle kanten
+func _spawn_on_street(street: Street) -> void:
+	var to_middle := Vector2(0, Figure.FEET * _unit_scale)
+	# Beide Dons beginnen achteraan: de een in het midden van zijn bende, de ander achter in een groepje
+	var defenders := _defenders.duplicate()
+	defenders.shuffle()
+	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
+	var places := street.around_middle(defenders.size())
+	for i in range(defenders.size()):
+		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle)
+	var attackers := _attackers.duplicate()
+	attackers.shuffle()
+	attackers.sort_custom(func(a, b): return b.is_don and not a.is_don)
+	_outside = attackers.size()
+	var starts := street.ways_in(attackers.size())
+	for i in range(attackers.size()):
+		_spawn_unit(attackers[i], attacker_gang, starts[i].place - to_middle).wait_outside(starts[i].way)
 
 func _spawn_in_room() -> void:
 	var to_middle := Vector2(0, Figure.FEET * _unit_scale)   # van de voeten naar het midden
@@ -419,11 +433,11 @@ func home_direction(gang: Gang) -> Vector2:
 
 ## Of de aanvallers met te veel zijn om samen door de deur te gaan
 func comes_as_crowd() -> bool:
-	return _attackers.size() > Room.CROWD
+	return not room.is_street and _attackers.size() > Room.CROWD
 
 ## Zolang een groot deel van de aanvallers nog buiten is, wachten de eersten bij de deur op de rest
 func waits_for_others(gang: Gang) -> bool:
-	return gang == attacker_gang and _outside > _attackers.size() * WAIT_UNTIL_INSIDE
+	return not (room and room.is_street) and gang == attacker_gang and _outside > _attackers.size() * WAIT_UNTIL_INSIDE
 
 func may_shout() -> bool:
 	if _shout_wait > 0:
@@ -467,7 +481,7 @@ func _form_line() -> void:
 	var friends := PackedVector2Array()
 	var enemies := PackedVector2Array()
 	for u in units:
-		var place := u.feet() if u.inside else room.door
+		var place := u.feet() if u.inside else room.way_in(u.feet())
 		if u.gang != _holding:
 			enemies.append(place)
 			continue

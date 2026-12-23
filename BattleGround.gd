@@ -21,12 +21,16 @@ const STYLES := {
 	Building.HARBOR: [Color("3d6478"), Color("4a7389"), Color("e0a526"), Color("a3a6a4")],
 	Building.CASINO: [Color("5a1f33"), Color("6b2a40"), Color("e6bf5a"), Color("8f3240")],
 }
+const SIDEWALK := Color("b9b4c9")
+const SIDEWALK_LINE := Color("a5a0b8")
+const FRONTS: Array[Color] = [Color("4a3f63"), Color("5a4054"), Color("3f4866"), Color("54465e")]
 const CURB_HEIGHT := 22.0
 const FRONT_WALL := 34.0   # hoogte van de muur onderaan, met de ingang erin
 
 var _size: Vector2
 var _wall_height: float
 var _front: float   # waar de vloer aan de voorkant ophoudt
+var road: Rect2   # alleen op straat, zie Street
 var _place: String
 var _floor_top: float
 var _pen := Pen.new()
@@ -53,7 +57,7 @@ func _draw() -> void:
 		Building.FIGHT_CLUB: _checker(96, Color("443d4e"))
 		Building.HARBOR: _draw_quay()
 		Building.CASINO: _draw_casino_carpet()
-		_: _draw_puddles()
+		_: _draw_street()
 
 	_pen.draw_rect(Rect2(0, 0, _size.x, _wall_height), style[0])
 	# Stippen zoals in gedrukte strips, naar onderen steeds kleiner
@@ -62,6 +66,8 @@ func _draw() -> void:
 		for x in range(8 * (row % 2), int(_size.x) + 8, 16):
 			_pen.draw_circle(Vector2(x, y), 6.0 * (1.0 - y / _wall_height), style[1])
 		row += 1
+	if _place == "":
+		_draw_house_fronts()
 	_pen.draw_rect(Rect2(0, _wall_height, _size.x, CURB_HEIGHT), style[2])
 	_pen.draw_rect(Rect2(0, _wall_height - 4, _size.x, 5), Figure.INK)
 	_pen.draw_rect(Rect2(0, _wall_height + 20, _size.x, 4), Figure.INK)
@@ -86,7 +92,6 @@ func _draw() -> void:
 					_draw_poster()
 			Building.HARBOR: _draw_ship()
 			Building.CASINO: _draw_neon_sign()
-			_: _draw_street_lamp()
 	_pen.draw_set_transform(Vector2.ZERO)
 	_pen.flush(self)
 
@@ -129,13 +134,54 @@ func _planks(height: float, line: Color) -> void:
 			_pen.draw_line(Vector2(x, top), Vector2(x, top + height), line, 2)
 			x += 300
 
-func _draw_puddles() -> void:
-	# Steeds op dezelfde plek
-	for i in range(14):
-		var place := Vector2(fmod(i * 211.0 + 60, _size.x), _wall_height + 70 + fmod(i * 167.0, _size.y - _wall_height - 100))
+## Een weg met aan weerskanten een voetpad
+func _draw_street() -> void:
+	_pen.draw_rect(Rect2(0, _floor_top, _size.x, _size.y - _floor_top), SIDEWALK)
+	for y in range(ceili((_size.y - _floor_top) / 56)):
+		var top := _floor_top + y * 56
+		_pen.draw_line(Vector2(0, top), Vector2(_size.x, top), SIDEWALK_LINE, 2)
+		for x in range(40 * (y % 2), int(_size.x), 80):
+			_pen.draw_line(Vector2(x, top), Vector2(x, top + 56), SIDEWALK_LINE, 2)
+	_pen.draw_rect(Rect2(0, road.position.y, _size.x, road.size.y), STREET)
+	# Plassen, steeds op dezelfde plek
+	for i in range(8):
+		var place := Vector2(fmod(i * 211.0 + 60, _size.x), road.position.y + 40 + fmod(i * 167.0, road.size.y - 80))
 		_pen.draw_set_transform(place, 0, Vector2(1, 0.2))
 		_pen.draw_circle(Vector2.ZERO, 34, Color("7f799b"))
 	_pen.draw_set_transform(Vector2.ZERO)
+	for x in range(20, int(_size.x), 110):
+		_pen.draw_rect(Rect2(x, road.get_center().y - 5, 62, 10), Color("d8d3e8"))
+	# Stoepranden: aan de overkant zie je de voorkant, aan deze kant alleen de bovenkant
+	_pen.draw_rect(Rect2(0, road.position.y - 8, _size.x, 14), Color("e2def0"))
+	_pen.draw_rect(Rect2(0, road.position.y + 6, _size.x, 8), Color("6d6788"))
+	_pen.draw_rect(Rect2(0, road.end.y - 2, _size.x, 12), Color("e2def0"))
+	for y in [road.position.y - 10, road.position.y + 14, road.end.y - 4, road.end.y + 10]:
+		_pen.draw_rect(Rect2(0, y, _size.x, 2.5), Figure.INK)
+	# Een putdeksel
+	var lid := Vector2(_size.x * 0.68, road.position.y + road.size.y * 0.3)
+	_pen.draw_set_transform(lid, 0, Vector2(1, 0.45))
+	_pen.draw_circle(Vector2.ZERO, 26, Figure.INK)
+	_pen.draw_circle(Vector2.ZERO, 22, Color("6d6788"))
+	_pen.draw_set_transform(Vector2.ZERO)
+	for x in [-10, 0, 10]:
+		_pen.draw_line(lid + Vector2(x, -5), lid + Vector2(x, 5), Figure.INK, 3)
+
+## Gevels in rustige kleuren, want de titel staat ervoor
+func _draw_house_fronts() -> void:
+	var count := maxi(3, roundi(_size.x / 180))
+	var width := _size.x / count
+	for i in range(count):
+		var x := i * width
+		_pen.draw_rect(Rect2(x, 0, width, _wall_height), FRONTS[i % FRONTS.size()])
+		_pen.draw_rect(Rect2(x - 1.5, 0, 3, _wall_height), Figure.INK)
+		var door: float = x + (26.0 if i % 2 == 0 else width - 62)
+		_pen.draw_rect(Rect2(door, _wall_height - 62, 36, 62), Figure.INK)
+		_pen.draw_rect(Rect2(door + 3, _wall_height - 59, 30, 59), FRONTS[(i + 2) % FRONTS.size()].darkened(0.3))
+		_pen.draw_circle(Vector2(door + 27, _wall_height - 28), 2.5, Figure.GOLD)
+		var window := Rect2(x + (78.0 if i % 2 == 0 else 18.0), _wall_height - 60, width - 96, 38)
+		_pen.draw_rect(window.grow(3), Figure.INK)
+		_pen.draw_rect(window, Color("94764f") if i % 3 == 1 else Color("2c2540"))
+		_pen.draw_rect(Rect2(window.get_center().x - 1.5, window.position.y, 3, window.size.y), Figure.INK)
 
 func _draw_villa_floor() -> void:
 	_checker(90, Color("ddd2c4"))
@@ -208,11 +254,6 @@ func _box(rect: Rect2, color: Color) -> void:
 func _ball(center: Vector2, radius: float, color: Color) -> void:
 	_pen.draw_circle(center, radius + 2, Figure.INK)
 	_pen.draw_circle(center, radius, color)
-
-func _draw_street_lamp() -> void:
-	_box(Rect2(-4, -108, 7, 108), Color("5c6370"))
-	_box(Rect2(-4, -112, 34, 7), Color("5c6370"))
-	_ball(Vector2(26, -100), 8, Color("ffe58a"))
 
 func _draw_column() -> void:
 	_box(Rect2(-16, -112, 32, 112), Color("efe6d6"))

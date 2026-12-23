@@ -19,6 +19,7 @@ const SIZES := {
 	"forklift": Vector2(62, 28),
 	"vault": Vector2(240, 28), "roulette": Vector2(110, 42), "card_table": Vector2(92, 36), "slot_machines": Vector2(112, 22),
 	"cocktail_bar": Vector2(104, 24),
+	"car": Vector2(150, 38), "bike": Vector2(58, 10), "lamp_post": Vector2(12, 8), "trash_can": Vector2(24, 14),
 }
 const WOOD := Color("8a5a3a")
 const LIGHT_WOOD := Color("d8b88c")
@@ -31,6 +32,7 @@ var footprint: Rect2   # het stuk vloer dat bezet is, in het scherm
 var _size: Vector2
 var _base: Rect2       # hetzelfde stuk vloer in de tekening
 var _tint: Color
+var _facing := 1.0      # -1 = in spiegelbeeld, voor auto's en fietsen
 var _pen := Pen.new()
 
 func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> void:
@@ -45,6 +47,7 @@ func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> voi
 	scale = Vector2.ONE * unit_scale
 	_base = Rect2(Vector2(0, Figure.FEET) - _size / 2, _size)
 	_tint = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")].pick_random()
+	_facing = [-1.0, 1.0].pick_random()
 
 func _draw() -> void:
 	_pen.clear()
@@ -247,6 +250,21 @@ func _draw() -> void:
 				for y in [-10, -20]:
 					_pen.draw_line(foot + Vector2(-10, y), foot + Vector2(10, y), color.darkened(0.3), 2)
 				_oval(foot - Vector2(0, 28), Vector2(10, 5), color.lightened(0.2))
+		"car": _draw_car(b)
+		"bike": _draw_bike(b)
+		"lamp_post":
+			_oval(mid, Vector2(9, 5), DARK)
+			_rect(Rect2(mid.x - 2.5, mid.y - 122, 5, 122), STEEL)
+			_rect(Rect2(mid.x - 5, mid.y - 16, 10, 16), DARK)
+			_rect(Rect2(mid.x - 14, mid.y - 128, 28, 7), DARK)
+			_rect(Rect2(mid.x - 10, mid.y - 121, 20, 5), Color("ffe58a"))
+		"trash_can":
+			_oval(mid + Vector2(0, 2), Vector2(11, 5), STEEL)
+			_rect(Rect2(mid.x - 11, mid.y - 27, 22, 29), STEEL)
+			for x in [-5, 1, 7]:
+				_pen.draw_line(mid + Vector2(x, -22), mid + Vector2(x, 0), DARK, 2)
+			_oval(mid - Vector2(0, 28), Vector2(13, 6), Prop.METAL)
+			_rect(Rect2(mid.x - 4, mid.y - 36, 8, 3), DARK)
 		"forklift":
 			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
 			_rect(Rect2(b.end.x - 20, b.end.y - 5, 22, 4), STEEL)   # vorken
@@ -322,6 +340,51 @@ func _container(base: Rect2, lift: float, color: Color) -> void:
 		_pen.draw_rect(Rect2(x, box.end.y - 35, 10, 32), color.darkened(0.12))
 		_pen.draw_line(Vector2(x + 5, box.end.y - 33), Vector2(x + 5, box.end.y - 5), Color.WHITE, 1.5)
 
+## Een geparkeerde auto, met de neus naar links of naar rechts
+func _draw_car(b: Rect2) -> void:
+	var mid := b.get_center().x
+	var half := b.size.x / 2
+	var ground := b.end.y
+	var glass := Color("bfe0ec")
+	_pen.draw_rect(b.grow_individual(2, 0, 2, 3), Color(0, 0, 0, 0.22))   # schaduw
+	_pen.draw_set_transform(Vector2(mid, 0), 0, Vector2(_facing, 1))
+	for x in [-46, 46]:
+		_pen.draw_circle(Vector2(x, ground - 7), 12, Figure.INK)
+	# Motorkap en koffer van boven, en de zijkant
+	_shape([Vector2(-half + 5, ground - 56), Vector2(half - 7, ground - 56), Vector2(half, ground - 34), Vector2(-half, ground - 34)], _tint.lightened(0.12))
+	_rect(Rect2(-half, ground - 34, b.size.x, 24), _tint)
+	_pen.draw_rect(Rect2(-half, ground - 16, b.size.x, 6), _tint.darkened(0.25))
+	# Ruiten en dak
+	_shape([Vector2(-50, ground - 60), Vector2(26, ground - 60), Vector2(42, ground - 35), Vector2(-60, ground - 35)], glass)
+	_pen.draw_colored_polygon([Vector2(-44, ground - 57), Vector2(-30, ground - 57), Vector2(-42, ground - 38), Vector2(-54, ground - 38)], Color.WHITE)
+	_shape([Vector2(-44, ground - 80), Vector2(18, ground - 80), Vector2(26, ground - 58), Vector2(-50, ground - 58)], _tint.lightened(0.22))
+	_pen.draw_line(Vector2(-10, ground - 58), Vector2(-10, ground - 12), Figure.INK, 2.5)
+	_pen.draw_line(Vector2(-4, ground - 28), Vector2(4, ground - 28), Figure.INK, 2.5)   # deurklink
+	_rect(Rect2(half - 8, ground - 31, 8, 8), Color("ffe58a"))
+	_rect(Rect2(-half, ground - 31, 6, 8), Color("d8453e"))
+	for x in [-46, 46]:
+		_pen.draw_circle(Vector2(x, ground - 7), 10, DARK)
+		_pen.draw_circle(Vector2(x, ground - 7), 5, Prop.METAL)
+	_pen.draw_set_transform(Vector2.ZERO)
+
+func _draw_bike(b: Rect2) -> void:
+	var ground := b.end.y
+	_pen.draw_set_transform(Vector2(b.get_center().x, 0), 0, Vector2(_facing, 1))
+	for x in [-18, 18]:
+		_pen.draw_arc(Vector2(x, ground - 12), 11, 0, TAU, 24, Figure.INK, 4.5)
+		_pen.draw_arc(Vector2(x, ground - 12), 11, 0, TAU, 24, STEEL, 1.5)
+	var back := Vector2(-18, ground - 12)
+	var front := Vector2(18, ground - 12)
+	var pedals := Vector2(-3, ground - 11)
+	var saddle := Vector2(-9, ground - 32)
+	var steer := Vector2(12, ground - 33)
+	for pass_nr in range(2):   # eerst de rand, dan de kleur
+		for line in [[back, pedals], [back, saddle], [saddle, pedals], [saddle, steer], [pedals, steer], [front, steer + Vector2(-1, -6)]]:
+			_pen.draw_line(line[0], line[1], Figure.INK if pass_nr == 0 else _tint.lightened(0.15), 5.5 if pass_nr == 0 else 2.5)
+	_pen.draw_line(saddle + Vector2(-6, -4), saddle + Vector2(5, -4), Figure.INK, 5)
+	_pen.draw_line(steer + Vector2(-2, -7), steer + Vector2(8, -9), Figure.INK, 4)
+	_pen.draw_set_transform(Vector2.ZERO)
+
 ## Een kraan die op rails staat en een container optilt
 func _draw_crane(b: Rect2) -> void:
 	var yellow := Color("f2c23a")
@@ -383,6 +446,10 @@ func _draw_bar(b: Rect2) -> void:
 func _rect(rect: Rect2, color: Color) -> void:
 	_pen.draw_rect(rect.grow(1.6), Figure.INK)
 	_pen.draw_rect(rect, color)
+
+func _shape(points: Array[Vector2], color: Color) -> void:
+	_pen.draw_colored_polygon(points, color)
+	_pen.draw_polyline(points + [points[0], points[1]] as Array[Vector2], Figure.INK, 3)
 
 func _oval(center: Vector2, radius: Vector2, color: Color) -> void:
 	_pen.draw_set_transform(center, 0, Vector2(1, radius.y / radius.x))
