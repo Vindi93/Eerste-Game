@@ -4,6 +4,8 @@ extends RefCounted
 ## Hoe het spel eruitziet. De speler kiest de stijl van de gevechten en die van de speelmap elk
 ## apart, bij een nieuw spel of in de instellingen. De keuze verandert niets aan het spel zelf.
 ##
+## Versie 1.0 van het uiterlijk is CLASSIC, alle andere stijlen horen bij versie 2.0.
+##
 ## CLASSIC is de eerste stijl van het spel: stripfiguren die Figure, Furniture en BattleGround zelf
 ## tekenen. Die blijft bestaan en kan gewoon verder groeien. GRITTY gebruikt de tekeningen in
 ## res://gritty, zie GrittyLook. Een nieuwe stijl toevoegen: zet hem in FIGHTS of MAPS.
@@ -13,15 +15,15 @@ const CLASSIC := "classic"
 const GRITTY := "gritty"
 
 const FIGHTS := {
-	GRITTY: "Gritty night",
-	CLASSIC: "Classic cartoon",
+	GRITTY: "Gritty night 2.0",
+	CLASSIC: "Classic 1.0",
 }
 
 const MAPS := {
-	"day": "City by day",
-	"crime": "Crime board",
-	"metro": "Metro map",
-	CLASSIC: "Classic",
+	"day": "City by day 2.0",
+	"crime": "Crime board 2.0",
+	"metro": "Metro map 2.0",
+	CLASSIC: "Classic 1.0",
 }
 
 static var fights := GRITTY
