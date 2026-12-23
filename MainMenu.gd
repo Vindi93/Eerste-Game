@@ -34,6 +34,7 @@ var gang_screen: GangScreen
 var gang_type := GangType.MAFIA   # de gang waarmee je een nieuw spel begint
 
 func _ready() -> void:
+	Sound.music("menu")
 	_load_settings()
 	for slider: HSlider in sliders.values():
 		slider.value_changed.connect(_update_labels)
@@ -49,7 +50,7 @@ func _show_main() -> void:
 	_show_panel(main_panel)
 
 func _on_settings_pressed() -> void:
-	_show_panel(settings_panel)   # de inhoud van dit scherm komt later
+	_show_panel(settings_panel)
 
 func _on_how_to_play_pressed() -> void:
 	main_panel.hide()
@@ -116,6 +117,7 @@ func _load_settings() -> void:
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)   # het geluid staat in hetzelfde bestand en blijft staan
 	for key in sliders:
 		config.set_value("game", key, int(sliders[key].value))
 	config.set_value("game", "gang_type", gang_type)
