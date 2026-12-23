@@ -3,54 +3,68 @@ extends Node2D
 
 ## Een voorwerp dat in een gevecht op de grond ligt. Troepen rapen het op om mee te gooien
 ## of te slaan. Een nieuw voorwerp toevoegen: zet het in INFO en PLACES en teken het in draw_prop().
+## Ook meubels leveren voorwerpen op, zie LOOSE en STOCK in Furniture.
 
-# throw = kracht van de worp, daarna is het weg.
-# strength = extra kracht bij elke klap, en na zoveel hits is het kapot.
+# throw = kracht van de worp. strength = extra kracht bij elke klap.
+#   Heeft een voorwerp allebei, dan kiest iemand bij het oppakken wat hij ermee doet.
+# hits = na zoveel worpen of klappen is het kapot (standaard 1). Tot dan blijft het na een worp liggen.
+# shards = kleur van de scherven als het breekt (hoeft niet)
+# leaves = [voorwerp, kans]: wat er overblijft als het breekt (hoeft niet)
+# keeps = wie ermee sloeg, houdt dat overblijfsel in de hand. Anders valt het op de grond.
 const INFO := {
-	"plate": {"name": "Weight plate", "throw": 18},
+	"plate": {"name": "Weight plate", "throw": 18, "hits": 2},
 	"barbell": {"name": "Barbell", "strength": 10, "hits": 5},
-	"medicine": {"name": "Medicine bottle", "throw": 11},
+	"medicine": {"name": "Medicine bottle", "throw": 11, "shards": Color("f2913d")},
 	"drip_stand": {"name": "Drip stand", "strength": 7, "hits": 5},
-	"basketball": {"name": "Basketball", "throw": 9},
-	"skateboard": {"name": "Skateboard", "strength": 8, "hits": 4},
-	"bottle": {"name": "Bottle", "throw": 13},
-	"chair": {"name": "Chair", "strength": 9, "hits": 3},
-	"can": {"name": "Can", "throw": 11},
-	"broom": {"name": "Broom", "strength": 5, "hits": 4},
-	"vase": {"name": "Vase", "throw": 15},
+	"basketball": {"name": "Basketball", "throw": 9, "hits": 4},
+	"skateboard": {"name": "Skateboard", "strength": 8, "hits": 4, "shards": Color("d9485f")},
+	"bottle": {"name": "Bottle", "throw": 13, "strength": 5, "hits": 1, "shards": GLASS_GREEN,
+		"leaves": ["broken_bottle", 0.7], "keeps": true},
+	"broken_bottle": {"name": "Broken bottle", "strength": 6, "hits": 4, "shards": GLASS_GREEN},
+	"glass": {"name": "Glass", "throw": 11, "shards": Color("d5ecf2")},
+	"chair": {"name": "Chair", "throw": 15, "strength": 9, "hits": 3, "shards": WOOD, "leaves": ["sharp_stick", 0.5]},
+	"can": {"name": "Can", "throw": 11, "hits": 2},
+	"broom": {"name": "Broom", "strength": 5, "hits": 4, "shards": WOOD, "leaves": ["sharp_stick", 0.5]},
+	"vase": {"name": "Vase", "throw": 15, "shards": Color("4f86c6")},
 	"golf_club": {"name": "Golf club", "strength": 9, "hits": 5},
-	"stool": {"name": "Bar stool", "strength": 9, "hits": 3},
-	"brick": {"name": "Brick", "throw": 14},
-	"wrench": {"name": "Wrench", "throw": 15},
+	"stool": {"name": "Bar stool", "throw": 16, "strength": 9, "hits": 3, "shards": WOOD, "leaves": ["sharp_stick", 0.6]},
+	"sharp_stick": {"name": "Sharp stick", "strength": 8, "hits": 4, "shards": WOOD},
+	"plant": {"name": "Plant pot", "throw": 16, "shards": Color("c9774f")},
+	"brick": {"name": "Brick", "throw": 14, "hits": 2, "shards": Color("b5533c")},
+	"wrench": {"name": "Wrench", "throw": 15, "hits": 2},
 	"crowbar": {"name": "Crowbar", "strength": 9, "hits": 6},
 	"chips": {"name": "Poker chips", "throw": 10},
 	"pipe": {"name": "Pipe", "strength": 7, "hits": 6},
 }
 
-# Wat er waar ligt: eerst iets om te gooien, dan iets om mee te slaan. "" = gewone straat
+# Wat er waar op de vloer ligt. "" = gewone straat
 const PLACES := {
 	"": ["brick", "pipe"],
-	Building.VILLA: ["vase", "golf_club"],
+	Building.VILLA: ["vase", "golf_club", "glass"],
 	Building.GYM: ["plate", "barbell"],
 	Building.HOSPITAL: ["medicine", "drip_stand"],
-	Building.YOUTH_CENTER: ["basketball", "skateboard"],
-	Building.CAFE: ["bottle", "chair"],
-	Building.SHOP: ["can", "broom"],
-	Building.NIGHTCLUB: ["bottle", "stool"],
+	Building.YOUTH_CENTER: ["basketball", "skateboard", "can"],
+	Building.CAFE: ["bottle", "chair", "glass", "stool"],
+	Building.SHOP: ["can", "broom", "bottle"],
+	Building.NIGHTCLUB: ["bottle", "stool", "glass"],
 	Building.HARBOR: ["wrench", "crowbar"],
-	Building.CASINO: ["chips", "stool"],
+	Building.CASINO: ["chips", "stool", "glass"],
 }
 
 const METAL := Color("c3cad3")
 const WOOD := Color("b07a45")
+const GLASS_GREEN := Color("4f9a5b")
+const SEAT := Color("c2473f")   # bekleding van een barkruk
 
 var type: String
 var hits_left := 0
 var claimed_by: Unit = null   # wie ernaar op weg is
+var home: Furniture = null    # het meubel waar het nog op staat, of dat het zelf is
+var spot := 0.0               # waar op dat meubel
 
 func _init(prop_type: String) -> void:
 	type = prop_type
-	hits_left = INFO[type].get("hits", 0)
+	hits_left = INFO[type].get("hits", 1)
 
 func _draw() -> void:
 	var pen := Pen.new()
@@ -62,6 +76,9 @@ static func title(prop_type: String) -> String:
 
 static func is_throwable(prop_type: String) -> bool:
 	return INFO[prop_type].has("throw")
+
+static func is_swingable(prop_type: String) -> bool:
+	return INFO[prop_type].has("strength")
 
 ## Tekent het voorwerp in de huidige stand van pen. De hand zit op (0, 0) en het voorwerp
 ## steekt naar rechts uit, hoogstens 30 lang.
@@ -91,8 +108,20 @@ static func draw_prop(pen: Pen, prop_type: String) -> void:
 			for x in [3, 20]:
 				_disc(pen, Vector2(x, 5), 2.4, Color.WHITE)
 		"bottle":
-			_box(pen, Rect2(4, -3.5, 12, 7), Color("4f9a5b"))
-			_box(pen, Rect2(-3, -1.6, 7, 3.2), Color("4f9a5b"))
+			_box(pen, Rect2(4, -3.5, 12, 7), GLASS_GREEN)
+			_box(pen, Rect2(-3, -1.6, 7, 3.2), GLASS_GREEN)
+		"broken_bottle":
+			_shape(pen, [Vector2(4, -3.5), Vector2(15, -5), Vector2(11, -1.5), Vector2(17, 0.5), Vector2(11, 2), Vector2(14, 5), Vector2(4, 3.5)], GLASS_GREEN)
+			_box(pen, Rect2(-3, -1.6, 7, 3.2), GLASS_GREEN)
+		"glass":
+			_box(pen, Rect2(-3, -4, 9, 8), Color("e9b93a"))
+			_box(pen, Rect2(6, -4, 3, 8), Color.WHITE)
+		"sharp_stick":
+			_shape(pen, [Vector2(-5, -1.8), Vector2(17, -2.2), Vector2(27, 1), Vector2(16, 2), Vector2(-5, 1.8)], WOOD)
+		"plant":
+			for leaf in [Vector2(13, -6), Vector2(18, 0), Vector2(13, 6)]:
+				_disc(pen, leaf, 5.5, Color("4f8f55"))
+			_box(pen, Rect2(-3, -6, 11, 12), Color("c9774f"))
 		"chair":
 			_bar(pen, -2, 26, 2.8, WOOD)
 			_box(pen, Rect2(11, -9, 4, 18), WOOD)
@@ -112,8 +141,8 @@ static func draw_prop(pen: Pen, prop_type: String) -> void:
 			_bar(pen, -4, 26, 2.2, METAL)
 			_box(pen, Rect2(23, -1, 5, 8), Color("4b5262"))
 		"stool":
-			_bar(pen, -2, 20, 3, METAL)
-			_box(pen, Rect2(20, -8, 5, 16), Color("c23b72"))
+			_bar(pen, -2, 20, 3, WOOD)
+			_box(pen, Rect2(20, -8, 5, 16), SEAT)
 		"wrench":
 			_bar(pen, -4, 14, 4, METAL)
 			_disc(pen, Vector2(16, 0), 5, METAL)
@@ -134,6 +163,11 @@ static func draw_prop(pen: Pen, prop_type: String) -> void:
 static func _box(pen: Pen, rect: Rect2, color: Color) -> void:
 	pen.draw_rect(rect.grow(1.3), Figure.INK)
 	pen.draw_rect(rect, color)
+
+static func _shape(pen: Pen, points: PackedVector2Array, color: Color) -> void:
+	pen.draw_colored_polygon(points, color)
+	points.append(points[0])
+	pen.draw_polyline(points, Figure.INK, 1.4)
 
 static func _bar(pen: Pen, from: float, to: float, width: float, color: Color) -> void:
 	_box(pen, Rect2(from, -width / 2, to - from, width), color)

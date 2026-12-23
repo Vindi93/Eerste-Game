@@ -134,14 +134,43 @@ func _build_grid() -> void:
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
 	for piece in furniture:
-		var blocked := piece.footprint.grow_individual(BODY.x * _scale, BODY.y * _scale, BODY.x * _scale, BODY.y * _scale)
-		var from := _cell_at(blocked.position)
-		var to := _cell_at(blocked.end)
-		for y in range(from.y, to.y + 1):
-			for x in range(from.x, to.x + 1):
-				if blocked.has_point(_grid.get_point_position(Vector2i(x, y))):
-					_grid.set_point_solid(Vector2i(x, y))
+		for cell in _cells_under(piece):
+			_grid.set_point_solid(cell)
 	_close_off_corners(size)
+
+## De vakjes waar niemand kan staan vanwege dit meubel
+func _cells_under(piece: Furniture) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var blocked := piece.footprint.grow_individual(BODY.x * _scale, BODY.y * _scale, BODY.x * _scale, BODY.y * _scale)
+	var from := _cell_at(blocked.position)
+	var to := _cell_at(blocked.end)
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			if blocked.has_point(_grid.get_point_position(Vector2i(x, y))):
+				cells.append(Vector2i(x, y))
+	return cells
+
+## Haalt een meubel weg, iemand pakte het op. Waar het stond kun je daarna lopen.
+func remove(piece: Furniture) -> void:
+	furniture.erase(piece)
+	var opened := _cells_under(piece)
+	for other in furniture:
+		if other.footprint.grow(BODY.x * 2 * _scale).intersects(piece.footprint):
+			var still_blocked := _cells_under(other)
+			opened = opened.filter(func(cell): return cell not in still_blocked)
+	# Alleen vakjes waar je vanaf de vrije vloer bij kunt
+	var found := true
+	while found:
+		found = false
+		for cell in opened:
+			if not _grid.is_point_solid(cell):
+				continue
+			for step in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if _grid.is_in_boundsv(cell + step) and not _grid.is_point_solid(cell + step):
+					_grid.set_point_solid(cell, false)
+					_spots.append(_grid.get_point_position(cell).min(floor_rect.end))
+					found = true
+					break
 
 ## Zoekt vanaf de ingang waar je kunt komen. Hoekjes waar niemand bij kan, gaan dicht.
 func _close_off_corners(size: Vector2i) -> void:
@@ -240,6 +269,15 @@ func spread_out(count: int) -> Array[Vector2]:
 				best = spot
 		places.append(best)
 	places.sort_custom(func(a, b): return a.distance_squared_to(door) > b.distance_squared_to(door))
+	return places
+
+## Plekken achter de bar, tussen de glazen en flessen. Leeg als er geen bar is.
+func behind_bar(count: int) -> Array[Vector2]:
+	var places: Array[Vector2] = []
+	for piece in furniture:
+		if piece.type == "bar":
+			for i in range(count):
+				places.append(nearest_free(piece.reach_from((i + 0.5) / count, true)))
 	return places
 
 ## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan. Een kleine groep
