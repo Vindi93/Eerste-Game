@@ -32,6 +32,7 @@ const AI_CUT_OFF_MAX := 4.0     # ...tot dit maximum
 const RECRUIT_PRICE := 40       # een nieuwe troep kost dit bedrag...
 const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al heeft
 const NEW_LAND_TURNS := 2       # veroverd gebied is nieuw in de beurt zelf en in de volgende beurt van de eigenaar
+const MAX_DETOUR := 4   # zoveel stappen mag het van de ene kant van een neutraal gebouw naar de andere zijn
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const SEA_MARGIN := 10.0        # het water loopt door tot vlak bij de strook en het kaartje
 const BACKGROUND := Color("ece7dc")
@@ -304,6 +305,9 @@ func _place_landmark(type: String) -> void:
 	if Building.is_neutral(type):
 		# Niemand kan hier straks nog staan of langs
 		spots = spots.filter(func(n): return n.troops.is_empty() and _is_connected_without(n.position))
+		var out_of_the_way := spots.filter(func(n): return not _is_passage(n.position))
+		if not out_of_the_way.is_empty():
+			spots = out_of_the_way
 	# In een spel dat al bezig is, het liefst op een plek die nog van niemand is
 	for wish: Callable in [
 			func(n): return Building.INFO[type].spot != "waterside" or DIRECTIONS.any(func(d): return not nodes.has(n.position + d)),
@@ -344,6 +348,28 @@ func _is_connected_without(pos: Vector2i) -> bool:
 	var rest := nodes.duplicate()
 	rest.erase(pos)
 	return rest.is_empty() or CityPlan.distances(rest, [rest.keys()[0]]).size() == rest.size()
+
+## Of je flink moet omlopen als deze tegel dicht is, zoals op een landtong naar een brug
+func _is_passage(pos: Vector2i) -> bool:
+	var rest := nodes.duplicate()
+	rest.erase(pos)
+	var sides := DIRECTIONS.map(func(d): return pos + d).filter(func(side): return rest.has(side))
+	if sides.any(func(side): return nodes[side].is_bridge):
+		return true
+	for side in sides:
+		var steps := CityPlan.distances(rest, [side])
+		if sides.any(func(other): return steps.get(other, INF) > MAX_DETOUR):
+			return true
+	return false
+
+## In spellen van voor deze regel kan de fight club een brug blokkeren. Dan verhuist ze.
+func _move_blocking_fight_club() -> void:
+	var club := fight_club.place()
+	if club != null and not _is_passage(club.position):
+		return
+	if club != null:
+		club.building = ""
+	_place_landmark(Building.FIGHT_CLUB)
 
 # ---------- Opslaan en laden ----------
 
@@ -449,6 +475,7 @@ func _load_game(data: Dictionary) -> void:
 		for type in Building.landmarks():
 			if not nodes.values().any(func(n): return n.building == type):
 				_place_landmark(type)
+	_move_blocking_fight_club()
 	if int(data.version) < 5:
 		_add_missing_heirs()
 	randomize()
