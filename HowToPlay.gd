@@ -149,6 +149,7 @@ func _fill() -> void:
 	_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
 	_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
 	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. A knockout gives half the experience of a kill." % [FightClub.WIN_AURA, FightClub.LEADER_AURA])
+	_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their villa is in danger." % FightClub.AI_CAREFUL_UNTIL)
 	_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
 	box = _add_section("Arenas and objects")
