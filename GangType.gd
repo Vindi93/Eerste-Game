@@ -34,7 +34,7 @@ const INFO := {
 		"name": "Yakuza", "club": "Iron Koi", "color": Color("df4a42"),
 		"motto": "Few in number, but trained and well armed.",
 		"stats": {"speed": 2, "defense": 2},
-		"factors": {"weapon_cost": 0.75, "start_troops": 0.8, "recruit_cost": 1.25},
+		"factors": {"weapon_cost": 0.75, "start_troops": 0.8, "recruit_cost": 1.15},
 	},
 	HOOLIGANS: {
 		"name": "Hooligans", "club": "Dock Dogs", "color": Color("ee9a2b"),
