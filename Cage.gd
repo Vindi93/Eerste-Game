@@ -43,6 +43,7 @@ func has_point(feet: Vector2) -> bool:
 ## Het publiek juicht, bijvoorbeeld als er iemand neergaat
 func excite() -> void:
 	_excited = EXCITED_TIME
+	Sound.play("cheer" if randf() < 0.6 else "ooh")
 	for person in _people:
 		if randf() < 0.6:
 			person.cheer()

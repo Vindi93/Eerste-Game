@@ -363,6 +363,7 @@ func _pick_up() -> void:
 
 func _throw() -> void:
 	figure.punch()
+	Sound.play("throw")
 	battle.throw_prop(_held, self, target)
 	_hold(null)
 	attack_cooldown = _attack_pause()
@@ -522,6 +523,7 @@ func _attack(enemy: Unit) -> void:
 	if randf() < enemy.member.dodge_chance():
 		enemy.dodge(position)
 		return
+	Sound.hit(_held.type if _is_swinging() else member.weapon)
 	if member.has_perk(Perk.LOYAL_DOG) and enemy.target != null and _is_distracted(enemy):
 		shout("Leave my friend!")
 	elif member.has_perk(Perk.RECKLESS):
@@ -530,6 +532,7 @@ func _attack(enemy: Unit) -> void:
 	if _is_swinging():
 		_held.hits_left -= 1
 		if _held.hits_left <= 0:   # kapot
+			Sound.play("smash")
 			_held.queue_free()
 			_hold(null)
 
@@ -539,6 +542,7 @@ func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 	enemy.take_damage(damage)
 	if enemy.is_alive:
 		enemy.knock_back(from, power)
+		Sound.play("grunt", enemy.voice_pitch())
 	elif is_alive:   # een worp kan nog raak zijn nadat de werper viel
 		_register_kill(enemy)
 
@@ -550,6 +554,8 @@ func _register_kill(enemy: Unit) -> void:
 	var news: Array[String] = []
 	if levels > 0:
 		news.append("Level %d!" % member.level)
+		if gang.is_player:
+			Sound.play("level")
 		_update_name()
 		_update_hp()
 	if member.aura > aura:
@@ -563,7 +569,12 @@ func _register_kill(enemy: Unit) -> void:
 func shout(text: String) -> void:
 	if not _has_shouted and battle.may_shout():
 		_has_shouted = true
+		Sound.play("shout", voice_pitch())
 		_float_text(text, Color.WHITE, 17)
+
+## Hoe hoog deze stem klinkt
+func voice_pitch() -> float:
+	return 1.3 if member.is_woman else 0.88 if member.has_perk(Perk.GIANT) else 1.0
 
 ## Tekst die boven het hoofd omhoog zweeft
 func _float_text(text: String, color: Color, font_size: int) -> void:
@@ -630,6 +641,7 @@ func _wants_to_fall_back() -> bool:
 
 func dodge(from: Vector2) -> void:
 	figure.dodge()
+	Sound.play("swing")
 	_knock += (position - from).normalized().orthogonal() * _circle * 90 * scale.x
 
 ## Bij een harde klap vliegen er een paar druppels bloed weg
@@ -644,6 +656,8 @@ func knock_back(from: Vector2, power: int) -> void:
 ## Valt om, blijft even liggen en verdwijnt dan
 func _fall_down() -> void:
 	figure.fall()
+	Sound.play("fall")
+	Sound.play("groan", voice_pitch())
 	if battle.cage:
 		battle.cage.excite()
 	name_label.hide()

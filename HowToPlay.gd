@@ -127,7 +127,7 @@ func _fill() -> void:
 	_add_point(box, "They go for enemies who are close, wounded or not yet surrounded, and help friends in trouble.")
 	_add_point(box, "Someone who is badly wounded backs off once to catch their breath, unless they are loyal enough (%d or more)." % Unit.NEVER_BACKS_OFF)
 	_add_point(box, "A gang with at most %d fighters for every 10 enemies fights carefully. They pick fights they can win, help friends close by, step back from a mob and take %d%% less damage. Once they start losing people, they pull together at a spot nearby that is hard to surround. Nobody runs through a crowd of enemies to get there." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
-	_add_text(box, "Tap 1x, 2x or 4x at the bottom to speed up the battle. It does not change who wins, and your choice stays on for the next battle.")
+	_add_text(box, "Tap 1x, 2x or 4x at the bottom to speed up the battle. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")

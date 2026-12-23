@@ -26,3 +26,6 @@ mono_crash.*.json
 
 # Webbuild
 build/
+
+# Python
+__pycache__/
