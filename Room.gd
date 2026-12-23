@@ -276,6 +276,15 @@ func spread_out(count: int) -> Array[Vector2]:
 	places.sort_custom(func(a, b): return a.distance_squared_to(door) > b.distance_squared_to(door))
 	return places
 
+## Plekken achter de bar, tussen de glazen en flessen. Leeg als er geen bar is.
+func behind_bar(count: int) -> Array[Vector2]:
+	var places: Array[Vector2] = []
+	for piece in furniture:
+		if piece.type == "bar":
+			for i in range(count):
+				places.append(nearest_free(piece.reach_from((i + 0.5) / count, true)))
+	return places
+
 ## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan. Een kleine groep
 ## loopt in rijen, een grote komt in golfjes van een paar mensen met steeds wat ruimte ertussen.
 func queue_outside(count: int, screen_bottom: float) -> Array[Vector2]:
