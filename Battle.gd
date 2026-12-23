@@ -18,6 +18,10 @@ const HOLD_BELOW := 0.6        # vanaf zo weinig mensen vergeleken met de vijand
 const CHARGE_ABOVE := 0.85     # ...tot het weer bijna gelijk is
 const LOSING_BELOW := 0.85     # hoogstens dit deel van de bende staat nog overeind
 const TACTICS_TIME := 0.5
+const RING_SPACE := 130.0      # zo ver buiten de vijanden loopt de kring van wie hen omsingelt...
+const MAX_RING := 300.0        # ...maar niet verder van hun midden dan dit
+const FLANK_TURN := 0.7        # zo'n stuk van de kring kijkt iemand vooruit bij het omlopen
+const CLOSE_ENOUGH := 0.4      # wie zo dicht bij zijn kant van de kring is, valt aan
 const MAX_PROP_PAIRS := 7
 const THROW_SPEED := 700.0
 const REACH := 45.0            # zo ver van een meubel kan iemand er nog iets van pakken
@@ -65,9 +69,7 @@ var title_space := 0.0       # zoveel ruimte blijft rechts naast de titel vrij, 
 var _speed_bar: HBoxContainer
 var _tactic_label: Label
 var _holding: Gang = null    # de bende die voorzichtig vecht
-var _leader: Unit = null     # bij wie de linie zich verzamelt
-var _posts := PackedVector2Array()   # de staplekken van de linie, de best beschermde eerst
-var _guards: Array[Unit] = []        # wie op welke staplek hoort
+var _is_losing := false      # de bende in de minderheid heeft al mensen verloren en blijft bij elkaar
 var _tactics_wait := 0.0
 var _shout_wait := 0.0
 var _unit_scale := 1.0
@@ -480,9 +482,9 @@ func drop_near(prop: Prop, place: Vector2) -> void:
 func is_holding(gang: Gang) -> bool:
 	return gang == _holding
 
-## De leider blijft altijd bij de linie, ook als hij Reckless is
-func is_leader(unit: Unit) -> bool:
-	return unit == _leader
+## Zoveel vrienden wil iemand in de minderheid om zich heen
+func friends_wanted() -> int:
+	return Unit.FEW_FRIENDS * (2 if _is_losing else 1)
 
 ## De kant op waar deze bende vandaan kwam. In een gebouw is dat de ingang of juist achterin.
 func home_direction(gang: Gang) -> Vector2:
@@ -513,77 +515,93 @@ func _update_tactics() -> void:
 	var ratio: float = float(sides[smallest]) / sides[biggest]
 	if _holding != null and (_holding != smallest or ratio > CHARGE_ABOVE):
 		_holding = null
-		_forget_line()
+		_is_losing = false
+		_stop_surrounding()
 		_tactic_label.text = ""
 	if _holding == null and ratio <= HOLD_BELOW:
 		_holding = smallest
-		_forget_line()
+		_is_losing = false
+		_stop_surrounding()
 		_tactic_label.text = "Outnumbered! %s: watch out!" % smallest.gang_name
 		_tactic_label.add_theme_color_override("font_color", smallest.color.lightened(0.45))
 	if _holding != null:
 		var started := _attackers.size() if _holding == attacker_gang else _defenders.size()
-		if _guards.is_empty() and sides[_holding] > 1 and sides[_holding] <= started * LOSING_BELOW:
+		if not _is_losing and sides[_holding] > 1 and sides[_holding] <= started * LOSING_BELOW:
 			_tactic_label.text = "%s: stick together!" % _holding.gang_name
-			_form_line()
-		_close_ranks()
+			_is_losing = true
+			_call_together()
+		_surround()
 
-func _forget_line() -> void:
-	_guards.clear()
-	_leader = null
+func _stop_surrounding() -> void:
 	for u in units:
-		u.post = Vector2.INF
+		u.flank = Vector2.INF
 
-## De bende trekt samen, op een plek in de buurt die moeilijk te omsingelen is
-func _form_line() -> void:
-	_leader = null
-	var waiting: Array[Unit] = []
-	var friends := PackedVector2Array()
-	var enemies := PackedVector2Array()
+## De Don of anders wie de meeste aura heeft, roept de rest bij elkaar
+func _call_together() -> void:
+	var leader: Unit = null
 	for u in units:
-		var place := u.feet() if u.inside else room.way_in(u.feet())
-		if u.gang != _holding:
-			enemies.append(place)
+		if u.gang == _holding and (leader == null or u.member.is_don or (not leader.member.is_don and u.member.aura > leader.member.aura)):
+			leader = u
+	leader.shout("Stick together!")
+
+## Wie met meer is, verdeelt zich in een kring om de vijanden. Iedereen krijgt een eigen kant,
+## in dezelfde volgorde als ze nu staan, zodat ze elkaar niet kruisen.
+func _surround() -> void:
+	var center := Vector2.ZERO
+	var enemies: Array[Unit] = []
+	var hunters: Array[Unit] = []
+	for u in units:
+		if not u.inside:
 			continue
-		waiting.append(u)
-		friends.append(place)
-		if _leader == null or u.member.is_don or (not _leader.member.is_don and u.member.aura > _leader.member.aura):
-			_leader = u
+		if u.gang == _holding:
+			enemies.append(u)
+			center += u.feet()
+		else:
+			hunters.append(u)
+	if enemies.is_empty() or hunters.size() < 2:
+		_stop_surrounding()
+		return
+	center /= enemies.size()
+	var ring := 0.0
+	for u in enemies:
+		ring += u.feet().distance_to(center) / enemies.size()
+	ring = minf(ring + RING_SPACE * _unit_scale, MAX_RING * _unit_scale)
+
+	var angles := {}
+	for u in hunters:
+		angles[u] = (u.feet() - center).angle()
+	# De telling begint in het grootste gat, dus tegenover de plek waar de meesten staan
+	hunters.sort_custom(func(a, b): return angles[a] < angles[b])
+	var first := 0
+	var widest := 0.0
+	for i in range(hunters.size()):
+		var gap := fposmod(angles[hunters[i]] - angles[hunters[i - 1]], TAU)
+		if gap > widest:
+			widest = gap
+			first = i
+	var start: float = angles[hunters[first]]
+	var share := TAU / hunters.size()
+	var middle := 0.0
+	var turned := PackedFloat32Array()
+	for i in range(hunters.size()):
+		turned.append(fposmod(angles[hunters[(first + i) % hunters.size()]] - start, TAU))
+		middle += (turned[i] - i * share) / hunters.size()
+	for i in range(hunters.size()):
+		var u := hunters[(first + i) % hunters.size()]
+		var to_go := middle + i * share - turned[i]
+		u.flank = Vector2.INF
+		if absf(to_go) < CLOSE_ENOUGH or u.feet().distance_to(center) < ring * 0.5:
+			continue
+		var place := _walkable(center + Vector2.from_angle(angles[u] + clampf(to_go, -FLANK_TURN, FLANK_TURN)) * ring)
+		if u.feet().distance_to(place) > 40 * _unit_scale:
+			u.flank = place
+
+## De dichtstbijzijnde plek waar iemand kan staan
+func _walkable(place: Vector2) -> Vector2:
+	if room:
+		return room.nearest_free(place)
 	var feet := Vector2(0, Figure.FEET * _unit_scale)
-	var area := room.floor_rect if room else cage.rect if cage else Rect2(keep_inside(Vector2.ZERO) + feet, keep_inside(Vector2.INF) - keep_inside(Vector2.ZERO))
-	var is_free := room.is_free if room else cage.has_point if cage else func(_place: Vector2): return true
-	_posts = Stronghold.new(area, _unit_scale, is_free).find(waiting.size(), friends, enemies)
-
-	# De leider staat op de best beschermde plek. De buitenste plekken gaan naar wie er het dichtst bij is.
-	_guards.clear()
-	_guards.resize(_posts.size())
-	if not _posts.is_empty():
-		_guards[0] = _leader
-		waiting.erase(_leader)
-		for i in range(_posts.size() - 1, 0, -1):
-			var nearest: Unit = waiting[0]
-			for u in waiting:
-				if u.feet().distance_squared_to(_posts[i]) < nearest.feet().distance_squared_to(_posts[i]):
-					nearest = u
-			_guards[i] = nearest
-			waiting.erase(nearest)
-	for i in range(_guards.size()):
-		_guards[i].post = _posts[i]
-	_leader.shout("Stick together!")
-
-## Valt er iemand weg, dan schuift de buitenste door naar de lege plek
-func _close_ranks() -> void:
-	for i in range(_guards.size()):
-		while _guards.size() > i and not _is_guarding(_guards.size() - 1):
-			_guards.pop_back()
-		if i >= _guards.size():
-			return
-		if _is_guarding(i):
-			continue
-		_guards[i] = _guards.pop_back()
-		_guards[i].post = _posts[i]
-
-func _is_guarding(index: int) -> bool:
-	return is_instance_valid(_guards[index]) and _guards[index].is_alive
+	return keep_inside(place - feet) + feet
 
 func _process(delta: float) -> void:
 	if room:
