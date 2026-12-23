@@ -68,7 +68,7 @@ func _fill() -> void:
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
 	_add_point(box, "Every villa you own brings you money and new troops, also a villa you captured.")
 	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")
-	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn. Tap End turn when you are done.")
+	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn, up to 2 blocks inside your own territory. Tap End turn when you are done.")
 
 	box = _add_section("Reading the map")
 	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A beige or green block has no owner yet.")
@@ -118,9 +118,18 @@ func _fill() -> void:
 		_add_row(box, _make_figure({"weapon": type}), "%s, $%d: %s." % [Weapon.title(type), Weapon.price(type), Weapon.bonus_text(type)])
 
 	box = _add_section("Moving")
-	_add_text(box, "Tap one of your tiles, then tap a tile directly next to it: up, down, left or right. Tap the selected tile again to deselect it.")
+	_add_text(box, "Tap one of your tiles, then tap one of the outlined tiles. Tap the selected tile again to deselect it.")
+	_add_point(box, "Inside your own territory, troops can move up to 2 tiles per turn: up, down, left or right.")
+	_add_point(box, "Taking a new tile or attacking is only possible from a tile directly next to it.")
+	_add_point(box, "Newly captured territory slows you down: until the end of your next turn, troops can only move 1 tile per turn there.")
 	_add_text(box, "Next, choose who goes. Tap people to add or remove them, or use the slider to quickly pick the healthiest. Your Don stays behind unless you add them or nobody else can move.")
 	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight.")
+
+	box = _add_section("Territory that is cut off")
+	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then.")
+	_add_text(box, "One troop anywhere in that part is enough to keep all of it. Patients in a hospital do not count. They flee to your villa.")
+	_add_text(box, "Bridges and narrow streets are the weak spots. Tap an empty tile of your own, and the card below the map warns you if you would lose more than that tile. If you lost your own villa, a villa you captured counts, or else the part with most of your troops.")
+	_add_text(box, "The same goes for your rivals, so look for a tile that splits their territory.")
 
 	box = _add_section("Battles")
 	_add_text(box, "Move onto a tile with enemy troops to attack. The battle plays out by itself until one side is gone. There is no retreat, but everyone thinks for themselves:")
