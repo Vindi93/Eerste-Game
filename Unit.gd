@@ -130,7 +130,7 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	gang = g
 	battle = in_battle
 	figure.show_member(member, gang.color, gang.type)
-	figure.animated = true
+	figure.animated = not battle.skipped
 	figure.frame_time = battle.figure_frame_time()
 	figure.guard = true
 	figure.look_towards(get_viewport_rect().size.x / 2 - position.x)
@@ -761,6 +761,8 @@ func voice_pitch() -> float:
 
 ## Tekst die boven het hoofd omhoog zweeft
 func _float_text(text: String, color: Color, font_size: int) -> void:
+	if battle.skipped:
+		return
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -834,6 +836,8 @@ func dodge(from: Vector2) -> void:
 
 ## Bij een harde klap vliegen er een paar druppels bloed weg
 func bleed(from: Vector2, damage: int) -> void:
+	if battle.skipped:
+		return
 	battle.blood.splash(feet(), (position - from).normalized(), float(damage) / member.max_health)
 
 ## Een harde klap duwt iemand een stukje weg
@@ -853,6 +857,8 @@ func _fall_down() -> void:
 	$HpBack.hide()
 	if battle.knockout > 0:
 		return   # knock-out: blijft op de mat liggen
+	if battle.skipped:
+		return   # wordt samen met het gevecht opgeruimd
 	battle.blood.pool(feet() + figure.fallen_middle() * scale)
 	var tween := create_tween()
 	tween.tween_interval(1.4)

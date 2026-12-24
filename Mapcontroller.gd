@@ -5,11 +5,17 @@ class_name MapController
 @export var grid_height: int = 10
 @export var tile_size: int = 48   # wordt automatisch aangepast aan het scherm
 
-const GANG_BAR_TOP := 86.0     # hier begint de strook met de bendes
-const TOP_MARGIN := 186.0      # ruimte voor de tekst en de strook met de bendes bovenaan
-const BOTTOM_MARGIN := 326.0   # ruimte voor het kaartje en de knoppen onderaan
-const BUTTON_BOTTOM := 130.0    # afstand van de bovenkant van de knoppen tot de onderrand
+# De kaart vult het hele scherm. Links boven staan de menuknop en de bendes, rechts boven het geld
+# en het vinkje, en rechts onder de knoppen onder elkaar.
 const SIDE_MARGIN := 16.0
+const GAP := 12.0
+const GANG_BAR_TOP := 84.0
+const SKIP_BOX_TOP := 78.0
+const SKIP_BOX := Vector2(176, 56)
+const ACTION_BUTTON := Vector2(176, 80)
+const INFO_WIDTH := 640.0       # zo breed is het kaartje hoogstens
+const BACK_BUTTON := Vector2(420, 100)
+const SETTINGS_PATH := "user://settings.cfg"
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
 const MEMBERS_PER_CAPO := 5     # tijdens het spel mag een bende één Capo hebben per zoveel leden
@@ -34,7 +40,6 @@ const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al
 const NEW_LAND_TURNS := 2       # veroverd gebied is nieuw in de beurt zelf en in de volgende beurt van de eigenaar
 const MAX_DETOUR := 4   # zoveel stappen mag het van de ene kant van een neutraal gebouw naar de andere zijn
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-const SEA_MARGIN := 10.0        # het water loopt door tot vlak bij de strook en het kaartje
 # De namen en kleuren in spellen van voor de gangtypes. Nieuwe spellen gebruiken GangType.
 const GANG_COLORS := {
 	"Player": Color("28b3c4"), "Rivals": Color("df4a42"), "Shadows": Color("8d5fd3"),
@@ -63,10 +68,12 @@ var loss_label: Label        # waarschuwing dat je met deze aanval gebied kunt k
 var confirm_button: Button
 var _pending_move = {}
 var end_turn_button: Button
-var info_label: Label
+var turn_label: Label         # wie er aan de beurt is, op de plek van de menuknop
 var info_card: InfoCard
 var money_badge: MoneyBadge
 var gang_bar: GangBar
+var skip_box: TickBox
+var skip_fights := false     # gevechten tussen andere bendes niet laten zien
 var in_battle := false
 var ending_turn := false
 var game_over := false
@@ -116,9 +123,9 @@ func _ready() -> void:
 		map_node.position = pos
 		map_node.is_bridge = plan.tiles[pos]
 		nodes[pos] = map_node
+	_create_gangs(tree.get_meta("gang_type", GangType.MAFIA), ai_count)
 	_fit_grid_to_screen()
 	_create_ui()
-	_create_gangs(tree.get_meta("gang_type", GangType.MAFIA), ai_count)
 	var starts := plan.pick_starts(gangs.size())
 	for i in range(gangs.size()):
 		gangs[i].base_position = starts[i]
@@ -131,14 +138,20 @@ func _exit_tree() -> void:
 
 # ---------- Opbouw ----------
 
-## Maakt de kaart voor alle tegels in nodes
+## Maakt de kaart voor alle tegels in nodes. De bendes moeten er al zijn, want het lijstje daarvan
+## neemt ook ruimte in.
 func _fit_grid_to_screen() -> void:
-	# Tegels zo groot mogelijk maken zodat het hele raster op het scherm past
 	var screen := get_viewport_rect().size
-	var free_w := screen.x - SIDE_MARGIN * 2
-	var free_h := screen.y - TOP_MARGIN - BOTTOM_MARGIN
-	tile_size = int(min(free_w / grid_width, free_h / (grid_height + CityMap.COAST_WIDTH / 2)))
-	tile_size = clampi(tile_size, 24, 120)
+	gang_bar = GangBar.new(gangs.size(), screen.y * 0.5)
+	gang_bar.position = Vector2(SIDE_MARGIN, GANG_BAR_TOP)
+	var right := screen.x - SIDE_MARGIN - ACTION_BUTTON.x
+	var covers: Array[Rect2] = [
+		Rect2(Vector2.ZERO, gang_bar.position + gang_bar.size),
+		Rect2(right, 0, screen.x - right, SKIP_BOX_TOP + SKIP_BOX.y),
+		Rect2(right, _action_top(0), screen.x - right, screen.y - _action_top(0)),
+	]
+	var fit := MapView.best_fit(grid_width, grid_height, nodes.keys(), screen, covers)
+	tile_size = int(fit.block)
 	city_map = Style.new_map(grid_width, grid_height, tile_size, nodes.keys())
 	RenderingServer.set_default_clear_color(city_map.background)
 	if city_map.backdrop:
@@ -148,63 +161,54 @@ func _fit_grid_to_screen() -> void:
 		backdrop.size = screen
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(backdrop)
-	map_view = MapView.new(city_map, Rect2(0, TOP_MARGIN - SEA_MARGIN, screen.x, free_h + SEA_MARGIN * 2))
+	map_view = MapView.new(city_map, screen, fit.origin)
 	map_view.tapped.connect(_on_tile_tapped)
+	map_view.tapped_water.connect(_on_water_tapped)
 	add_child(map_view)
+
+## De bovenkant van de zoveelste knop rechts onder
+func _action_top(index: int) -> float:
+	return get_viewport_rect().size.y - SIDE_MARGIN - ACTION_BUTTON.y - (ACTION_BUTTON.y + GAP) * (2 - index)
 
 func _create_ui() -> void:
 	var screen := get_viewport_rect().size
 
-	info_label = Label.new()
-	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info_label.position = Vector2(0, 24)
-	info_label.size = Vector2(screen.x, 50)
-	info_label.add_theme_font_size_override("font_size", 34)
-	add_child(info_label)
+	turn_label = Label.new()
+	turn_label.position = Vector2(SIDE_MARGIN, 14)
+	turn_label.add_theme_font_size_override("font_size", 24)
+	turn_label.add_theme_color_override("font_color", CityMap.INK)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color.WHITE
+	back.set_corner_radius_all(22)
+	back.content_margin_left = 18
+	back.content_margin_right = 18
+	back.content_margin_top = 13
+	back.content_margin_bottom = 13
+	turn_label.add_theme_stylebox_override("normal", back)
+	add_child(turn_label)
+	turn_label.visible = false
 
-	info_card = InfoCard.new(screen.x - SIDE_MARGIN * 2)
-	info_card.position = Vector2(SIDE_MARGIN, screen.y - BUTTON_BOTTOM - 16 - InfoCard.HEIGHT)
-	add_child(info_card)
+	gang_bar.pressed.connect(_on_gang_bar_pressed)
+	add_child(gang_bar)
 
 	money_badge = MoneyBadge.new()
 	add_child(money_badge)
 
-	gang_bar = GangBar.new(screen.x - SIDE_MARGIN * 2)
-	gang_bar.position = Vector2(SIDE_MARGIN, GANG_BAR_TOP)
-	gang_bar.pressed.connect(_on_gang_bar_pressed)
-	add_child(gang_bar)
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) == OK:
+		skip_fights = bool(config.get_value("game", "skip_fights", skip_fights))
+	skip_box = TickBox.new("Skip fights of\nother gangs", skip_fights, SKIP_BOX)
+	skip_box.position = Vector2(screen.x - SIDE_MARGIN - SKIP_BOX.x, SKIP_BOX_TOP)
+	skip_box.toggled.connect(_on_skip_toggled)
+	add_child(skip_box)
 
-	end_turn_button = _make_button(CityMap.INK, Color.WHITE)
-	end_turn_button.text = "End turn"
-	end_turn_button.add_theme_font_size_override("font_size", 30)
-	end_turn_button.size = Vector2(min(472.0, screen.x - 424), 100)
-	end_turn_button.pressed.connect(_on_end_turn_pressed)
-	add_child(end_turn_button)
-	end_turn_button.visible = false
+	roster_button = _make_action_button("Troops", 0, _on_roster_pressed)
+	money_button = _make_action_button("Money", 1, _on_money_pressed)
+	end_turn_button = _make_action_button("End turn", 2, _on_end_turn_pressed)
 
-	roster_button = _make_button(CityMap.INK, Color.WHITE)
-	roster_button.text = "Troops"
-	roster_button.add_theme_font_size_override("font_size", 30)
-	roster_button.size = Vector2(180, 100)
-	roster_button.pressed.connect(_on_roster_pressed)
-	add_child(roster_button)
-	roster_button.visible = false
-
-	money_button = _make_button(CityMap.INK, Color.WHITE)
-	money_button.text = "Money"
-	money_button.add_theme_font_size_override("font_size", 30)
-	money_button.size = Vector2(180, 100)
-	money_button.pressed.connect(_on_money_pressed)
-	add_child(money_button)
-	money_button.visible = false
-
-	# De drie knoppen staan samen in het midden
-	var row := [roster_button, money_button, end_turn_button]
-	var row_width := roster_button.size.x + money_button.size.x + end_turn_button.size.x + 32
-	var x := (screen.x - row_width) / 2.0
-	for button in row:
-		button.position = Vector2(x, screen.y - BUTTON_BOTTOM)
-		x += button.size.x + 16
+	# Naast de knoppen, en op een breed scherm ook naast de bendes
+	info_card = InfoCard.new(minf(INFO_WIDTH, screen.x - ACTION_BUTTON.x - SIDE_MARGIN * 2 - GAP))
+	add_child(info_card)
 
 	menu_button = _make_button(Color.WHITE, CityMap.INK)
 	menu_button.text = "Menu"
@@ -214,6 +218,25 @@ func _create_ui() -> void:
 	menu_button.pressed.connect(_on_menu_pressed)
 	add_child(menu_button)
 	menu_button.visible = false
+
+## Een van de knoppen rechts onder, de bovenste heeft index 0
+func _make_action_button(text: String, index: int, action: Callable) -> Button:
+	var button := _make_button(CityMap.INK, Color.WHITE)
+	button.text = text
+	button.add_theme_font_size_override("font_size", 28)
+	button.position = Vector2(get_viewport_rect().size.x - SIDE_MARGIN - ACTION_BUTTON.x, _action_top(index))
+	button.size = ACTION_BUTTON
+	button.pressed.connect(action)
+	button.visible = false
+	add_child(button)
+	return button
+
+func _on_skip_toggled(ticked: bool) -> void:
+	skip_fights = ticked
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)   # de andere instellingen in dit bestand blijven staan
+	config.set_value("game", "skip_fights", ticked)
+	config.save(SETTINGS_PATH)
 
 func _make_button(color: Color, text_color: Color) -> Button:
 	var button := Button.new()
@@ -565,7 +588,7 @@ func _on_gang_bar_pressed() -> void:
 	if _player_can_act() and not move_ui:
 		_show_gangs()
 
-## De cijfers van een bende voor de strook boven de kaart en het scherm met gangs
+## De cijfers van een bende voor de lijst op de kaart en het scherm met gangs
 func _stats_of(gang: Gang) -> Dictionary:
 	var members := _members_of(gang)
 	var dons := members.filter(func(m): return m.is_don)
@@ -818,6 +841,7 @@ func _on_tile_tapped(pos: Vector2i) -> void:
 		return
 	Sound.play("tap")
 	var node: MapNode = nodes[pos]
+	var was_viewed := pos == viewed_pos and info_card.visible
 	viewed_pos = Vector2i(-1, -1)
 	if node.building == Building.FIGHT_CLUB:
 		selected_pos = Vector2i(-1, -1)
@@ -835,9 +859,18 @@ func _on_tile_tapped(pos: Vector2i) -> void:
 	elif node.owner == current_gang and node.unmoved_count > 0:
 		# Eigen tegel selecteren
 		selected_pos = pos
-	else:
-		# Elke andere plek kun je bekijken
+	elif not was_viewed:
+		# Elke andere plek kun je bekijken, en met nog een tik gaat het kaartje weg
 		viewed_pos = pos
+	_highlight_selection()
+	_update_info()
+
+## Tikken naast de stad heft de selectie op en haalt het kaartje weg
+func _on_water_tapped() -> void:
+	if not _player_can_act() or move_ui:
+		return
+	selected_pos = Vector2i(-1, -1)
+	viewed_pos = Vector2i(-1, -1)
 	_highlight_selection()
 	_update_info()
 
@@ -1193,8 +1226,14 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	var defender: Gang = target.owner
 	var battle: Battle = preload("res://Battle.tscn").instantiate()
 
-	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft
-	visible = false
+	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft. Een gevecht dat de speler
+	# overslaat, gaat juist onzichtbaar en zo snel mogelijk achter de kaart langs.
+	var skipped := skip_fights and not attacker.is_player and not defender.is_player
+	battle.skipped = skipped
+	if skipped:
+		city_map.change(target.position, {"highlight": CityMap.Highlight.VIEWED})
+	else:
+		visible = false
 	get_parent().add_child(battle)
 	battle.title_space = money_badge.space()
 	battle.start_battle(attacker, defender, attacker_troops, target.troops, _cover_at(target), target.building)
@@ -1217,6 +1256,9 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 
 	visible = true
 	in_battle = false
+	if skipped:
+		_clear_highlight()
+		_show_news({target.position: "%s\n%s" % [winner.gang_name, "took this block!" if winner == attacker else "held this block!"]}, "")
 	for gang in [attacker, defender]:
 		_appoint_new_don(gang)
 
@@ -1703,8 +1745,7 @@ func _show_game_over(text: String) -> void:
 	Sound.play("win" if text == "You won!" else "lose")
 	menu_button.visible = false
 	end_turn_button.visible = false
-	info_label.text = text
-	info_label.add_theme_color_override("font_color", city_map.title_color)
+	turn_label.visible = false
 	roster_button.visible = false
 	money_button.visible = false
 	info_card.show_message(text, "The city belongs to you." if text == "You won!"
@@ -1712,11 +1753,12 @@ func _show_game_over(text: String) -> void:
 		else "Your gang has nobody left.")
 
 	var screen := get_viewport_rect().size
+	info_card.position = Vector2((screen.x - info_card.size.x) / 2, screen.y - SIDE_MARGIN - BACK_BUTTON.y - GAP - info_card.size.y)
 	var again := _make_button(CityMap.INK, Color.WHITE)
 	again.text = "Back to menu"
 	again.add_theme_font_size_override("font_size", 30)
-	again.size = Vector2(min(420.0, screen.x - 40), 100)
-	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - BUTTON_BOTTOM)
+	again.size = BACK_BUTTON
+	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - SIDE_MARGIN - again.size.y)
 	again.pressed.connect(_go_to_main_menu)
 	add_child(again)
 
@@ -1741,7 +1783,7 @@ func _refresh_all_tiles() -> void:
 	money_badge.show_money(gangs[0].money, _income_of(gangs[0]))
 	var entries: Array[Dictionary] = []
 	entries.assign(gangs.map(_stats_of))
-	gang_bar.show_gangs(entries)
+	gang_bar.show_gangs(entries, current_gang_index)
 
 func _update_tile_visual(pos: Vector2i) -> void:
 	var node: MapNode = nodes[pos]
@@ -1771,12 +1813,9 @@ static func crown_points(radius: float) -> PackedVector2Array:
 func _update_info() -> void:
 	if game_over or current_gang == null:
 		return
-	if not current_gang.is_player:
-		info_card.show_message("Please wait", "%s are making a move." % current_gang.name_with_the.capitalize())
-		return
 	var pos := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
-	if pos == Vector2i(-1, -1):
-		info_card.show_message("What will you do?", "Tap a block with your troops to move them, or any other place to see what it is.")
+	if not current_gang.is_player or pos == Vector2i(-1, -1):
+		info_card.hide()
 		return
 	var node: MapNode = nodes[pos]
 	var text := _building_text(node)
@@ -1796,6 +1835,19 @@ func _update_info() -> void:
 			if not behind.is_empty():
 				text = "Guard this place! If you lose it, you also lose %s." % _blocks_text(behind)
 	info_card.show_place(CityPlan.BRIDGE if node.is_bridge else node.building, node.level, node.owner.color if node.owner else Color.TRANSPARENT, _owner_text(node), text)
+	_place_info_card(pos)
+
+## Zet het kaartje onderaan, of bovenaan als het anders over de aangetikte plek of de buren valt
+func _place_info_card(pos: Vector2i) -> void:
+	var screen := get_viewport_rect().size
+	var gangs_end := gang_bar.position + gang_bar.size + Vector2(GAP, GAP)
+	var right := screen.x - SIDE_MARGIN - ACTION_BUTTON.x - GAP
+	var is_wide := right - gangs_end.x >= info_card.size.x
+	var x := (gangs_end.x + right - info_card.size.x) / 2 if is_wide else SIDE_MARGIN
+	info_card.position = Vector2(x, screen.y - SIDE_MARGIN - info_card.size.y)
+	var around := Rect2(map_view.point_of(Vector2(pos - Vector2i.ONE)), Vector2.ZERO).expand(map_view.point_of(Vector2(pos + Vector2i(2, 2))))
+	if around.intersects(Rect2(info_card.position, info_card.size)):
+		info_card.position.y = SIDE_MARGIN if is_wide else gangs_end.y
 
 # ---------- Beurten ----------
 
@@ -1882,8 +1934,9 @@ func _show_turn() -> void:
 	_update_roster_button()
 	viewed_pos = Vector2i(-1, -1)
 	_highlight_selection()
-	info_label.text = "Your turn" if current_gang.is_player else "Turn: " + current_gang.gang_name
-	info_label.add_theme_color_override("font_color", current_gang.color.lerp(city_map.title_color, 0.4 if city_map.title_color == CityMap.INK else 0.6))
+	turn_label.visible = not current_gang.is_player
+	turn_label.text = "Turn: " + current_gang.gang_name
+	turn_label.reset_size()
 	end_turn_button.visible = current_gang.is_player
 	roster_button.visible = current_gang.is_player
 	money_button.visible = current_gang.is_player

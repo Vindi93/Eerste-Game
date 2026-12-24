@@ -26,7 +26,6 @@ func _init(columns: int, rows: int, block_size: float, tiles := []) -> void:
 	super(columns, rows, block_size, tiles)
 	background = Color("2a1912")
 	backdrop = load("res://gritty/map/crime_back.webp")
-	title_color = Color("ffd9a0")
 	_picture = load(PICTURE)
 	_paper = load(PAPER)
 	_veil = load(VEIL)

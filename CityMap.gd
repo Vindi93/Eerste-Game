@@ -52,7 +52,6 @@ var tile_size := 48.0
 var sea := Rect2()             # waar het water rond de stad te zien is, leeg = geen water
 var background := Color("ece7dc")   # kleur van het scherm rond de kaart
 var backdrop: Texture2D = null       # herhaalde tekening rond de kaart, of niets
-var title_color := INK               # kleur van de tekst boven de kaart, die krijgt ook iets van de bende
 var _wave_scale := 1.0         # de golfjes groeien mee als de blokken groter worden
 var _blocks: Dictionary = {}   # positie -> eigenschappen, zie DEFAULTS
 var _font := FontVariation.new()
