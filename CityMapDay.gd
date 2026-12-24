@@ -35,7 +35,6 @@ var _picture: Texture2D
 func _init(columns: int, rows: int, block_size: float, tiles := []) -> void:
 	super(columns, rows, block_size, tiles)
 	background = WATER
-	title_color = Color.WHITE
 	_picture = load(PICTURE)
 
 func _draw() -> void:

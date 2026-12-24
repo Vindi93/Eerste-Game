@@ -51,6 +51,8 @@ const SPEED_BUTTON := Vector2(68, 64)
 const MAX_STEP := 0.02
 const MAX_STEPS := 12          # per beeld. Haalt een telefoon dat niet, dan gaat het gevecht trager
 
+const SKIP_BUDGET := 12         # zoveel milliseconden per beeld rekent een overgeslagen gevecht
+
 static var speed := 1          # blijft staan voor het volgende gevecht
 
 var attacker_gang: Gang
@@ -81,6 +83,8 @@ var debris: Debris
 var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
 var cage: Cage = null         # alleen in de fight club
 var knockout := 0.0           # bij dit deel van zijn gezondheid ligt iemand eruit, 0 = tot de dood
+var skipped := false          # niemand kijkt: zo snel mogelijk uitrekenen, zonder beeld en geluid
+var _flights: Array[Tween] = []   # voorwerpen die door de lucht vliegen in een overgeslagen gevecht
 var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
 
 var unit_scene = preload("res://Unit.tscn")
@@ -95,6 +99,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_start_levels[m] = m.level
 		_start_reputations[m] = m.reputation
 
+	visible = not skipped
 	var screen := get_viewport_rect().size
 
 	var in_cage := place == Building.FIGHT_CLUB
@@ -129,7 +134,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	add_child(_tactic_label)
 
 	_add_speed_bar()
-	Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
+	if not skipped:
+		Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
 
 	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
 	if in_cage:
@@ -169,7 +175,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	if not in_cage:
 		_scatter_props(place)   # in de kooi vechten ze met blote vuisten
 
-	Sound.music("cage" if in_cage else "fight")
+	if not skipped:
+		Sound.music("cage" if in_cage else "fight")
 	if in_cage:
 		Sound.ambience("crowd")
 		Sound.play("bell")
@@ -449,6 +456,9 @@ func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
 			prop.position = place + Vector2(0, -sin(f * PI) * 50 * _unit_scale)
 			landing[0] = target.feet()
 		prop.rotation = f * TAU * 1.5, 0.0, 1.0, flight)
+	if skipped:
+		tween.pause()   # _step laat hem met het gevecht meelopen
+		_flights.append(tween)
 	tween.tween_callback(func():
 		if is_instance_valid(from) and is_instance_valid(target) and target.is_alive and not _finished:
 			Sound.hit(prop.type)
@@ -616,12 +626,26 @@ func _walkable(place: Vector2) -> Vector2:
 func _process(delta: float) -> void:
 	if room:
 		room.new_frame()
+	if skipped:
+		_run_unseen()
+		return
 	delta = minf(delta, MAX_STEP * MAX_STEPS)   # delta is al versneld
 	var steps := ceili(delta / MAX_STEP)
 	for i in range(steps):
 		if _finished:
 			return
 		_step(delta / steps)
+
+## Rekent door zolang er in dit beeld tijd voor is. De stapjes en dus de kansen zijn dezelfde als in
+## een gevecht dat je wel ziet.
+func _run_unseen() -> void:
+	var until := Time.get_ticks_msec() + SKIP_BUDGET
+	Sound.skipping = true
+	while not _finished and Time.get_ticks_msec() < until:
+		if room:
+			room.new_frame()
+		_step(MAX_STEP)
+	Sound.skipping = false
 
 func _step(delta: float) -> void:
 	_shout_wait -= delta
@@ -631,6 +655,8 @@ func _step(delta: float) -> void:
 	if not _anyone_left(_attackers) or not _anyone_left(_defenders):
 		_end_battle()
 		return
+	if not _flights.is_empty():
+		_flights = _flights.filter(func(tween): return tween.custom_step(delta))
 	if alarm and _tactics_wait <= 0:
 		_tactics_wait = TACTICS_TIME
 		_update_tactics()
@@ -672,13 +698,18 @@ func _end_battle() -> void:
 		_turncoat.has_moved = true
 		(att_rem if winner == attacker_gang else def_rem).append(_turncoat)
 
+	print("Winner: ", winner.gang_name)
+	if skipped:
+		Sound.skipping = false   # de kaart gaat meteen verder en mag wel geluid maken
+		battle_finished.emit(winner, att_rem, def_rem)
+		queue_free()
+		return
 	if cage:
 		Sound.play("bell_end")
 		Sound.play("cheer")
 	if attacker_gang.is_player or defender_gang.is_player:
 		Sound.music("")
 		Sound.play("win" if winner.is_player else "lose")
-	print("Winner: ", winner.gang_name)
 	_title.text = "Winner: " + winner.gang_name
 
 	# Overgebleven eenheden laten stoppen met vechten en juichen

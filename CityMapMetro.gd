@@ -19,7 +19,6 @@ func _init(columns: int, rows: int, block_size: float, tiles := []) -> void:
 	super(columns, rows, block_size, tiles)
 	background = Color("4b504e")
 	backdrop = load("res://gritty/map/metro_back.webp")
-	title_color = Color.WHITE
 	_poster = load(POSTER)
 	_veil = load(VEIL)
 

@@ -65,6 +65,7 @@ const OBJECTS := {
 static var music_volume := 7
 static var effects_volume := 8
 static var muted := false
+static var skipping := false     # er wordt een gevecht uitgerekend dat niemand ziet of hoort
 static var _settings_loaded := false
 
 static var _node: Sound = null
@@ -92,7 +93,7 @@ class Loop:
 
 ## Speelt een effect uit INFO. pitch maakt het hoger of lager, zoals bij stemmen.
 static func play(sound: String, pitch := 1.0) -> void:
-	if _node and _node.is_inside_tree():
+	if _node and _node.is_inside_tree() and not skipping:
 		_node._play(sound, pitch)
 
 ## De klap van een wapen of voorwerp, "" is een vuist

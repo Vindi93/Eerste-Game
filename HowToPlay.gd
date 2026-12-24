@@ -61,7 +61,7 @@ func _fill() -> void:
 		var color: Color = GangType.INFO[type].color
 		_add_row(box, _make_tile({"owner": color, "home": true, "building": Building.VILLA}), "%s. Strong: %s. Weak: %s." % [
 			GangType.title(type), _in_one_line(GangType.strengths(type)), _in_one_line(GangType.weaknesses(type))])
-	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the bar above the map.")
+	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the list of gangs on the map.")
 
 	box = _add_section("Your turn")
 	_add_text(box, "The gangs take turns. When your turn starts:")
@@ -80,10 +80,10 @@ func _fill() -> void:
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
-	_add_text(box, "The bar above the map compares the gangs: how many troops each one has, and how much money it earns per turn. Tap it to see more, like their money, buildings and Don.")
+	_add_text(box, "The list under the Menu button compares the gangs: how many troops each one has, and how much money it earns per turn. Tap it to see more, like their money, buildings and Don.")
 
 	box = _add_section("Buildings")
-	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap any place on the map, and the card below the map tells you what it is, who owns it and who is there.")
+	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the card or the water to close it.")
 	_add_text(box, "A white circle with a picture is a building:")
 	for type in Building.INFO:
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
@@ -129,7 +129,7 @@ func _fill() -> void:
 	box = _add_section("Territory that is cut off")
 	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then.")
 	_add_text(box, "One troop anywhere in that part is enough to keep all of it. Patients in a hospital do not count. They flee to your villa.")
-	_add_text(box, "Bridges and narrow streets are the weak spots. Tap an empty tile of your own, and the card below the map warns you if you would lose more than that tile. If you lost your own villa, a villa you captured counts, or else the part with most of your troops.")
+	_add_text(box, "Bridges and narrow streets are the weak spots. Tap an empty tile of your own, and the card warns you if you would lose more than that tile. If you lost your own villa, a villa you captured counts, or else the part with most of your troops.")
 	_add_text(box, "The same goes for your rivals, so look for a tile that splits their territory.")
 
 	box = _add_section("Battles")
@@ -144,6 +144,7 @@ func _fill() -> void:
 		roundi(Unit.LAST_STAND_HEALTH * 100), roundi(Unit.LAST_STAND_CHANCE * 100)])
 	_add_point(box, "Rage does not add up with the revenge of the Mexican Cartels. Only the strongest of the two counts.")
 	_add_text(box, "Tap 1x, 2x or 4x at the bottom to speed up the battle. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
+	_add_text(box, "Tick Skip fights of other gangs on the map if you only want to watch your own battles. The other gangs still fight by the same rules, and you see on the map who won.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
