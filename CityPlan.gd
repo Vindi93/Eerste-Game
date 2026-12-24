@@ -16,6 +16,7 @@ const START_CANDIDATES := 40    # zoveel willekeurige plekken vergelijken we als
 const START_ATTEMPTS := 400
 const RANDOM_ATTEMPTS := 50     # na zoveel losse pogingen verbeteren we alleen nog de beste
 const GOOD_DISTANCE := 6        # verder uit elkaar dan dit hoeven bendes niet te beginnen
+const DISTANCE_WEIGHT := 2.0    # een stap meer afstand telt zwaarder dan een iets eerlijker gebied
 const ALWAYS_FIT := 5           # zoveel bendes passen in elke stad...
 const TILES_PER_GANG := 16      # ...en met meer moet het veld zoveel tegels per bende hebben
 
@@ -166,9 +167,9 @@ func pick_starts(count: int) -> Array[Vector2i]:
 				if maxi(absi(starts[i].x - starts[j].x), absi(starts[i].y - starts[j].y)) < 2:
 					nearest = 0
 		# Meer dan dit kan de score niet worden, dus dan hoeven we het gebied niet te tellen
-		if nearest + GOOD_DISTANCE <= best_score:
+		if nearest * DISTANCE_WEIGHT + GOOD_DISTANCE <= best_score:
 			continue
-		var score := nearest + _smallest_share(starts, steps) * GOOD_DISTANCE
+		var score := nearest * DISTANCE_WEIGHT + _smallest_share(starts, steps) * GOOD_DISTANCE
 		if score > best_score:
 			best_score = score
 			best = starts
