@@ -13,11 +13,18 @@ const TILES_PER_BRIDGE := 5     # één brug per zoveel tegels rivier, maar mins
 const MIN_LAND := 0.72          # zoveel van het veld blijft minstens land
 const MIN_BANK := 0.3           # zoveel van het land ligt minstens aan elke kant van de rivier
 const START_CANDIDATES := 40    # zoveel willekeurige plekken vergelijken we als startplek
-const START_ATTEMPTS := 150
+const START_ATTEMPTS := 400
+const RANDOM_ATTEMPTS := 50     # na zoveel losse pogingen verbeteren we alleen nog de beste
 const GOOD_DISTANCE := 6        # verder uit elkaar dan dit hoeven bendes niet te beginnen
+const ALWAYS_FIT := 5           # zoveel bendes passen in elke stad...
+const TILES_PER_GANG := 16      # ...en met meer moet het veld zoveel tegels per bende hebben
 
 var tiles: Dictionary = {}      # positie -> true als het een brug is, anders false
 var _size: Vector2i
+
+## Hoeveel bendes er hoogstens in een stad van deze grootte kunnen beginnen
+static func max_gangs(columns: int, rows: int) -> int:
+	return maxi(ALWAYS_FIT, columns * rows / TILES_PER_GANG)
 
 func _init(columns: int, rows: int) -> void:
 	_size = Vector2i(columns, rows)
@@ -142,9 +149,16 @@ func pick_starts(count: int) -> Array[Vector2i]:
 	var best: Array[Vector2i] = []
 	var best_score := -INF
 	for attempt in range(START_ATTEMPTS):
-		candidates.shuffle()
 		var starts: Array[Vector2i] = []
-		starts.assign(candidates.slice(0, count))
+		if attempt < RANDOM_ATTEMPTS:
+			candidates.shuffle()
+			starts.assign(candidates.slice(0, count))
+		else:   # met veel bendes vind je door loten zelden iets goeds: verplaats er steeds één
+			starts.assign(best)
+			var other: Vector2i = candidates.pick_random()
+			if other in starts:
+				continue
+			starts[randi() % count] = other
 		var nearest := GOOD_DISTANCE
 		for i in range(count):
 			for j in range(i):
