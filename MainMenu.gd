@@ -30,15 +30,23 @@ const SETTINGS_PATH := "user://settings.cfg"
 	"villa_troops": villa_slider,
 }
 
+var before_drag := {}   # de stand van alle schuiven toen je er één vastpakte
 var gang_screen: GangScreen
 var gang_type := GangType.MAFIA   # de gang waarmee je een nieuw spel begint
 
 func _ready() -> void:
 	Sound.music("menu")
+	ai_slider.max_value = GangType.INFO.size() - 1   # elke gang doet hoogstens één keer mee
 	_load_settings()
 	for slider: HSlider in sliders.values():
+		slider.drag_started.connect(_remember_sliders)
 		slider.value_changed.connect(_update_labels)
-		slider.drag_ended.connect(func(_changed): _save_settings())
+		slider.drag_ended.connect(func(_changed):
+			before_drag.clear()
+			_save_settings())
+	ai_slider.value_changed.connect(func(_value): _make_room())
+	for slider: HSlider in [width_slider, height_slider]:
+		slider.value_changed.connect(func(_value): _limit_gangs())
 	_update_labels(0)
 	_update_gang()
 
@@ -97,6 +105,31 @@ func _update_gang() -> void:
 	gang_button.text = "Gang: %s" % GangType.title(gang_type)
 	gang_button.add_theme_color_override("font_color", GangType.INFO[gang_type].color.lightened(0.3))
 	gang_text.text = GangType.INFO[gang_type].motto
+
+func _remember_sliders() -> void:
+	for key in sliders:
+		before_drag[key] = sliders[key].value
+
+func _gangs_fit(ai_count: int) -> bool:
+	return ai_count + 1 <= CityPlan.max_gangs(int(width_slider.value), int(height_slider.value))
+
+## Laat de kaart meegroeien als er meer gangs komen dan er passen. Schuif je weer terug, dan
+## krijgt de kaart de grootte die je zelf had gekozen.
+func _make_room() -> void:
+	width_slider.set_value_no_signal(before_drag.get("grid_width", width_slider.value))
+	height_slider.set_value_no_signal(before_drag.get("grid_height", height_slider.value))
+	while not _gangs_fit(int(ai_slider.value)):
+		var smallest := width_slider if width_slider.value <= height_slider.value else height_slider
+		smallest.set_value_no_signal(smallest.value + 1)
+	_update_labels(0)
+
+## Laat gangs weg die niet meer passen als je de kaart kleiner maakt
+func _limit_gangs() -> void:
+	var ai_count := int(before_drag.get("ai_count", ai_slider.value))
+	while not _gangs_fit(ai_count):
+		ai_count -= 1
+	ai_slider.set_value_no_signal(ai_count)
+	_update_labels(0)
 
 func _update_labels(_value: float) -> void:
 	width_label.text = "Width: " + str(int(width_slider.value))
