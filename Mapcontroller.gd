@@ -83,6 +83,7 @@ var villa_troops := 1       # nieuwe troepen die elke villa per beurt voor haar 
 var turn_number := 0        # hoeveelste beurt van de speler dit is
 var save_id := 0            # nummer van het opgeslagen spel, 0 = nog niet opgeslagen
 var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan?
+var autosave_failed := false   # de speler weet al dat autosave niet lukt
 var menu_button: Button
 var menu_ui: Control
 var roster_button: Button
@@ -440,14 +441,14 @@ func _to_save_data() -> Dictionary:
 
 func _load_game(data: Dictionary) -> void:
 	# JSON kent alleen kommagetallen, daarom overal int()
-	save_id = int(data.id)
+	save_id = SaveGame.id_of(data)
 	turn_number = int(data.turn)
 	grid_width = int(data.grid_width)
 	grid_height = int(data.grid_height)
 	start_troops = int(data.start_troops)
 	villa_troops = int(data.reinforcements)
 	current_gang_index = int(data.current_gang)
-	city_seed = int(data.get("city_seed", save_id))
+	city_seed = int(data.get("city_seed", data.id))
 
 	for g in data.gangs:
 		var gang := Gang.new()
@@ -554,6 +555,22 @@ func _save_game(id: int) -> void:
 	else:
 		_show_menu("Saving failed.")
 
+## Bewaart het spel als autosave aan staat. Alleen tijdens de beurt van de speler, want na het
+## laden gaat het spel verder met een beurt van de speler.
+func _autosave() -> void:
+	if not SaveGame.autosave_on():
+		return
+	if SaveGame.write_autosave(save_id, _to_save_data()):
+		unsaved = false
+		autosave_failed = false
+	elif not autosave_failed:
+		autosave_failed = true
+		_notify("Autosave failed.\nTap Menu to save the game yourself.")
+
+func _on_autosave_pressed() -> void:
+	SaveGame.set_autosave(not SaveGame.autosave_on())
+	_show_menu("Turn %d" % turn_number)
+
 # ---------- Menu tijdens het spel ----------
 
 func _on_menu_pressed() -> void:
@@ -568,6 +585,7 @@ func _show_menu(message: String) -> void:
 		buttons.append(["Save as new game", func(): _save_game(SaveGame.next_id())])
 	else:
 		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
+	buttons.append([SaveGame.autosave_text(), _on_autosave_pressed])
 	buttons.append(["Gangs in this city", _show_gangs])
 	buttons.append(["Sound", _show_sound])
 	buttons.append(["Main menu", _on_quit_pressed])
@@ -1920,6 +1938,8 @@ func _start_turn() -> void:
 		Sound.play("turn")
 	unsaved = true
 	_show_turn()
+	if current_gang.is_player and turn_number > 1:
+		_autosave()
 
 	if not current_gang.is_player:
 		_do_ai_turn()
@@ -1955,6 +1975,8 @@ func _end_turn() -> void:
 	if _check_game_over():
 		ending_turn = false
 		return
+	if current_gang.is_player:
+		_autosave()   # ook nu al, voor wie stopt terwijl de andere bendes bezig zijn
 	current_gang_index = (current_gang_index + 1) % gangs.size()
 	await get_tree().create_timer(0.4).timeout
 	ending_turn = false
