@@ -254,7 +254,8 @@ func _fill() -> void:
 		_add_row(box, _make_figure({"rank": rank}, Police.COLOR, Police.TYPE), Police.RANK_NAMES[rank])
 
 	box = _add_section("Saving")
-	_add_text(box, "The game does not save by itself. During your turn, tap Menu and then Save game. You can keep several games and continue them with Load game in the main menu.")
+	_add_text(box, "With autosave on, the game saves by itself when you end your turn and again when your next turn starts. Every game has one autosave, and the autosaves of your last %d games are kept. You can turn it on or off in Settings, or with Menu while playing." % SaveGame.MAX_AUTOSAVES)
+	_add_text(box, "You can also save a game yourself: tap Menu during your turn and then Save game. Autosave never changes those games. Continue any of them with Load game in the main menu.")
 	_add_text(box, "Saved games are stored on this device, in this browser. Clearing the browser data also deletes them.")
 
 	box = _add_section("New game options")

@@ -8,6 +8,8 @@ const SETTINGS_PATH := "user://settings.cfg"
 @onready var settings_panel: VBoxContainer = $Settings
 @onready var save_list: VBoxContainer = $Load/Scroll/List
 
+@onready var autosave_button: Button = $Settings/AutosaveButton
+
 @onready var gang_button: Button = $NewGame/GangButton
 @onready var gang_text: Label = $NewGame/GangText
 @onready var width_slider: HSlider = $NewGame/WidthSlider
@@ -58,7 +60,12 @@ func _show_main() -> void:
 	_show_panel(main_panel)
 
 func _on_settings_pressed() -> void:
+	autosave_button.text = SaveGame.autosave_text()
 	_show_panel(settings_panel)
+
+func _on_autosave_pressed() -> void:
+	SaveGame.set_autosave(not SaveGame.autosave_on())
+	autosave_button.text = SaveGame.autosave_text()
 
 func _on_how_to_play_pressed() -> void:
 	main_panel.hide()
@@ -167,7 +174,7 @@ func _fill_save_list() -> void:
 		child.queue_free()
 	var saves := SaveGame.list_saves()
 	if saves.is_empty():
-		save_list.add_child(_make_text("You have no saved games yet.\nTap Menu while playing to save."))
+		save_list.add_child(_make_text("You have no saved games yet.\nTap Menu while playing to save,\nor turn on autosave in Settings."))
 	for data in saves:
 		save_list.add_child(_make_save_row(data))
 
@@ -189,37 +196,37 @@ func _make_button(text: String, font_size: int, action: Callable) -> Button:
 	return button
 
 func _make_save_row(data: Dictionary) -> HBoxContainer:
-	var id := int(data.id)
+	var title := "Autosave" if data.is_autosave else "Game %d" % int(data.id)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 
 	var player: Dictionary = data.gangs[0]
 	var played_as := ", " + str(player.name) if player.get("type", "") != "" else ""
-	var text := "  Game %d, turn %d%s\n  %s\n  Map %d x %d, %d AI" % [
-		id, int(data.turn), played_as, data.saved_text, int(data.grid_width), int(data.grid_height), data.gangs.size() - 1]
-	var load_button := _make_button(text, 26, _on_save_chosen.bind(id))
+	var text := "  %s, turn %d%s\n  %s\n  Map %d x %d, %d AI" % [
+		title, int(data.turn), played_as, data.saved_text, int(data.grid_width), int(data.grid_height), data.gangs.size() - 1]
+	var load_button := _make_button(text, 26, _on_save_chosen.bind(data.path))
 	load_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(load_button)
-	row.add_child(_make_button(" Delete ", 24, _ask_delete.bind(row, id)))
+	row.add_child(_make_button(" Delete ", 24, _ask_delete.bind(row, title, data.path)))
 	return row
 
-func _on_save_chosen(id: int) -> void:
-	var data := SaveGame.load_save(id)
+func _on_save_chosen(path: String) -> void:
+	var data := SaveGame.load_file(path)
 	if data.is_empty():
 		_fill_save_list()
 		return
 	get_tree().set_meta("load_game", data)
 	get_tree().change_scene_to_file("res://Map.tscn")
 
-func _ask_delete(row: HBoxContainer, id: int) -> void:
+func _ask_delete(row: HBoxContainer, title: String, path: String) -> void:
 	# De regel verandert in een vraag, zodat je niet per ongeluk een spel wist
 	for child in row.get_children():
 		child.queue_free()
-	var question := _make_text("Delete game %d?" % id)
+	var question := _make_text("Delete %s?" % title)
 	question.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(question)
 	row.add_child(_make_button(" Yes, delete ", 24, func():
-		SaveGame.delete_save(id)
+		SaveGame.delete_file(path)
 		_fill_save_list()))
 	row.add_child(_make_button(" No ", 24, _fill_save_list))

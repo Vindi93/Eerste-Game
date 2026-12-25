@@ -248,6 +248,12 @@ script = ExtResource("sound_panel")
 layout_mode = 2
 script = ExtResource("style_buttons")
 
+[node name="AutosaveButton" type="Button" parent="Settings"]
+custom_minimum_size = Vector2(0, 90)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "Autosave: on"
+
 [node name="BackButton" type="Button" parent="Settings"]
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
@@ -262,4 +268,5 @@ text = "Back"
 [connection signal="pressed" from="NewGame/GangButton" to="." method="_on_gang_pressed"]
 [connection signal="pressed" from="NewGame/Buttons/BackButton" to="." method="_on_new_game_back_pressed"]
 [connection signal="pressed" from="NewGame/Buttons/StartButton" to="." method="_on_start_pressed"]
+[connection signal="pressed" from="Settings/AutosaveButton" to="." method="_on_autosave_pressed"]
 [connection signal="pressed" from="Settings/BackButton" to="." method="_show_main"]

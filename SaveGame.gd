@@ -5,6 +5,9 @@ extends RefCounted
 ## opslag van de browser, die blijft bestaan na het sluiten en na een update.
 
 const SAVE_DIR := "user://saves"
+const AUTOSAVE_DIR := "user://autosaves"   # apart, zodat autosave nooit een eigen opgeslagen spel overschrijft
+const MAX_AUTOSAVES := 5   # van zoveel spellen blijft de autosave bewaard
+const SETTINGS_PATH := "user://settings.cfg"
 const VERSION := 7   # ophogen als oude opgeslagen spellen omgezet moeten worden
 # Versie 1: troepen waren alleen levenspunten. Versie 2: troepen zijn personages.
 # Versie 3: elke bende heeft een Don.
@@ -16,58 +19,113 @@ const VERSION := 7   # ophogen als oude opgeslagen spellen omgezet moeten worden
 static func _path(id: int) -> String:
 	return "%s/spel_%d.json" % [SAVE_DIR, id]
 
-static func _files() -> PackedStringArray:
-	if not DirAccess.dir_exists_absolute(SAVE_DIR):
-		return PackedStringArray()   # er is nog nooit iets opgeslagen
-	return DirAccess.get_files_at(SAVE_DIR)
+static func _autosave_path(city_seed: int) -> String:
+	return "%s/auto_%d.json" % [AUTOSAVE_DIR, city_seed]
 
-## Alle opgeslagen spellen, het nieuwste eerst
+static func _files(dir: String) -> PackedStringArray:
+	if not DirAccess.dir_exists_absolute(dir):
+		return PackedStringArray()   # er is nog nooit iets opgeslagen
+	return DirAccess.get_files_at(dir)
+
+## Alle opgeslagen spellen en autosaves, het nieuwste eerst. Onder "path" staat het bestand.
 static func list_saves() -> Array[Dictionary]:
+	var saves := _read_all(SAVE_DIR, "spel_") + _read_all(AUTOSAVE_DIR, "auto_")
+	saves.sort_custom(_is_newer)
+	return saves
+
+static func _is_newer(a: Dictionary, b: Dictionary) -> bool:
+	return a.saved_at > b.saved_at
+
+static func _read_all(dir: String, prefix: String) -> Array[Dictionary]:
 	var saves: Array[Dictionary] = []
-	for file in _files():
-		if file.begins_with("spel_") and file.ends_with(".json"):
-			var data := load_save(file.trim_prefix("spel_").trim_suffix(".json").to_int())
+	for file in _files(dir):
+		if file.begins_with(prefix) and file.ends_with(".json"):
+			var data := load_file(dir.path_join(file))
 			if not data.is_empty():
 				saves.append(data)
-	saves.sort_custom(func(a, b): return a.saved_at > b.saved_at)
+	saves.sort_custom(_is_newer)
 	return saves
 
 ## Eerste vrije nummer na het hoogste bestaande nummer. Kijkt naar de bestandsnamen,
 ## zodat ook een onleesbaar bestand nooit wordt overschreven.
 static func next_id() -> int:
 	var highest := 0
-	for file in _files():
+	for file in _files(SAVE_DIR):
 		highest = maxi(highest, file.trim_prefix("spel_").to_int())
 	return highest + 1
 
 static func write_save(id: int, data: Dictionary) -> bool:
+	return _write(_path(id), id, data)
+
+## Elk spel heeft één eigen autosave, herkenbaar aan het begingetal van de stad. id is het
+## opgeslagen spel waar het bij hoort, 0 = geen.
+static func write_autosave(id: int, data: Dictionary) -> bool:
+	var path := _autosave_path(int(data.city_seed))
+	var is_new := not FileAccess.file_exists(path)
+	if not _write(path, id, data):
+		return false
+	if is_new:
+		for old in _read_all(AUTOSAVE_DIR, "auto_").slice(MAX_AUTOSAVES):
+			delete_file(old.path)
+	return true
+
+static func _write(path: String, id: int, data: Dictionary) -> bool:
 	data["version"] = VERSION
 	data["id"] = id
 	data["saved_at"] = Time.get_unix_time_from_system()
 	var now := Time.get_datetime_dict_from_system()
 	data["saved_text"] = "%02d-%02d-%d %02d:%02d" % [now.day, now.month, now.year, now.hour, now.minute]
 
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	# Eerst apart wegschrijven, zodat een mislukte poging het oude spel niet beschadigt
-	var temp := _path(id) + ".tmp"
+	var temp := path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		return false
 	var ok := file.store_string(JSON.stringify(data))
 	file.close()
-	return ok and DirAccess.rename_absolute(temp, _path(id)) == OK
+	return ok and DirAccess.rename_absolute(temp, path) == OK
 
 ## Geeft een lege Dictionary terug als het bestand ontbreekt of onleesbaar is
-static func load_save(id: int) -> Dictionary:
-	if not FileAccess.file_exists(_path(id)):
+static func load_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
 	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(_path(id))) != OK or not json.data is Dictionary:
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
 		return {}
 	var data: Dictionary = json.data
 	if int(data.get("version", 0)) not in range(1, VERSION + 1) or not data.has_all(["id", "saved_at", "saved_text", "turn", "grid_width", "grid_height", "gangs", "nodes"]):
 		return {}
+	data["path"] = path
+	data["is_autosave"] = path.begins_with(AUTOSAVE_DIR)
 	return data
 
-static func delete_save(id: int) -> void:
-	DirAccess.remove_absolute(_path(id))
+static func delete_file(path: String) -> void:
+	DirAccess.remove_absolute(path)
+
+## Het nummer van het opgeslagen spel waar deze gegevens bij horen. Een autosave kan verwijzen
+## naar een spel dat gewist is, of waarvan het nummer nu van een ander spel is. Dan is het 0.
+static func id_of(data: Dictionary) -> int:
+	var id := int(data.id)
+	if not data.get("is_autosave", false):
+		return id
+	var original := load_file(_path(id))
+	if original.is_empty() or int(original.get("city_seed", id)) != int(data.city_seed):
+		return 0
+	return id
+
+# ---------- Autosave aan of uit ----------
+
+static func autosave_on() -> bool:
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	return bool(config.get_value("game", "autosave", true))
+
+static func set_autosave(on: bool) -> void:
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)   # de andere instellingen in dit bestand blijven staan
+	config.set_value("game", "autosave", on)
+	config.save(SETTINGS_PATH)
+
+static func autosave_text() -> String:
+	return "Autosave: on" if autosave_on() else "Autosave: off"
