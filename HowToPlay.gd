@@ -257,7 +257,7 @@ func _fill() -> void:
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
 	box = _add_section("The event log")
-	_add_text(box, "Tap Menu and then Event log to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
+	_add_text(box, "Tap Event log on the map to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
 	_add_text(box, "A fight with %d or more people is a big fight. You can watch it again with Watch replay, also if it was between rival gangs and you skipped it. The last %d replays of each game are kept." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY])
 
 	box = _add_section("The police")
