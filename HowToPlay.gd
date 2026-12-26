@@ -126,8 +126,12 @@ func _fill() -> void:
 	_add_text(box, "Next, choose who goes. Tap people to add or remove them, or use the slider to quickly pick the healthiest. Your Don stays behind unless you add them or nobody else can move.")
 	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight.")
 
+	box = _add_section("Closing off territory")
+	_add_text(box, "You do not have to take every tile yourself. Close off a part of the map that nobody owns, and all of it becomes yours at once, with its buildings. Water, the edge of the map and the fight club help to close it off.")
+	_add_text(box, "It only works if no other gang owns a tile in that part. If they do, take their tiles or cut them off first. Rival gangs can close off territory too.")
+
 	box = _add_section("Territory that is cut off")
-	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then.")
+	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then, unless another gang has it closed off. In that case it goes to them.")
 	_add_text(box, "One troop anywhere in that part is enough to keep all of it. Patients in a hospital do not count. They flee to your villa.")
 	_add_text(box, "Bridges and narrow streets are the weak spots. Tap an empty tile of your own, and the card warns you if you would lose more than that tile. If you lost your own villa, a villa you captured counts, or else the part with most of your troops.")
 	_add_text(box, "The same goes for your rivals, so look for a tile that splits their territory.")

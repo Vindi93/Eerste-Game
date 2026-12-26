@@ -389,7 +389,7 @@ func _settle(deal: Deal, winner: Gang, standing: Array[GangMember]) -> void:
 		map._notify(text)
 	for gang in [loser, winner]:
 		map._appoint_new_don(gang)
-	map._drop_cut_off()
+	map._settle_territory()
 	map._update_roster_button()
 	map._refresh_all_tiles()
 
