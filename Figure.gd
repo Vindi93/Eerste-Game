@@ -288,8 +288,8 @@ func _draw() -> void:
 	if _gritty:
 		_draw_gritty()
 		return
-	# In een gevecht kan iemand een level stijgen of aanzien krijgen
-	var look := [_member.is_don, _member.rank, _member.reputation, _member.weapon, _member.speed >= 12, _member.defense >= 12]
+	# In een gevecht kan iemand een level stijgen
+	var look := [_member.is_don, _member.rank, _member.weapon, _member.speed >= 12, _member.defense >= 12]
 	if look != _parts_look:
 		_parts_look = look
 		_forget_parts()
@@ -376,10 +376,14 @@ func _weapon_drawing() -> String:
 func _draw_ground() -> void:
 	# Schaduw in de bendekleur
 	_oval(Vector2(0, 1), Vector2(_half + 11, 4.5), Color(_shade(_color, 0.35), 0.6), 0)
-	# Een gouden ring voor elke trede van aanzien
-	_pen.draw_set_transform_matrix(Transform2D(0, Vector2(1, 0.34), 0, Vector2(0, 1)))
-	for i in range(_member.reputation):
-		_pen.draw_arc(Vector2.ZERO, _half + 14 + i * 6, 0, TAU, 20, GOLD, 3)
+
+## De ster van iemand met aanzien, zie GangMember.REPUTATIONS. Alleen aanroepen vanuit _draw() van canvas.
+static func draw_star(canvas: CanvasItem, center: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(10):
+		points.append(center + Vector2.from_angle(TAU * i / 10 - PI / 2) * radius * (0.48 if i % 2 else 1.0))
+	canvas.draw_polyline(points + points.slice(0, 2), INK, 3, true)
+	canvas.draw_colored_polygon(points, color)
 
 ## Snel omhoog en langzamer terug, van 0 naar 1 naar 0
 func _pulse(time: float, duration: float) -> float:

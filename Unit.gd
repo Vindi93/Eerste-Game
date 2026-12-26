@@ -10,6 +10,8 @@ const PUSH_SPEED := 200.0
 const KNOCK_BRAKE := 600.0      # zo snel stopt iemand weer na een duw
 const CIRCLE_SPEED := 2.5        # draaien om de vijand, per punt agility
 const BAR_WIDTH := 44.0
+const LOW_LEVEL := Color.WHITE
+const LEVEL_COLORS := {3: Color("ffe23d"), 5: Color("ff8a1f"), 7: Color("ff4a3d")}   # vanaf dit level
 const DON_SCALE := 1.4
 
 # Gedrag
@@ -147,6 +149,8 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	_size_figure()
 	add_child(_flame)
 	move_child(_flame, 0)   # achter het figuurtje
+	name_label.draw.connect(_draw_star)
+	hp_bar.draw.connect(_draw_level)
 	_think_wait = randf() * THINK_TIME   # niet iedereen denkt in dezelfde frame na
 	attack_cooldown = randf() * 0.5      # anders slaat steeds dezelfde kant als eerste
 	_update_name()
@@ -832,8 +836,29 @@ func show_text(text: String, color: Color, font_size: int) -> void:
 
 func _update_name() -> void:
 	name_label.text = member.short_name
-	if member.level > 1:
-		name_label.text += " %d" % member.level
+	name_label.queue_redraw()   # de aura of het level kan veranderd zijn
+	hp_bar.queue_redraw()
+
+## Wie aanzien heeft, krijgt een ster vlak achter zijn naam
+func _draw_star() -> void:
+	if member.reputation == 0:
+		return
+	var font_size := name_label.get_theme_font_size("font_size")
+	var width := name_label.get_theme_font("font").get_string_size(name_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	Figure.draw_star(name_label, Vector2((name_label.size.x + width) / 2 + 8, name_label.size.y / 2), 6, member.reputation_color)
+
+## Het level staat als gekleurd cijfer links van de levensbalk
+func _draw_level() -> void:
+	var color := LOW_LEVEL
+	for from_level: int in LEVEL_COLORS:
+		if member.level >= from_level:
+			color = LEVEL_COLORS[from_level]
+	var font := name_label.get_theme_font("font")
+	var text := str(member.level)
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var place := Vector2(-width - 4, hp_bar.size.y / 2 + 5.8)   # eindigt vlak voor de balk
+	hp_bar.draw_string_outline(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color.BLACK)
+	hp_bar.draw_string(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
 
 ## Geeft terug hoeveel levenspunten het echt kostte
 func take_damage(amount: int) -> int:

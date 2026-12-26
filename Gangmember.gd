@@ -69,11 +69,11 @@ const KILLS_PER_STREAK := 3     # elke zoveelste kill in één gevecht levert oo
 const STREAK_AURA := 1
 const KILLS_PER_FAME := 5       # elke zoveelste kill in een heel leven ook
 const FAME_AURA := 1
-# Hoe anderen iemand zien. softer = zoveel zachter durven vijanden te slaan
+# Hoe anderen iemand zien. softer = zoveel zachter durven vijanden te slaan, color = de ster naast de naam
 const REPUTATIONS := [
-	{"aura": 10, "title": "Respected", "softer": 0.05},
-	{"aura": 20, "title": "Feared", "softer": 0.12},
-	{"aura": 30, "title": "Legend", "softer": 0.2},
+	{"aura": 10, "title": "Respected", "softer": 0.05, "color": Color("ffe23d")},
+	{"aura": 20, "title": "Feared", "softer": 0.12, "color": Color("ff8a1f")},
+	{"aura": 30, "title": "Legend", "softer": 0.2, "color": Color("ec2b2b")},
 ]
 const AVERAGE_CHARISMA := 10
 const HIGH_CHARISMA := 13       # vanaf hier valt iemand in de nachtclub dubbel zo snel op
@@ -268,6 +268,10 @@ var reputation: int:
 var reputation_title: String:
 	get: return REPUTATIONS[reputation - 1].title if reputation > 0 else ""
 
+## Kleur van de ster, alleen voor wie aanzien heeft
+var reputation_color: Color:
+	get: return REPUTATIONS[reputation - 1].color
+
 ## Zoveel zachter slaan vijanden, uit ontzag (0.05 = 5% minder schade)
 func intimidation() -> float:
 	return REPUTATIONS[reputation - 1].softer if reputation > 0 else 0.0
@@ -277,6 +281,12 @@ func gain_aura(amount: int) -> String:
 	var before := reputation
 	aura = mini(MAX_AURA, aura + amount)
 	return reputation_title if reputation > before else ""
+
+## Geeft terug hoeveel aura het echt kostte
+func lose_aura(amount: int) -> int:
+	var lost := mini(amount, aura)
+	aura -= lost
+	return lost
 
 ## Tot hoe ver vrienden in een gevecht iets aan deze aura hebben
 func aura_reach() -> float:
