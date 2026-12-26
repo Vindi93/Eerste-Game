@@ -42,7 +42,7 @@ func _init(area: Rect2, unit_scale: float) -> void:
 
 # ---------- Inrichten ----------
 
-func _furnish(_layout: Dictionary) -> void:
+func _furnish(_layout: Dictionary, _beds: int) -> void:
 	# Er staat nooit iets midden op de weg, dus vandaaruit is alles te bereiken
 	door = road.get_center()
 	for top: bool in [true, false]:

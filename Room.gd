@@ -33,7 +33,7 @@ const LAYOUTS := {
 	Building.GYM: {"back": "dumbbells", "groups": [
 		[["bench_press", Vector2.ZERO]], [["treadmill", Vector2(-28, 0)], ["treadmill", Vector2(28, 0)]],
 		[["punching_bag", Vector2.ZERO]], [["bench_press", Vector2.ZERO]], [["weight_stack", Vector2(-24, 0)], ["weight_stack", Vector2(24, 0)]]]},
-	Building.HOSPITAL: {"back": "reception", "groups": [
+	Building.HOSPITAL: {"back": "reception", "groups": [   # patiënten liggen op de bedden
 		[["bed", Vector2(-10, 0)], ["cabinet", Vector2(38, -12)]], [["bed", Vector2(10, 0)], ["cabinet", Vector2(-38, -12)]],
 		[["screen", Vector2(0, -26)], ["bed", Vector2(0, 14)]], [["waiting_chairs", Vector2.ZERO]]]},
 	Building.YOUTH_CENTER: {"back": "arcade", "groups": [
@@ -70,14 +70,30 @@ var _grid := AStarGrid2D.new()
 var _spots: Array[Vector2] = []   # alle plekken waar je kunt staan en komen
 var _routes_left := ROUTES_PER_FRAME
 
-## area loopt van de achterste muur tot de muur met de ingang
-func _init(place: String, area: Rect2, unit_scale: float) -> void:
+## area loopt van de achterste muur tot de muur met de ingang. Er komen minstens zoveel bedden als beds.
+func _init(place: String, area: Rect2, unit_scale: float, beds := 0) -> void:
 	_scale = unit_scale
-	floor_rect = area.grow_individual(-24, 0, -24, -8)
+	floor_rect = _floor_in(area)
 	door = Vector2(area.get_center().x, floor_rect.end.y)
 	door_width = door_width_for(area.size.x)
-	_furnish(LAYOUTS.get(place, {}))
+	_furnish(LAYOUTS.get(place, {}), beds)
 	_build_grid()
+
+static func _floor_in(area: Rect2) -> Rect2:
+	return area.grow_individual(-24, 0, -24, -8)
+
+## Het stuk vloer waar de groepjes meubels staan
+static func _middle_of(floor_area: Rect2, unit_scale: float) -> Rect2:
+	return floor_area.grow_individual(0, -BACK_SPACE * unit_scale, 0, -DOOR_SPACE * unit_scale)
+
+## Hoeveel groepjes meubels er naast en achter elkaar passen
+static func _slots_in(middle: Rect2, unit_scale: float) -> Vector2i:
+	return Vector2i(maxi(2, int(middle.size.x / (SLOT.x * unit_scale))), maxi(1, int(middle.size.y / (SLOT.y * unit_scale))))
+
+## Zoveel bedden passen er als de figuurtjes zo groot zijn
+static func most_beds(area: Rect2, unit_scale: float) -> int:
+	var slots := _slots_in(_middle_of(_floor_in(area), unit_scale), unit_scale)
+	return slots.x * slots.y
 
 static func door_width_for(screen_width: float) -> float:
 	return clampf(screen_width * 0.36, 220, 420)
@@ -89,25 +105,32 @@ func _put(type: String, place: Vector2, width := 0.0) -> Furniture:
 	furniture.append(piece)
 	return piece
 
-func _furnish(layout: Dictionary) -> void:
+func _furnish(layout: Dictionary, beds: int) -> void:
 	_furnish_back(layout)
-	var area := floor_rect
-	area.position.y += BACK_SPACE * _scale
-	area.size.y -= (BACK_SPACE + DOOR_SPACE) * _scale
-	var columns := maxi(2, int(area.size.x / (SLOT.x * _scale)))
-	var rows := maxi(1, int(area.size.y / (SLOT.y * _scale)))
+	var area := _middle_of(floor_rect, _scale)
+	var slots := _slots_in(area, _scale)
+	var columns := slots.x
+	var rows := slots.y
 	var slot := area.size / Vector2(columns, rows)
 	var spare := (slot - SLOT * _scale).max(Vector2.ZERO) / 2 + Vector2(6, 6) * _scale
 	var groups: Array = layout.groups
+	var bed_groups := groups.filter(func(group): return group.any(func(piece): return piece[0] == "bed"))
+	var bed_slots := range(columns * rows)   # hier moet een bed komen
+	bed_slots.shuffle()
+	bed_slots.resize(mini(beds, bed_slots.size()))
 	var next := randi()
 	for y in range(rows):
 		for x in range(columns):
 			next += 1
-			if randf() < EMPTY_CHANCE or (layout.has("open_center") and _is_center(x, columns) and _is_center(y, rows)):
+			var needs_bed := y * columns + x in bed_slots
+			if not needs_bed and (randf() < EMPTY_CHANCE or (layout.has("open_center") and _is_center(x, columns) and _is_center(y, rows))):
 				continue
 			var middle := area.position + slot * Vector2(x + 0.5, y + 0.5)
 			middle += Vector2(randf_range(-spare.x, spare.x), randf_range(-spare.y, spare.y))
-			for piece in groups[next % groups.size()]:
+			var group: Array = groups[next % groups.size()]
+			if needs_bed and group not in bed_groups:
+				group = bed_groups.pick_random()
+			for piece in group:
 				_put(piece[0], middle + piece[1] * _scale)
 		next += randi() % 2   # anders staan er in elke kolom dezelfde meubels
 
@@ -286,6 +309,14 @@ func behind_bar(count: int) -> Array[Vector2]:
 			for i in range(count):
 				places.append(nearest_free(piece.reach_from((i + 0.5) / count, true)))
 	return places
+
+## De bedden waar je naast kunt staan om bij iemand te komen die erin ligt, in willekeurige volgorde
+func beds_in_reach(reach: float) -> Array[Furniture]:
+	var beds := furniture.filter(func(piece):
+		var middle: Vector2 = piece.footprint.get_center()
+		return piece.type == "bed" and nearest_free(middle).distance_to(middle) < reach)
+	beds.shuffle()
+	return beds
 
 ## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan. Een kleine groep
 ## loopt in rijen, een grote komt in golfjes van een paar mensen met steeds wat ruimte ertussen.

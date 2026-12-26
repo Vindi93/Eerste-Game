@@ -41,6 +41,7 @@ const WALKING := 1
 const GUARD := 2
 const LEFT := 4
 const PRESENT := 8
+const IN_BED := 16
 
 var stage := {}                # waar er gevochten werd en door welke bendes, zie Battle._record_stage
 var fighters: Array = []       # elk personage zoals het aan het gevecht begon
@@ -76,7 +77,8 @@ func add_frame(units: Array[Unit]) -> void:
 		var at := start + u.number * BYTES
 		places.encode_s16(at, clampi(roundi(u.position.x), -32768, 32767))
 		places.encode_s16(at + 2, clampi(roundi(u.position.y), -32768, 32767))
-		places[at + 4] = PRESENT | (WALKING if u.figure.walking else 0) | (GUARD if u.figure.guard else 0) | (LEFT if u.figure.facing < 0 else 0)
+		places[at + 4] = PRESENT | (WALKING if u.figure.walking else 0) | (GUARD if u.figure.guard else 0) | (LEFT if u.figure.facing < 0 else 0) \
+			| (IN_BED if u.in_bed else 0)
 
 # ---------- Afspelen ----------
 
