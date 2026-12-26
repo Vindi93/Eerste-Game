@@ -153,9 +153,15 @@ func random_spot() -> Vector2:
 func way_in(outside: Vector2) -> Vector2:
 	return outside.clamp(floor_rect.position, floor_rect.end)
 
-## Plekken los bij elkaar rond het midden van de straat, de eerste in het midden
-func around_middle(count: int) -> Array[Vector2]:
-	return _around(road.get_center(), count)
+## Plekken los bij elkaar rond het midden van de straat, de eerste het verst van waar de aanvallers vandaan komen
+func around_middle(count: int, attackers: Array) -> Array[Vector2]:
+	var places := _around(road.get_center(), count)
+	var safety := {}
+	for place in places:
+		# De som, zodat de grote groep zwaarder telt dan de paar die van opzij komen
+		safety[place] = attackers.reduce(func(sum, from): return sum + place.distance_to(from), 0.0)
+	places.sort_custom(func(a, b): return safety[a] > safety[b])
+	return places
 
 ## Waar de aanvallers buiten beeld klaarstaan en welke kant ze op lopen, als {place, way}.
 ## Bijna iedereen komt samen uit één richting. Van een grotere bende komen er soms een paar van een
@@ -170,6 +176,7 @@ func _line_up(gate: Dictionary, count: int) -> Array[Dictionary]:
 	var starts: Array[Dictionary] = []
 	var way: Vector2 = gate.way
 	var across := clampi(ceili(sqrt(count)), 1, maxi(1, int(gate.width / (LINE_SPACE.x * _scale))))
+	across = mini(across, maxi(1, count - 1))   # altijd minstens een tweede rij
 	for i in range(count):
 		var row := i / across
 		var in_row := mini(across, count - row * across)
