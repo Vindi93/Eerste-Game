@@ -148,7 +148,7 @@ func _fill() -> void:
 	_add_point(box, "Someone who feels death coming, below %d%% health, can also fly into a rage instead of backing off. That chance comes once per battle and is %d%%." % [
 		roundi(Unit.LAST_STAND_HEALTH * 100), roundi(Unit.LAST_STAND_CHANCE * 100)])
 	_add_point(box, "Rage does not add up with the revenge of the Mexican Cartels. Only the strongest of the two counts.")
-	_add_text(box, "Tap 1x, 2x or 4x at the bottom to speed up the battle. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
+	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
 	_add_text(box, "Tick Skip fights of other gangs on the map if you only want to watch your own battles. The other gangs still fight by the same rules, and you see on the map who won.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
