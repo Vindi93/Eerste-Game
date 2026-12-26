@@ -103,7 +103,7 @@ func _fill() -> void:
 
 	box = _add_section("The hospital")
 	_add_text(box, "If you own a hospital, you can send the wounded there from anywhere on the map. Tap Troops and then To hospital. They must not have moved yet this turn, and there must be a free bed.")
-	_add_text(box, "Patients cannot fight or move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there.")
+	_add_text(box, "Patients cannot fight or move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there. Tap the hospital on the map to see who is in bed.")
 	_add_text(box, "Wounded troops who stand at the hospital use the beds that are left, the worst wounded first. If all beds are taken, they recover at the normal speed.")
 	_add_text(box, "Patients do not defend the hospital. If it is taken, they flee to your villa while still wounded, or to your other troops if you lost your villa. The hospital cannot bring back the dead.")
 

@@ -736,6 +736,7 @@ func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	var title := "Your gang"
 	if selected_pos != Vector2i(-1, -1):
 		members = nodes[selected_pos].troops.duplicate()
+		members.append_array(nodes[selected_pos].patients)
 		title = "On this tile"
 	members.sort_custom(func(a, b):
 		if a.rank != b.rank:
@@ -825,6 +826,12 @@ func _on_hospital_pressed(member: GangMember) -> void:
 		_highlight_selection()
 	_after_purchase()
 	_reopen_roster(tab, scroll_value)
+	# Uit de lijst van een tegel verdwijnt de patiënt, dus vertel waar die nu is
+	var hospital := _node_of(member)
+	if hospital and member in hospital.patients:
+		var turns := hospital.turns_to_heal(member)
+		menu_ui.show_message("%s is now in the hospital, for about %s." % [
+			member.name, "1 turn" if turns == 1 else "%d turns" % turns])
 
 func _after_purchase() -> void:
 	unsaved = true
@@ -1464,7 +1471,9 @@ func _building_note(node: MapNode) -> String:
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
 		return "Turns to go: %d." % maxi(1, Building.at_level(Building.RECRUIT_TURNS, node.level) - node.progress)
 	if node.building == Building.HOSPITAL and not node.patients.is_empty():
-		return "Patients: %d." % node.patients.size()
+		if not node.owner.is_player:
+			return "Patients: %d." % node.patients.size()
+		return "In bed: %s." % ", ".join(node.patients.map(func(m): return "%s (%d/%d)" % [m.short_name, m.health, m.max_health]))
 	return ""
 
 func _new_troops_text(amount: int) -> String:

@@ -86,6 +86,12 @@ func _add_tabs() -> void:
 			row.add_child(button)
 			_tab_buttons[type] = button
 
+## Een melding boven de lijst, die ook in beeld blijft als je scrolt
+func show_message(text: String) -> void:
+	var line := make_text(text, 24, Color("7ee08a"))
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_header(line)
+
 ## Laat alleen de personages zien die bij deze tab horen
 func show_tab(type: Tab) -> void:
 	tab = type

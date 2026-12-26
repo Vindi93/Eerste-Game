@@ -65,6 +65,11 @@ func best_talker() -> GangMember:
 var free_beds: int:
 	get: return Building.at_level(Building.HOSPITAL_BEDS, level) - patients.size()
 
+## Hoeveel beurten iemand hier gemiddeld in bed ligt
+func turns_to_heal(member: GangMember) -> int:
+	var per_turn: float = (Building.at_level(Building.HOSPITAL_MIN, level) + Building.at_level(Building.HOSPITAL_MAX, level)) / 2.0
+	return ceili((member.max_health - member.health) / per_turn)
+
 ## Een beurt in het ziekenhuis. Patiënten liggen in een bed, en de zwaarst gewonde troepen op
 ## deze tegel krijgen de bedden die over zijn. De rest herstelt gewoon. Wie genezen is, staat
 ## daarna bij de troepen op deze tegel. Geeft terug welke patiënten dat zijn.
