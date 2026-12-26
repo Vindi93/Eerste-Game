@@ -831,13 +831,13 @@ func _update_name() -> void:
 		name_label.text += " %d" % member.level
 	name_label.queue_redraw()   # de aura kan veranderd zijn terwijl de tekst gelijk blijft
 
-## Wie aanzien heeft, krijgt een ster vlak voor zijn naam
+## Wie aanzien heeft, krijgt een ster vlak achter zijn naam
 func _draw_star() -> void:
 	if member.reputation == 0:
 		return
 	var font_size := name_label.get_theme_font_size("font_size")
 	var width := name_label.get_theme_font("font").get_string_size(name_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	Figure.draw_star(name_label, Vector2((name_label.size.x - width) / 2 - 8, name_label.size.y / 2), 6, member.reputation_color)
+	Figure.draw_star(name_label, Vector2((name_label.size.x + width) / 2 + 8, name_label.size.y / 2), 6, member.reputation_color)
 
 ## Geeft terug hoeveel levenspunten het echt kostte
 func take_damage(amount: int) -> int:
