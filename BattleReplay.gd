@@ -15,6 +15,8 @@ var _lying := {}               # Prop.number -> voorwerp op de grond
 var _clock := 0.0
 var _frame := 0
 var _next_event := 0
+var _end_wait := END_TIME
+var _pause_button: Button
 
 func start_replay(from: BattleRecording) -> void:
 	_recording = from
@@ -29,8 +31,11 @@ func start_replay(from: BattleRecording) -> void:
 
 	_fit_to_screen()
 	_build_arena(stage.place)
-	_speed_bar.add_child(_make_close_button())
-	_speed_bar.move_child(_speed_bar.get_child(-1), 0)
+	_pause_button = _make_button("Pause", 120, _toggle_pause)
+	for button in [_pause_button, _make_button("Stop replay", 170, _close)]:
+		_speed_bar.add_child(button)
+		_speed_bar.move_child(button, 0)
+	_speed_bar.process_mode = Node.PROCESS_MODE_ALWAYS   # de knoppen werken ook als de rest stilstaat
 	_place_speed_bar()
 	if stage.place == Building.FIGHT_CLUB:
 		_add_cage()
@@ -77,16 +82,22 @@ func _fit_to_screen() -> void:
 		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(edge)
 
-func _make_close_button() -> Button:
+func _make_button(text: String, width: float, action: Callable) -> Button:
 	var button := Button.new()
-	button.text = "Stop replay"
+	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(170, SPEED_BUTTON.y)
+	button.custom_minimum_size = Vector2(width, SPEED_BUTTON.y)
 	button.add_theme_font_size_override("font_size", 26)
 	for state in ["normal", "hover", "pressed"]:
 		button.add_theme_stylebox_override(state, _button_style(false))
-	button.pressed.connect(_close)
+	button.pressed.connect(action)
 	return button
+
+## Zet alles in de arena stil, of laat het weer verder gaan
+func _toggle_pause() -> void:
+	var pausing := process_mode != Node.PROCESS_MODE_DISABLED
+	process_mode = Node.PROCESS_MODE_DISABLED if pausing else Node.PROCESS_MODE_INHERIT
+	_pause_button.text = "Play" if pausing else "Pause"
 
 func _close() -> void:
 	if is_queued_for_deletion():
@@ -100,6 +111,9 @@ func _close() -> void:
 
 func _process(delta: float) -> void:
 	if _finished:
+		_end_wait -= delta
+		if _end_wait <= 0:
+			_close()
 		return
 	_clock += minf(delta, MOST_AT_ONCE)   # delta is al versneld
 	while _next_event < _recording.events.size() and _recording.events[_next_event][0] <= _clock:
@@ -207,6 +221,3 @@ func _show_end() -> void:
 	_tactic_label.position.y = 82
 	var standing := _survivors(_attackers if stage.attacker_won else _defenders).size()
 	show_tactic("%d of their %d still standing" % [standing, (_attackers if stage.attacker_won else _defenders).size()], Color("ffd76a"))
-	await get_tree().create_timer(END_TIME).timeout
-	if is_inside_tree():
-		_close()

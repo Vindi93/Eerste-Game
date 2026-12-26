@@ -2,7 +2,7 @@ class_name EventLogScreen
 extends ListScreen
 
 ## Laat EventLog zien, het nieuwste eerst en per beurt bij elkaar. Met de tabs bovenaan kies je een
-## soort gebeurtenis. Van een groot gevecht kun je de opname bekijken zolang die er nog is.
+## soort gebeurtenis. Van grote gevechten en de fight club kun je de opname bekijken zolang die er nog is.
 
 const TABS := {
 	"": "All", EventLog.CONQUEST: "Conquests", EventLog.CLUB: "Fight club", EventLog.LEADER: "Leaders", EventLog.BIG: "Big fights",
