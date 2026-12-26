@@ -84,8 +84,10 @@ static func door_width_for(screen_width: float) -> float:
 
 # ---------- Inrichten ----------
 
-func _put(type: String, place: Vector2, width := 0.0) -> void:
-	furniture.append(Furniture.new(type, place, _scale, width))
+func _put(type: String, place: Vector2, width := 0.0) -> Furniture:
+	var piece := Furniture.new(type, place, _scale, width)
+	furniture.append(piece)
+	return piece
 
 func _furnish(layout: Dictionary) -> void:
 	_furnish_back(layout)

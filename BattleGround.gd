@@ -115,21 +115,21 @@ func _draw_gritty() -> void:
 	_repeat(_pictures.floor, _floor_top, _size.y)
 	if _place == "":
 		_draw_gritty_street()
-	_repeat(_pictures.wall, 0, _floor_top)
+	_repeat(_pictures.wall, 0, _floor_top, _place != "")   # op de gevels staat tekst
 	if _place not in ["", Building.FIGHT_CLUB]:
 		_draw_gritty_entrance()
 
-## Zet een tekening zo vaak naast elkaar tot het scherm vol is, om en om in spiegelbeeld. De
+## Zet een tekening zo vaak naast elkaar tot het scherm vol is, met mirror om en om in spiegelbeeld. De
 ## middelste staat in het midden. Is de hoogte groter dan de tekening, dan rekt die uit.
-func _repeat(picture: Texture2D, top: float, bottom: float) -> void:
+func _repeat(picture: Texture2D, top: float, bottom: float, mirror := true) -> void:
 	var size := picture.get_size() * PICTURE_SCALE
 	var height := minf(bottom - top, size.y)
 	var source := Rect2(0, 0, picture.get_width(), height / PICTURE_SCALE)
 	var beside := ceili((_size.x - size.x) / 2 / size.x)
 	for i in range(-beside, beside + 1):
 		var part := Rect2(_size.x / 2 + (i - 0.5) * size.x, top, size.x, bottom - top)
-		if i % 2 != 0:
-			part = Rect2(part.end.x, top, -size.x, bottom - top)
+		if mirror and i % 2 != 0:
+			part.size.x = -size.x   # spiegelt de tekening op dezelfde plek
 		draw_texture_rect_region(picture, part, source)
 
 func _draw_gritty_street() -> void:
