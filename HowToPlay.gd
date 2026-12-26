@@ -69,6 +69,8 @@ func _fill() -> void:
 	_add_point(box, "Every villa you own brings you money and new troops, also a villa you captured.")
 	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")
 	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn, up to 2 blocks inside your own territory. Tap End turn when you are done.")
+	_add_text(box, "Rival gangs make %d moves per turn, and one more for every %d members, up to %d. So the bigger they get, the faster they come for you." % [
+		MapController.AI_MOVES, MapController.AI_TROOPS_PER_MOVE, MapController.AI_MAX_MOVES])
 
 	box = _add_section("Reading the map")
 	_add_text(box, "Pinch with two fingers to zoom in or out, and drag to move the map. With a mouse, use the wheel to zoom.")
