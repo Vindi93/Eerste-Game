@@ -4,7 +4,8 @@ extends Battle
 ## Laat een BattleRecording zien. De arena, de figuurtjes en de effecten zijn die van een gewoon
 ## gevecht, maar niemand denkt of vecht: alles volgt de opname.
 
-signal closed
+## again: de speler wil de opname nog een keer zien, vanaf het begin
+signal closed(again: bool)
 
 const END_TIME := 4.0          # zo lang blijft de uitslag staan
 const MOST_AT_ONCE := 0.25     # hapert een telefoon, dan gaat de opname niet verder vooruit dan dit
@@ -31,8 +32,8 @@ func start_replay(from: BattleRecording) -> void:
 
 	_fit_to_screen()
 	_build_arena(stage.place)
-	_pause_button = _make_button("Pause", 120, _toggle_pause)
-	for button in [_pause_button, _make_button("Stop replay", 170, _close)]:
+	_pause_button = _make_button("Pause", 100, _toggle_pause)
+	for button in [_pause_button, _make_button("Restart", 116, _close.bind(true)), _make_button("Stop", 84, _close)]:
 		_speed_bar.add_child(button)
 		_speed_bar.move_child(button, 0)
 	_speed_bar.process_mode = Node.PROCESS_MODE_ALWAYS   # de knoppen werken ook als de rest stilstaat
@@ -99,12 +100,14 @@ func _toggle_pause() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED if pausing else Node.PROCESS_MODE_INHERIT
 	_pause_button.text = "Play" if pausing else "Pause"
 
-func _close() -> void:
+func _close(again := false) -> void:
 	if is_queued_for_deletion():
 		return
-	Sound.ambience("")
-	Sound.music("city")
-	closed.emit()
+	if not again:
+		Sound.ambience("")
+		Sound.music("city")
+	get_parent().remove_child(self)   # meteen, anders zet dit einde de snelheid van een nieuwe herhaling terug
+	closed.emit(again)
 	queue_free()
 
 # ---------- Afspelen ----------
