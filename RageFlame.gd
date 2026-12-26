@@ -9,6 +9,7 @@ const INNER := Color("ffc83d")
 const HEIGHT := 20.0         # zo hoog is een vlammetje getekend
 const LOWEST := 13.0         # zo hoog branden ze zonder rage...
 const PER_LEVEL := 4.0       # ...en zoveel hoger per trap
+const POP_HEIGHT := 22.0     # de vlam boven het hoofd, zonder de trappen
 const FLICKER := 11.0
 
 # Per vlammetje: hoe ver opzij het staat en hoe hoog het is vergeleken met de anderen. Het laatste staat vooraan.
@@ -45,6 +46,25 @@ func _flicker() -> void:
 		var size := _size * TONGUES[i].y
 		flame.scale = Vector2(size, size * (1 + sin(_time * FLICKER + i * 2.3) * 0.13))
 		flame.skew = sin(_time * FLICKER * 0.64 + i * 1.7) * 0.14
+
+## Eén vlam die kort boven iemands hoofd opkomt als de rage begint of erger wordt.
+## height is hoe ver boven de voeten. Stopt de rage eerder, dan verdwijnt hij mee.
+func pop(level: int, height: float) -> void:
+	var y := -height
+	var flame := Node2D.new()
+	flame.position.y = y
+	flame.scale = Vector2.ZERO
+	flame.z_index = 2   # voor de figuurtjes langs
+	flame.draw.connect(_draw_tongue.bind(flame))
+	add_child(flame)
+	var size := (POP_HEIGHT + PER_LEVEL * level) / HEIGHT
+	var tween := flame.create_tween()
+	tween.set_speed_scale(1.0 / sqrt(Engine.time_scale))   # versneld blijft hij iets langer te zien
+	tween.tween_property(flame, "scale", Vector2.ONE * size, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(0.35)
+	tween.tween_property(flame, "modulate:a", 0.0, 0.2)
+	tween.parallel().tween_property(flame, "position:y", y - 8, 0.2)
+	tween.tween_callback(flame.queue_free)
 
 func _draw_tongue(flame: Node2D) -> void:
 	if _pen == null:

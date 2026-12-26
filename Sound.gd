@@ -38,7 +38,7 @@ const INFO := {
 	"step": {"files": 1, "db": -5, "group": "news", "gap": 0.3, "vary": 0.08},
 	"buy": {"files": 1, "db": -9, "group": "news", "gap": 0.1},
 	"coins": {"files": 1, "db": -10, "group": "news", "gap": 0.5},
-	"level": {"files": 1, "db": -11, "group": "news", "gap": 0.6},
+	"level": {"files": 1, "db": -11, "group": "news", "gap": 0.6},   # alleen nog in oude opnames
 	"promote": {"files": 1, "db": -9, "group": "news", "gap": 0.3},
 	"turn": {"files": 1, "db": -8, "group": "news", "gap": 0.5},
 	"news": {"files": 1, "db": -9, "group": "news", "gap": 0.5},
