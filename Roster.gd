@@ -221,7 +221,7 @@ func _details_of(member: GangMember) -> VBoxContainer:
 	for perk in member.perks:
 		details.add_child(make_text("%s: %s" % [Perk.title(perk), Perk.description(perk)], 20, PERK_COLOR))
 	if member.reputation > 0:
-		details.add_child(make_text("%s: enemies hit %d%% softer" % [member.reputation_title, roundi(member.intimidation() * 100)], 20, Figure.GOLD))
+		details.add_child(make_text("%s: enemies hit %d%% softer" % [member.reputation_title, roundi(member.intimidation() * 100)], 20, member.reputation_color))
 	if member.training > 0 or member.trained > 0:
 		var gym_text := "Gym: %d of %d improvements" % [member.trained, Building.MAX_TRAINED]
 		if member.training > 0 and member.can_train():
@@ -307,7 +307,7 @@ static func make_row(member: GangMember, gang: Gang) -> PanelContainer:
 	for perk in member.perks:
 		extras.add_child(make_label(Perk.title(perk), 19, PERK_COLOR))
 	if member.reputation > 0:
-		extras.add_child(make_label(member.reputation_title, 19, Figure.GOLD))
+		extras.add_child(make_label(member.reputation_title, 19, member.reputation_color))
 	if member.training > 0 or member.trained > 0:
 		extras.add_child(make_label("Gym %d/%d" % [member.trained, Building.MAX_TRAINED], 19, GYM_COLOR))
 	if member.is_turncoat:
