@@ -43,7 +43,7 @@ const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger
 # vecht mee. De rest blijft liggen, tot iemand geraakt wordt.
 const PATIENT_FIGHTS_FROM := 0.4   # vanaf dit deel van zijn gezondheid
 
-const BIG_FIGHT := 30           # vanaf zoveel mensen samen komt er een opname, zie BattleRecording en EventLog
+const BIG_FIGHT := 30           # vanaf zoveel mensen samen komt het een groot gevecht is, zie EventLog
 const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een overloper weer op
 
 const MOST_NAMES := 5
@@ -97,7 +97,7 @@ var skipped := false          # niemand kijkt: zo snel mogelijk uitrekenen, zond
 var _flights: Array[Tween] = []   # voorwerpen die door de lucht vliegen in een overgeslagen gevecht
 var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
 var screen: Vector2           # zo groot is het beeld waarin gevochten wordt
-var recording: BattleRecording = null   # alleen bij een groot gevecht, om later terug te kijken
+var recording: BattleRecording = null   # van grote gevechten en de fight club, om later terug te kijken
 var killers := {}             # wie er sneuvelde -> door wie
 var _ground: BattleGround
 var _pieces: Array[Furniture] = []   # alle meubels van het begin, ook wat intussen is opgepakt
@@ -118,7 +118,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_start_xp[m] = m.total_xp()
 		_start_reputations[m] = m.reputation
 
-	if attackers.size() + defenders.size() >= BIG_FIGHT:
+	if attackers.size() + defenders.size() >= BIG_FIGHT or place == Building.FIGHT_CLUB:
 		recording = BattleRecording.new()
 
 	visible = not skipped

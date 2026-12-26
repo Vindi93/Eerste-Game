@@ -1,7 +1,7 @@
 class_name BattleRecording
 extends RefCounted
 
-## De opname van een groot gevecht, om later terug te kijken met BattleReplay. Er staat in waar
+## De opname van een groot gevecht of een gevecht in de fight club, om later terug te kijken met BattleReplay. Er staat in waar
 ## iedereen steeds was en wat er wanneer te zien en te horen was. Het gevecht wordt dus niet opnieuw
 ## uitgerekend, daarom blijft een opname kloppen als de regels van het spel veranderen.
 ##
@@ -33,8 +33,12 @@ enum Event {
 
 const DIR := "user://replays"
 const FORMAT := 1              # ophogen als oude opnames niet meer af te spelen zijn
-const MAX_PER_CITY := 10       # zoveel opnames blijven er per spel bewaard...
-const MAX_FILES := 40          # ...en zoveel van alle spellen samen
+# Zoveel opnames blijven er bewaard. De fight club telt apart, anders verdringt die de grote gevechten.
+const MAX_PER_CITY := 10       # per spel...
+const MAX_FILES := 40          # ...en van alle spellen samen
+const MAX_CLUB_PER_CITY := 20
+const MAX_CLUB_FILES := 80
+const CLUB_MARK := "_club"     # staat achter de naam van een opname uit de fight club
 const FRAME_TIME := 0.1        # zo vaak wordt opgeschreven waar iedereen staat
 const BYTES := 5               # per personage per keer: x, y en deze vlaggen:
 const WALKING := 1
@@ -98,9 +102,9 @@ static func exists(id: String) -> bool:
 	return id != "" and FileAccess.file_exists(_path(id))
 
 ## Bewaart de opname bij het spel in deze stad. Geeft de naam terug, of "" als het niet lukte.
-func save(city_seed: int) -> String:
+func save(city_seed: int, in_club := false) -> String:
 	DirAccess.make_dir_recursive_absolute(DIR)
-	var id := "%d_%d" % [city_seed, int(Time.get_unix_time_from_system() * 1000)]
+	var id := "%d_%d%s" % [city_seed, int(Time.get_unix_time_from_system() * 1000), CLUB_MARK if in_club else ""]
 	var file := FileAccess.open_compressed(_path(id), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
 		return ""
@@ -113,8 +117,9 @@ func save(city_seed: int) -> String:
 	if not ok:
 		DirAccess.remove_absolute(_path(id))
 		return ""
-	_delete_oldest(_names(city_seed), MAX_PER_CITY)
-	_delete_oldest(_names(), MAX_FILES)
+	var same_kind := func(file: String): return file.get_basename().ends_with(CLUB_MARK) == in_club
+	_delete_oldest(_names(city_seed).filter(same_kind), MAX_CLUB_PER_CITY if in_club else MAX_PER_CITY)
+	_delete_oldest(_names().filter(same_kind), MAX_CLUB_FILES if in_club else MAX_FILES)
 	return id
 
 ## Geeft null terug als de opname weg is of niet meer af te spelen
