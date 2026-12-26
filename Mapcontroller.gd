@@ -14,7 +14,7 @@ const SKIP_BOX_TOP := 78.0
 const SKIP_BOX := Vector2(176, 56)
 const ACTION_BUTTON := Vector2(176, 80)
 const INFO_WIDTH := 640.0       # zo breed is het kaartje hoogstens
-const BACK_BUTTON := Vector2(420, 100)
+const BACK_BUTTON := Vector2(320, 100)
 const SETTINGS_PATH := "user://settings.cfg"
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
@@ -96,6 +96,7 @@ var move_rows: Dictionary = {}   # personage -> regel in het verplaatsscherm
 var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
 
 var fight_club := FightClub.new(self)
+var event_log := EventLog.new(self)
 
 signal turn_started(gang: Gang)
 
@@ -412,6 +413,7 @@ func _to_save_data() -> Dictionary:
 			"is_player": g.is_player,
 			"money": g.money,
 			"base": [g.base_position.x, g.base_position.y],
+			"is_defeated": g.is_defeated,
 			"challenge_wait": g.challenge_wait,
 			"challenged_wait": g.challenged_wait,
 			"truces": g.truces.keys().map(func(other): return [gangs.find(other), g.truces[other]]),
@@ -439,6 +441,7 @@ func _to_save_data() -> Dictionary:
 		"reinforcements": villa_troops,   # de oude naam, zodat eerder opgeslagen spellen blijven werken
 		"current_gang": current_gang_index,
 		"gangs": gang_list,
+		"events": event_log.entries,
 		"nodes": node_list,
 	}
 
@@ -461,9 +464,11 @@ func _load_game(data: Dictionary) -> void:
 		gang.is_player = g.is_player
 		gang.money = int(g.money)
 		gang.base_position = Vector2i(int(g.base[0]), int(g.base[1]))
+		gang.is_defeated = g.get("is_defeated", false)
 		gang.challenge_wait = int(g.get("challenge_wait", 0))
 		gang.challenged_wait = int(g.get("challenged_wait", 0))
 		gangs.append(gang)
+	event_log.load_entries(data.get("events", []))   # oudere spellen hebben geen log
 	for i in range(gangs.size()):
 		for truce in data.gangs[i].get("truces", []):
 			gangs[i].truces[gangs[int(truce[0])]] = int(truce[1])
@@ -589,6 +594,7 @@ func _show_menu(message: String) -> void:
 	else:
 		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
 	buttons.append([SaveGame.autosave_text(), _on_autosave_pressed])
+	buttons.append(["Event log", _show_event_log])
 	buttons.append(["Gangs in this city", _show_gangs])
 	buttons.append(["Sound", _show_sound])
 	buttons.append(["Main menu", _on_quit_pressed])
@@ -604,6 +610,26 @@ func _show_gangs() -> void:
 	for gang in gangs:
 		screen.add_standing(gang, _stats_of(gang))
 	_open_list(screen)
+
+func _show_event_log() -> void:
+	_hide_menu()
+	_open_list(EventLogScreen.new(event_log.entries, gangs.map(func(g): return g.color), get_viewport_rect().size, _hide_menu, _watch_replay))
+
+## Speelt de opname van een groot gevecht af. Daarna is het log er weer, op dezelfde plek.
+func _watch_replay(id: String) -> void:
+	var recording := BattleRecording.load_from(id)
+	if recording == null:
+		_show_menu_panel("This replay can no longer be played.", [["Back", _show_event_log]])
+		return
+	in_battle = true
+	visible = false
+	var replay := BattleReplay.new()
+	get_parent().add_child(replay)
+	replay.title_space = money_badge.space()
+	replay.start_replay(recording)
+	await replay.closed
+	visible = true
+	in_battle = false
 
 func _on_gang_bar_pressed() -> void:
 	if _player_can_act() and not move_ui:
@@ -1207,6 +1233,7 @@ func _drop_cut_off() -> void:
 			continue
 		print(gang.gang_name, " loses ", lost.size(), " tiles that were cut off")
 		var text := _blocks_text(lost)
+		event_log.area_cut_off(gang, text)
 		# Ziekenhuizen als laatste, zodat patiënten niet naar een tegel vluchten die ook wegvalt
 		lost.sort_custom(func(a, b): return a.patients.size() < b.patients.size())
 		for node in lost:
@@ -1261,6 +1288,7 @@ func _claim_enclosed() -> void:
 			middle += Vector2(node.position) / area.size()
 			_change_owner(node, gang)
 		print(gang.gang_name, " encloses ", area.size(), " tiles")
+		event_log.area_enclosed(gang, _blocks_text(area))
 		var center: MapNode = area.reduce(func(a, b):
 			return b if Vector2(b.position).distance_to(middle) < Vector2(a.position).distance_to(middle) else a)
 		_show_news({center.position: "+%s\nenclosed!" % _blocks_text(area).replace(", including: ", "\n")}, "coins" if gang.is_player else "")
@@ -1309,6 +1337,8 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 	# Eigen, lege of onbewaakte tegel: gewoon verplaatsen
 	if to_node.owner == null or to_node.owner == current_gang or to_node.troop_count == 0:
 		var previous := to_node.owner
+		if previous != current_gang:
+			event_log.block_taken(current_gang, to_node, previous)
 		_change_owner(to_node, current_gang)
 		to_node.add_troops(moving)
 		if previous != null and previous != current_gang:
@@ -1329,7 +1359,8 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMember]) -> void:
 	in_battle = true
 	var defender: Gang = target.owner
-	var battle: Battle = preload("res://Battle.tscn").instantiate()
+	# Geen preload: Battle verwijst via de kaartstijlen terug naar MapController, en dan blijft de scène leeg
+	var battle: Battle = load("res://Battle.tscn").instantiate()
 
 	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft. Een gevecht dat de speler
 	# overslaat, gaat juist onzichtbaar en zo snel mogelijk achter de kaart langs.
@@ -1341,6 +1372,7 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 		visible = false
 	get_parent().add_child(battle)
 	battle.title_space = money_badge.space()
+	var defenders := target.troops
 	battle.start_battle(attacker, defender, attacker_troops, target.troops, _cover_at(target), target.building)
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
@@ -1348,6 +1380,8 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	var winner: Gang = result[0]
 	var att_left: Array[GangMember] = result[1]
 	var def_left: Array[GangMember] = result[2]
+	event_log.battle_fought(attacker, defender, target, attacker_troops, defenders, winner == attacker, battle.killers,
+		battle.recording.save(city_seed) if battle.recording else "")
 
 	if winner == attacker and not att_left.is_empty():
 		_change_owner(target, attacker)
@@ -1777,6 +1811,9 @@ func _promote_ai(gang: Gang) -> void:
 ## opvolger, dan is de bende verslagen.
 func _appoint_new_don(gang: Gang) -> void:
 	var members := _members_of(gang)
+	if members.is_empty() and not gang.is_defeated:
+		gang.is_defeated = true
+		event_log.gang_defeated(gang, "Nobody is left.")
 	if members.is_empty() or members.any(func(m): return m.is_don):
 		return
 	var heirs := members.filter(func(m): return m.is_heir)
@@ -1786,6 +1823,7 @@ func _appoint_new_don(gang: Gang) -> void:
 	var heir := _highest(heirs)
 	var old_rank := heir.rank
 	heir.set_rank(GangMember.Rank.DON)
+	event_log.new_don(gang, heir)
 	print("New Don of ", gang.gang_name, ": ", heir.name)
 	var whose := "Your Don" if gang.is_player else "The Don of %s" % gang.name_with_the
 	var news := "%s has fallen.\n%s takes over as the new Don." % [whose, heir.name]
@@ -1817,6 +1855,8 @@ func _disband(gang: Gang) -> void:
 			node.patients = []
 			_change_owner(node, null)
 	print(gang.gang_name, " has no heir and is defeated")
+	gang.is_defeated = true
+	event_log.gang_defeated(gang, "The Don has fallen and there was no Capo to take over. Everyone left.")
 	if gang.is_player:
 		lost_without_heir = true
 	else:
@@ -1859,13 +1899,16 @@ func _show_game_over(text: String) -> void:
 
 	var screen := get_viewport_rect().size
 	info_card.position = Vector2((screen.x - info_card.size.x) / 2, screen.y - SIDE_MARGIN - BACK_BUTTON.y - GAP - info_card.size.y)
-	var again := _make_button(CityMap.INK, Color.WHITE)
-	again.text = "Back to menu"
-	again.add_theme_font_size_override("font_size", 30)
-	again.size = BACK_BUTTON
-	again.position = Vector2((screen.x - again.size.x) / 2.0, screen.y - SIDE_MARGIN - again.size.y)
-	again.pressed.connect(_go_to_main_menu)
-	add_child(again)
+	var x := (screen.x - BACK_BUTTON.x * 2 - GAP) / 2
+	for entry in [["Event log", _show_event_log], ["Back to menu", _go_to_main_menu]]:
+		var button := _make_button(CityMap.INK, Color.WHITE)
+		button.text = entry[0]
+		button.add_theme_font_size_override("font_size", 30)
+		button.size = BACK_BUTTON
+		button.position = Vector2(x, screen.y - SIDE_MARGIN - BACK_BUTTON.y)
+		button.pressed.connect(entry[1])
+		add_child(button)
+		x += BACK_BUTTON.x + GAP
 
 # ---------- Weergave ----------
 
