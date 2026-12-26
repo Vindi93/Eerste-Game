@@ -96,6 +96,7 @@ const MAX_DODGE := 0.5
 @export var weapon: String = ""   # zie Weapon, leeg = blote vuisten
 @export var look: Dictionary = {}
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
+@export var turned_from: String = ""   # type van de bende waar het uit overliep (zie GangType), leeg = nooit overgelopen
 @export var training: int = 0     # beurten in de gym sinds de laatste verbetering
 @export var trained: int = 0      # verbeteringen die in de gym zijn gehaald
 @export var cred: int = 0
@@ -107,6 +108,9 @@ var first_name: String:
 
 var is_woman: bool:
 	get: return first_name in WOMEN_NAMES
+
+var is_turncoat: bool:
+	get: return turned_from != ""
 
 ## Of het volgende lid van een bende een vrouw wordt. Dat kan alleen als er daarna nog steeds
 ## hoogstens 1 op de MEMBERS_PER_WOMAN een vrouw is, en ook dan is het toeval.
@@ -391,6 +395,7 @@ func to_save_data() -> Dictionary:
 		"training": training,
 		"trained": trained,
 		"weapon": weapon,
+		"turned_from": turned_from,
 		"look": look,
 		"moved": has_moved,
 	}
@@ -423,6 +428,7 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	m.training = int(data.get("training", 0))
 	m.trained = int(data.get("trained", 0))
 	m.weapon = data.get("weapon", "")
+	m.turned_from = data.get("turned_from", "")   # wie eerder overliep, is niet meer te herkennen
 	for key in data.look:
 		m.look[key] = int(data.look[key])
 	m.has_moved = data.moved

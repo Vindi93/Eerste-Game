@@ -696,6 +696,7 @@ func _end_battle() -> void:
 	if _turncoat:
 		_turncoat.health = maxi(1, roundi(_turncoat.max_health * TURNCOAT_HEALTH))
 		_turncoat.has_moved = true
+		_turncoat.turned_from = (defender_gang if winner == attacker_gang else attacker_gang).type
 		(att_rem if winner == attacker_gang else def_rem).append(_turncoat)
 
 	print("Winner: ", winner.gang_name)
