@@ -37,6 +37,7 @@ const RAGE_CHANCE := [0.3, 0.55, 0.8]       # bij de eerste, tweede en elke volg
 const RAGE_DAMAGE := [0.15, 0.25, 0.35]     # zoveel harder slaan, per trap
 const RAGE_SPEED := [0.1, 0.2, 0.3]         # zoveel sneller slaan en lopen, per trap
 const RAGE_TIME := 6.0
+const HEAD_HEIGHT := 70.0     # van de voeten tot net boven het hoofd
 const LAST_STAND_HEALTH := 0.25             # onder dit deel van zijn gezondheid is iemand in levensgevaar
 const LAST_STAND_CHANCE := 0.3              # hoogstens één keer per gevecht
 const STUMBLE_CHANCE := 0.4       # in het gedrang over de drempel struikelen
@@ -755,36 +756,23 @@ func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 func _register_kill(enemy: Unit) -> void:
 	_streak += 1
 	var aura := member.aura
-	var reputation := member.reputation
 	var factor := battle.xp_factor(gang)
 	var levels := member.register_knockout(enemy.member, factor) if battle.knockout > 0 else member.register_kill(enemy.member, _streak, factor)
-	var news: Array[String] = []
-	if levels > 0:
-		news.append("Level %d!" % member.level)
-		if gang.is_player:
-			battle.play_sound("level")
+	# Wie er een level steeg, staat na het gevecht in de uitslag
 	if levels > 0 or member.aura > aura:
 		show_growth()
-	if member.aura > aura:
-		news.append("+%d aura" % (member.aura - aura))
-	if member.reputation > reputation:
-		news.append("%s!" % member.reputation_title)
 	if is_alive and randf() < RAGE_CHANCE[mini(_streak, RAGE_CHANCE.size()) - 1]:
-		_fly_into_rage(news)
-	elif not news.is_empty():
-		show_text("\n".join(news), Color("ffd76a"), 20)
+		_fly_into_rage()
 
 # ---------- Rage ----------
 
 ## Een trap erbij en weer de volle tijd. Zo loopt het op bij wie blijft winnen.
-## news is wat er tegelijk nog meer te melden is, anders staan die teksten door elkaar.
-func _fly_into_rage(news: Array[String] = []) -> void:
+func _fly_into_rage() -> void:
 	_rage = mini(_rage + 1, RAGE_DAMAGE.size())
 	_rage_left = RAGE_TIME
 	_fall_back_left = 0
 	show_rage(_rage)
 	battle.play_sound("shout", voice_pitch() * 0.8)
-	show_text("\n".join(["RAGE" + "!".repeat(_rage)] + news), Color("ff8a3d"), 20 + 3 * _rage)
 
 func _calm_down() -> void:
 	if _rage > 0:
@@ -984,6 +972,8 @@ func show_rage(step_nr: int) -> void:
 	battle.note(BattleRecording.Event.RAGE, [number, step_nr])
 	if step_nr > 0:
 		_flame.burn(step_nr)
+		if not battle.skipped:
+			_flame.pop(step_nr, HEAD_HEIGHT * figure.scale.y)
 	else:
 		_flame.hide()
 

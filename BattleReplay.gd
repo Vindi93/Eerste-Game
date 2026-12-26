@@ -185,7 +185,9 @@ func _perform(event: int, values: Array) -> void:
 		Event.HOLD: unit.show_held(values[1])
 		Event.RAGE: unit.show_rage(values[1])
 		Event.REVENGE: unit.show_revenge(values[1])
-		Event.TEXT: unit.show_text(values[1], values[2], values[3])
+		Event.TEXT:
+			if values[2] == Color.WHITE:   # oude opnames hebben ook nog gekleurde meldingen over rage en levels
+				unit.show_text(values[1], values[2], values[3])
 
 func _show_end() -> void:
 	_finished = true
