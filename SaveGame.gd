@@ -100,8 +100,15 @@ static func load_file(path: String) -> Dictionary:
 	data["is_autosave"] = path.begins_with(AUTOSAVE_DIR)
 	return data
 
+## Wist een opgeslagen spel, en de opnames van zijn gevechten als er geen ander bestand van is
 static func delete_file(path: String) -> void:
+	var city := _city_of(load_file(path))
 	DirAccess.remove_absolute(path)
+	if city >= 0 and not list_saves().any(func(data): return _city_of(data) == city):
+		BattleRecording.delete_city(city)
+
+static func _city_of(data: Dictionary) -> int:
+	return int(data.get("city_seed", -1))
 
 ## Het nummer van het opgeslagen spel waar deze gegevens bij horen. Een autosave kan verwijzen
 ## naar een spel dat gewist is, of waarvan het nummer nu van een ander spel is. Dan is het 0.

@@ -39,6 +39,7 @@ const NO_HOME_COVER := 20      # vanaf zoveel verdedigers is er geen extra besch
 const WAIT_UNTIL_INSIDE := 0.2   # vallen pas echt aan als hoogstens dit deel nog buiten is
 const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger doorheeft wat er gebeurt
 
+const BIG_FIGHT := 30           # vanaf zoveel mensen samen komt er een opname, zie BattleRecording en EventLog
 const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een overloper weer op
 
 const MOST_NAMES := 5
@@ -86,8 +87,14 @@ var knockout := 0.0           # bij dit deel van zijn gezondheid ligt iemand eru
 var skipped := false          # niemand kijkt: zo snel mogelijk uitrekenen, zonder beeld en geluid
 var _flights: Array[Tween] = []   # voorwerpen die door de lucht vliegen in een overgeslagen gevecht
 var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
+var screen: Vector2           # zo groot is het beeld waarin gevochten wordt
+var recording: BattleRecording = null   # alleen bij een groot gevecht, om later terug te kijken
+var killers := {}             # wie er sneuvelde -> door wie
+var _ground: BattleGround
+var _pieces: Array[Furniture] = []   # alle meubels van het begin, ook wat intussen is opgepakt
+var _dropped := 0             # zoveel voorwerpen lagen er al op de grond
 
-var unit_scene = preload("res://Unit.tscn")
+var unit_scene: PackedScene = load("res://Unit.tscn")   # preload gaat mis, Unit verwijst ook naar Battle
 
 func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0, place := "") -> void:
 	_cover = cover
@@ -99,17 +106,65 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_start_levels[m] = m.level
 		_start_reputations[m] = m.reputation
 
-	visible = not skipped
-	var screen := get_viewport_rect().size
+	if attackers.size() + defenders.size() >= BIG_FIGHT:
+		recording = BattleRecording.new()
 
+	visible = not skipped
+	screen = get_viewport_rect().size
 	var in_cage := place == Building.FIGHT_CLUB
-	var front := screen.y if place == "" or in_cage else screen.y - STREET_HEIGHT
-	var ground := BattleGround.new(screen, TOP - 70, front, place)
-	add_child(ground)
+	_build_arena(place)
+	if not skipped:
+		Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
+
+	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
+	if in_cage:
+		_add_cage()
+		_unit_scale = _cage_scale(attackers.size())
+	else:
+		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
+	_add_floor_layers()
+	if in_cage:
+		alarm = true
+		_spawn_in_cage(attacker, attackers, true)
+		_spawn_in_cage(defender, defenders, false)
+	elif place == "":
+		alarm = true   # op straat zie je elkaar aankomen
+		var street := Street.new(Rect2(0, TOP + 20, screen.x, screen.y - STREET_BOTTOM - TOP - 20), _unit_scale)
+		_ground.road = street.road
+		_enter_room(street)
+		_spawn_on_street(street)
+	else:
+		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
+		_enter_room(Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale))
+		_spawn_in_room()
+	if recording:
+		_record_stage(place)
+	# Wie eerder in de lijst staat, beweegt net iets eerder. Door elkaar is dat eerlijk voor beide kanten.
+	units.shuffle()
+	for unit in units:
+		move_child(unit, -1)
+	if not in_cage:
+		_scatter_props(place)   # in de kooi vechten ze met blote vuisten
+
+	if not skipped:
+		_start_sound()
+	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
+
+func _start_sound() -> void:
+	Sound.music("cage" if cage else "fight")
+	if cage:
+		Sound.ambience("crowd")
+		Sound.play("bell")
+
+## De vloer en muren, de teksten erboven en de knoppen
+func _build_arena(place: String) -> void:
+	var front := screen.y if place in ["", Building.FIGHT_CLUB] else screen.y - STREET_HEIGHT
+	_ground = BattleGround.new(screen, TOP - 70, front, place)
+	add_child(_ground)
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
-	_title.text = attacker.gang_name + "  vs  " + defender.gang_name
+	_title.text = attacker_gang.gang_name + "  vs  " + defender_gang.gang_name
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.size = Vector2(screen.x - title_space, 60)
 	_title.position = Vector2(0, 30)
@@ -123,7 +178,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	if _cover > 0:
 		_cover_label = _make_summary_label("The villa protects %s: %d%% less damage" % [
-			defender.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
+			defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
 		_cover_label.position = Vector2(20, 82)
 		_cover_label.size.x = screen.x - 40
 		add_child(_cover_label)
@@ -134,63 +189,29 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	add_child(_tactic_label)
 
 	_add_speed_bar()
-	if not skipped:
-		Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
 
-	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
-	if in_cage:
-		cage = Cage.new(screen)
-		ground.add_child(cage)
-		add_child(cage.front())
-		_unit_scale = _cage_scale(attackers.size())
-	else:
-		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE)
-	blood = Blood.new(ground.floor_rect(), _unit_scale)
-	ground.add_child(blood)
-	debris = Debris.new(ground.floor_rect(), _unit_scale)
-	ground.add_child(debris)
+func _add_cage() -> void:
+	cage = Cage.new(screen)
+	_ground.add_child(cage)
+	add_child(cage.front())
+
+func _add_floor_layers() -> void:
+	blood = Blood.new(_ground.floor_rect(), _unit_scale)
+	_ground.add_child(blood)
+	debris = Debris.new(_ground.floor_rect(), _unit_scale)
+	_ground.add_child(debris)
 	if Style.is_gritty():
 		blood.modulate = Color(0.62, 0.5, 0.52)   # donkerder, past bij het licht
-	if in_cage:
-		alarm = true
-		_spawn_in_cage(attacker, attackers, true)
-		_spawn_in_cage(defender, defenders, false)
-	elif place == "":
-		alarm = true   # op straat zie je elkaar aankomen
-		var street := Street.new(Rect2(0, TOP + 20, screen.x, screen.y - STREET_BOTTOM - TOP - 20), _unit_scale)
-		ground.road = street.road
-		for piece in street.furniture:
-			if piece.type == "lamp_post":
-				ground.lamps.append(piece.footprint.get_center())
-		_enter_room(street)
-		_spawn_on_street(street)
-	else:
-		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
-		_enter_room(Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale))
-		_spawn_in_room()
-	# Wie eerder in de lijst staat, beweegt net iets eerder. Door elkaar is dat eerlijk voor beide kanten.
-	units.shuffle()
-	for unit in units:
-		move_child(unit, -1)
-	if not in_cage:
-		_scatter_props(place)   # in de kooi vechten ze met blote vuisten
-
-	if not skipped:
-		Sound.music("cage" if in_cage else "fight")
-	if in_cage:
-		Sound.ambience("crowd")
-		Sound.play("bell")
-	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
 
 func _rows(unit_scale: float) -> int:
-	return maxi(1, int((get_viewport_rect().size.y - TOP - BOTTOM) / (CELL.y * unit_scale)))
+	return maxi(1, int((screen.y - TOP - BOTTOM) / (CELL.y * unit_scale)))
 
 func _fitting_scale(biggest_side: int) -> float:
 	# Kleine groepen staan groot in beeld. Bij grote groepen worden de eenheden kleiner, zodat elke kant op zijn eigen helft past
 	var unit_scale := 1.5
 	while unit_scale > 0.3:
 		var columns := ceilf(float(biggest_side) / _rows(unit_scale))
-		if columns * CELL.x * unit_scale <= get_viewport_rect().size.x * 0.4:
+		if columns * CELL.x * unit_scale <= screen.x * 0.4:
 			break
 		unit_scale -= 0.05
 	return unit_scale
@@ -219,15 +240,24 @@ func _spawn_unit(member: GangMember, gang: Gang, place: Vector2) -> Unit:
 	var unit: Unit = unit_scene.instantiate()
 	unit.position = place
 	unit.scale = Vector2.ONE * _unit_scale
+	unit.number = units.size()
 	add_child(unit)                  # eerst toevoegen
 	unit.setup(member, gang, self)   # daarna setup
 	units.append(unit)
+	if recording:   # een kopie, want tijdens het gevecht verandert het personage
+		recording.fighters.append({"member": member.to_save_data().duplicate(true), "attacks": gang == attacker_gang})
 	return unit
 
 func _enter_room(new_room: Room) -> void:
 	room = new_room
-	for piece in room.furniture:
+	_pieces.assign(room.furniture)
+	_place_furniture()
+
+func _place_furniture() -> void:
+	for piece in _pieces:
 		add_child(piece)
+		if piece.type == "lamp_post":
+			_ground.lamps.append(piece.footprint.get_center())
 
 ## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen in groepjes van alle kanten
 func _spawn_on_street(street: Street) -> void:
@@ -263,7 +293,7 @@ func _spawn_in_room() -> void:
 	var attackers := _attackers.duplicate()
 	attackers.shuffle()
 	attackers.sort_custom(func(a, b): return b.is_don and not a.is_don)
-	places = room.queue_outside(attackers.size(), get_viewport_rect().size.y)
+	places = room.queue_outside(attackers.size(), screen.y)
 	_outside = attackers.size()
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, places[i] - to_middle).wait_outside()
@@ -273,7 +303,7 @@ func has_entered(by: Unit) -> void:
 	_outside -= 1
 	if not alarm:
 		alarm = true
-		Sound.play("door")
+		play_sound("door")
 		by.shout("This is our place now!")
 
 ## Er is iemand gevallen. Sommige bendes slaan dan terug, zie GangType.
@@ -315,8 +345,30 @@ func keep_inside(pos: Vector2) -> Vector2:
 	if cage:
 		var feet := Vector2(0, Figure.FEET * _unit_scale)
 		return cage.clamp_inside(pos + feet) - feet
-	var screen := get_viewport_rect().size
 	return pos.clamp(Vector2(30, TOP), Vector2(screen.x - 30, screen.y - BOTTOM))
+
+# ---------- Opname ----------
+
+## Schrijft op waar en door wie er gevochten wordt. De meubels staan er dan al, de voorwerpen nog niet.
+func _record_stage(place: String) -> void:
+	recording.stage = {
+		"screen": screen, "place": place, "scale": _unit_scale, "cover": _cover, "knockout": knockout, "road": _ground.road,
+		"gangs": [attacker_gang, defender_gang].map(func(g): return {"name": g.gang_name, "type": g.type, "color": g.color}),
+	}
+	recording.furniture = _pieces.map(func(piece): return piece.to_record())
+
+## Schrijft op dat er iets te zien of te horen is, voor wie het gevecht later terugkijkt
+func note(event: BattleRecording.Event, values: Array) -> void:
+	if recording:
+		recording.add(event, values)
+
+func play_sound(sound: String, pitch := 1.0) -> void:
+	Sound.play(sound, pitch)
+	note(BattleRecording.Event.SOUND, [sound, pitch])
+
+func play_hit(object: String) -> void:
+	Sound.hit(object)
+	note(BattleRecording.Event.HIT_SOUND, [object])
 
 # ---------- Snelheid ----------
 
@@ -337,19 +389,24 @@ func _add_speed_bar() -> void:
 		button.add_theme_font_size_override("font_size", 26)
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var chosen: bool = state.ends_with("pressed")
-			var style := StyleBoxFlat.new()
-			style.bg_color = Color("ffd76a") if chosen else Color("2b2838")
-			style.border_color = Figure.INK
-			style.set_border_width_all(3)
-			style.set_corner_radius_all(12)
-			button.add_theme_stylebox_override(state, style)
+			button.add_theme_stylebox_override(state, _button_style(chosen))
 			button.add_theme_color_override("font_%scolor" % ("" if state == "normal" else state + "_"), Figure.INK if chosen else Color.WHITE)
 		button.pressed.connect(_set_speed.bind(value))
 		_speed_bar.add_child(button)
 	add_child(_speed_bar)
-	var screen := get_viewport_rect().size
+	_place_speed_bar()
+
+func _place_speed_bar() -> void:
 	var bar := _speed_bar.get_combined_minimum_size()
 	_speed_bar.position = screen - bar - Vector2(8, 10)   # in de hoek, het midden blijft vrij
+
+func _button_style(chosen: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("ffd76a") if chosen else Color("2b2838")
+	style.border_color = Figure.INK
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(12)
+	return style
 
 ## Zet al het geluid aan of uit. Muziek en effecten apart regel je in het menu.
 func _make_sound_button() -> Button:
@@ -357,12 +414,7 @@ func _make_sound_button() -> Button:
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = SPEED_BUTTON
 	for state in ["normal", "hover", "pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("2b2838")
-		style.border_color = Figure.INK
-		style.set_border_width_all(3)
-		style.set_corner_radius_all(12)
-		button.add_theme_stylebox_override(state, style)
+		button.add_theme_stylebox_override(state, _button_style(false))
 	button.draw.connect(func():
 		var middle := SPEED_BUTTON / 2 - Vector2(6, 0)
 		var color := Color(0.6, 0.6, 0.66) if Sound.muted else Color.WHITE
@@ -416,8 +468,8 @@ func _offer(prop: Prop, piece: Furniture, place: Vector2) -> void:
 	if spot.distance_to(place) > REACH * _unit_scale:
 		prop.free()   # hier kan niemand bij
 		return
-	drop_prop(prop, spot)
 	prop.home = piece
+	drop_prop(prop, spot)
 	prop.hide()
 
 func drop_prop(prop: Prop, place: Vector2) -> void:
@@ -426,27 +478,52 @@ func drop_prop(prop: Prop, place: Vector2) -> void:
 	prop.claimed_by = null
 	add_child(prop)
 	props.append(prop)
+	_dropped += 1
+	prop.number = _dropped
+	if prop.home == null:
+		note(BattleRecording.Event.DROP, [prop.number, prop.type, place])
 
 ## Haalt een voorwerp van de grond. Wie het pakt, bewaart het zelf.
 func take_prop(prop: Prop) -> void:
 	props.erase(prop)
 	remove_child(prop)
 	if prop.home == null:
+		note(BattleRecording.Event.TAKE, [prop.number])
 		return
-	if Furniture.LOOSE.has(prop.home.type):
-		room.remove(prop.home)
-		prop.home.queue_free()
-	else:
-		prop.home.take(prop.type, prop.spot)
+	_use_up(prop.home, prop.type, prop.spot)
 	prop.home = null
 	prop.show()
 
-## Laat een voorwerp met een boog van hand naar hand vliegen
+## Iemand pakt dit voorwerp van een meubel, of het hele meubel
+func _use_up(piece: Furniture, type: String, spot: float) -> void:
+	note(BattleRecording.Event.UNSTOCK, [_pieces.find(piece), type, spot])
+	if Furniture.LOOSE.has(piece.type):
+		if room:
+			room.remove(piece)
+		_pieces[_pieces.find(piece)] = null   # de andere houden hun nummer
+		piece.queue_free()
+	else:
+		piece.take(type, spot)
+
 func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
+	note(BattleRecording.Event.THROW, [prop.type, from.number, target.number])
+	var start := from.position
+	fly_prop(prop, start, target, func(landing: Vector2):
+		if is_instance_valid(from) and is_instance_valid(target) and target.is_alive and not _finished:
+			play_hit(prop.type)
+			from.hit_with_throw(target, Prop.INFO[prop.type].throw, start)
+		prop.rotation = 0
+		prop.z_index = 0
+		remove_child(prop)
+		var left := wear_out(prop, landing)
+		if left:
+			drop_near(left, landing))
+
+## Laat een voorwerp met een boog naar iemand toe vliegen. on_landing krijgt de plek op de vloer.
+func fly_prop(prop: Prop, start: Vector2, target: Unit, on_landing: Callable) -> void:
 	add_child(prop)
 	prop.scale = Vector2.ONE * _unit_scale
 	prop.z_index = 2
-	var start := from.position
 	var flight := clampf(start.distance_to(target.position) / THROW_SPEED, 0.15, 0.8)
 	var landing := [target.feet()]   # het doel kan onderweg verdwijnen
 	var tween := prop.create_tween()
@@ -459,16 +536,7 @@ func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
 	if skipped:
 		tween.pause()   # _step laat hem met het gevecht meelopen
 		_flights.append(tween)
-	tween.tween_callback(func():
-		if is_instance_valid(from) and is_instance_valid(target) and target.is_alive and not _finished:
-			Sound.hit(prop.type)
-			from.hit_with_throw(target, Prop.INFO[prop.type].throw, start)
-		prop.rotation = 0
-		prop.z_index = 0
-		remove_child(prop)
-		var left := wear_out(prop, landing[0])
-		if left:
-			drop_near(left, landing[0]))
+	tween.tween_callback(func(): on_landing.call(landing[0]))
 
 ## Een voorwerp heeft een klap of worp achter de rug. Geeft terug wat er nog van over is: hetzelfde
 ## voorwerp, een stuk ervan, of null. Het voorwerp mag dan niet meer in de scène hangen.
@@ -479,11 +547,15 @@ func wear_out(prop: Prop, place: Vector2) -> Prop:
 	var info: Dictionary = Prop.INFO[prop.type]
 	prop.queue_free()
 	if info.has("shards"):
-		Sound.play("smash")
-		debris.burst(place, info.shards)
+		show_break(place, info.shards)
 	if info.has("leaves") and randf() < info.leaves[1]:
 		return Prop.new(info.leaves[0])
 	return null
+
+func show_break(place: Vector2, color: Color) -> void:
+	note(BattleRecording.Event.BREAK, [place, color])
+	Sound.play("smash")
+	debris.burst(place, color)
 
 ## Een plek vlak naast deze, waar iemand bij kan
 func _near_on_floor(place: Vector2) -> Vector2:
@@ -537,20 +609,27 @@ func _update_tactics() -> void:
 		_holding = null
 		_is_losing = false
 		_stop_surrounding()
-		_tactic_label.text = ""
+		show_tactic("")
 	if _holding == null and ratio <= HOLD_BELOW:
 		_holding = smallest
 		_is_losing = false
 		_stop_surrounding()
-		_tactic_label.text = "Outnumbered! %s: watch out!" % smallest.gang_name
-		_tactic_label.add_theme_color_override("font_color", smallest.color.lightened(0.45))
+		show_tactic("Outnumbered! %s: watch out!" % smallest.gang_name, _tactic_color())
 	if _holding != null:
 		var started := _attackers.size() if _holding == attacker_gang else _defenders.size()
 		if not _is_losing and sides[_holding] > 1 and sides[_holding] <= started * LOSING_BELOW:
-			_tactic_label.text = "%s: stick together!" % _holding.gang_name
+			show_tactic("%s: stick together!" % _holding.gang_name, _tactic_color())
 			_is_losing = true
 			_call_together()
 		_surround()
+
+func _tactic_color() -> Color:
+	return _holding.color.lightened(0.45)
+
+func show_tactic(text: String, color := Color.WHITE) -> void:
+	note(BattleRecording.Event.TACTIC, [text, color])
+	_tactic_label.text = text
+	_tactic_label.add_theme_color_override("font_color", color)
 
 func _stop_surrounding() -> void:
 	for u in units:
@@ -648,6 +727,8 @@ func _run_unseen() -> void:
 	Sound.skipping = false
 
 func _step(delta: float) -> void:
+	if recording:
+		recording.advance(units, delta)
 	_shout_wait -= delta
 	_tactics_wait -= delta
 	if _somebody_fell():
@@ -698,6 +779,10 @@ func _end_battle() -> void:
 		_turncoat.has_moved = true
 		(att_rem if winner == attacker_gang else def_rem).append(_turncoat)
 
+	if recording:
+		recording.add_frame(units)
+		recording.stage.attacker_won = winner == attacker_gang
+
 	print("Winner: ", winner.gang_name)
 	if skipped:
 		Sound.skipping = false   # de kaart gaat meteen verder en mag wel geluid maken
@@ -746,7 +831,7 @@ func _show_summary() -> bool:
 
 	var box := VBoxContainer.new()
 	box.position = Vector2(20, 82)
-	box.size.x = get_viewport_rect().size.x - 40
+	box.size.x = screen.x - 40
 	box.z_index = 3
 	add_child(box)
 	if not fallen.is_empty():

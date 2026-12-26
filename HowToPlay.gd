@@ -252,6 +252,10 @@ func _fill() -> void:
 	_add_text(box, "Without an Underboss or Capo, nobody can take over. The gang falls apart: everyone leaves and all its blocks become free. This counts for rivals and for you, so always keep a Capo alive.")
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
+	box = _add_section("The event log")
+	_add_text(box, "Tap Menu and then Event log to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
+	_add_text(box, "A fight with %d or more people is a big fight. You can watch it again with Watch replay, also if it was between rival gangs and you skipped it. The last %d replays of each game are kept." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY])
+
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")
 	for rank in Police.RANK_NAMES:

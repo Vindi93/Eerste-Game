@@ -63,6 +63,7 @@ var hits_left := 0
 var claimed_by: Unit = null   # wie ernaar op weg is
 var home: Furniture = null    # het meubel waar het nog op staat, of dat het zelf is
 var spot := 0.0               # waar op dat meubel
+var number := 0               # vast nummer binnen dit gevecht, voor de opname
 
 func _init(prop_type: String) -> void:
 	type = prop_type

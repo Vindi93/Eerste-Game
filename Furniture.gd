@@ -96,6 +96,18 @@ func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> voi
 	if Style.is_gritty():
 		_load_picture()
 
+## Alles wat nodig is om hetzelfde meubel later nog eens neer te zetten, zie BattleRecording
+func to_record() -> Dictionary:
+	return {"type": type, "place": footprint.get_center(), "width": _size.x, "tint": _tint, "facing": _facing}
+
+static func restore(record: Dictionary, unit_scale: float) -> Furniture:
+	var piece := Furniture.new(record.type, record.place, unit_scale, record.width)
+	piece._tint = record.tint
+	piece._facing = record.facing
+	if piece._picture:
+		piece._load_picture()   # de kleur kan anders zijn dan die net gekozen was
+	return piece
+
 func _load_picture() -> void:
 	var picture := type
 	var stretch := 1.0
