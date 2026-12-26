@@ -247,10 +247,20 @@ func _cage_scale(count: int) -> float:
 		unit_scale -= 0.05
 	return unit_scale
 
-## Beide kanten beginnen tegen hun eigen kant van de kooi, midden voor elkaar
+## Van hoog naar laag in rang, en binnen een rang door elkaar. De hoogste begint het verst van de vijand.
+func _by_rank(members: Array[GangMember]) -> Array[GangMember]:
+	var sorted := members.duplicate()
+	sorted.shuffle()
+	sorted.sort_custom(func(a, b): return a.rank > b.rank)
+	return sorted
+
+## Beide kanten beginnen tegen hun eigen kant van de kooi, midden voor elkaar. De hoogste rangen staan
+## achteraan, dus een groep staat altijd in minstens twee rijen.
 func _spawn_in_cage(gang: Gang, members: Array[GangMember], is_attacker: bool) -> void:
 	var cell := CELL * _unit_scale
 	var per_column := maxi(1, int(cage.rect.size.y * 0.8 / cell.y))
+	per_column = mini(per_column, ceili(members.size() / 2.0))
+	members = _by_rank(members)
 	var middle := cage.rect.get_center()
 	for i in range(members.size()):
 		var in_column := mini(per_column, members.size() - i / per_column * per_column)
@@ -284,18 +294,15 @@ func _place_furniture() -> void:
 ## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen vooral van één kant
 func _spawn_on_street(street: Street) -> void:
 	var to_middle := Vector2(0, Figure.FEET * _unit_scale)
-	# Beide Dons beginnen achteraan: de een in het midden van zijn bende, de ander achteraan
-	var defenders := _defenders.duplicate()
-	defenders.shuffle()
-	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
-	var places := street.around_middle(defenders.size())
-	for i in range(defenders.size()):
-		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle)
-	var attackers := _attackers.duplicate()
-	attackers.shuffle()
-	attackers.sort_custom(func(a, b): return b.is_don and not a.is_don)
+	var attackers := _by_rank(_attackers)
+	attackers.reverse()   # de laatste komt achteraan
 	_outside = attackers.size()
 	var starts := street.ways_in(attackers.size())
+	# De hoogste rangen van de verdedigers staan aan de kant waar geen aanvallers komen
+	var defenders := _by_rank(_defenders)
+	var places := street.around_middle(defenders.size(), starts.map(func(start): return start.place))
+	for i in range(defenders.size()):
+		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle)
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, starts[i].place - to_middle).wait_outside(starts[i].way)
 
@@ -308,25 +315,22 @@ func _spawn_in_room() -> void:
 		var is_weak := in_bed[i].health_ratio() < PATIENT_FIGHTS_FROM
 		# Een klein stukje naar voren, anders kan hij achter het bed getekend worden
 		_spawn_unit(in_bed[i], defender_gang, bed - to_middle + Vector2(0, 1)).lie_in_bed(room.nearest_free(bed), is_weak, randf_range(0.1, SURPRISE_TIME))
-	# De Don zit het verst van de ingang, en komt als aanvaller als laatste binnen
-	var defenders := _defenders.filter(func(m): return m not in in_bed)
-	defenders.shuffle()
-	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
+	# De hoogste rangen zitten het verst van de ingang, en komen als aanvaller als laatste binnen
+	var defenders := _by_rank(_defenders.filter(func(m): return m not in in_bed))
 	if _is_prepared:
 		var ranks := room.in_formation(defenders.size())
 		for i in range(defenders.size()):
 			_spawn_unit(defenders[i], defender_gang, ranks[i] - to_middle)
 	else:
-		# In een café staat er altijd iemand achter de bar, maar niet de Don
+		# In een café staat er altijd iemand achter de bar, maar niet de hoogste in rang
 		var bar := room.behind_bar(mini(defenders.size() / 3, MAX_BARTENDERS))
 		var spots := room.in_groups(defenders.size() - bar.size())
 		for place in bar:
 			spots.append({"place": place, "middle": place})
 		for i in range(defenders.size()):
 			_spawn_unit(defenders[i], defender_gang, spots[i].place - to_middle).relax(randf_range(0.1, SURPRISE_TIME), spots[i].middle.x)
-	var attackers := _attackers.duplicate()
-	attackers.shuffle()
-	attackers.sort_custom(func(a, b): return b.is_don and not a.is_don)
+	var attackers := _by_rank(_attackers)
+	attackers.reverse()
 	var places := room.queue_outside(attackers.size(), screen.y)
 	_outside = attackers.size()
 	for i in range(attackers.size()):

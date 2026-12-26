@@ -290,8 +290,8 @@ func random_spot() -> Vector2:
 	return best
 
 ## Plekken in losse groepjes door de hele zaak, als {place, middle}: middle is het midden van het groepje.
-## De een staat alleen, anderen met een paar samen of in een grotere groep. De eerste staat in het
-## groepje dat het verst van de ingang is.
+## De een staat alleen, anderen met een paar samen of in een grotere groep. De eerste is het
+## verst van de ingang.
 func in_groups(count: int) -> Array[Dictionary]:
 	var sizes := _group_sizes(count)
 	var places: Array[Vector2] = []
@@ -300,6 +300,7 @@ func in_groups(count: int) -> Array[Dictionary]:
 		for place in _around(middle, sizes.pop_back(), places):
 			places.append(place)
 			found.append({"place": place, "middle": middle})
+	found.sort_custom(func(a, b): return a.place.distance_squared_to(door) > b.place.distance_squared_to(door))
 	return found
 
 func _group_sizes(count: int) -> Array[int]:
@@ -312,7 +313,7 @@ func _group_sizes(count: int) -> Array[int]:
 	sizes.shuffle()
 	return sizes
 
-## Plekken die ver uit elkaar liggen. De eerste ligt het verst van de ingang.
+## Plekken die ver uit elkaar liggen
 func _spread_out(count: int) -> Array[Vector2]:
 	var places: Array[Vector2] = []
 	for i in range(count):
@@ -327,10 +328,9 @@ func _spread_out(count: int) -> Array[Vector2]:
 				best_room = space
 				best = spot
 		places.append(best)
-	places.sort_custom(func(a, b): return a.distance_squared_to(door) > b.distance_squared_to(door))
 	return places
 
-## Plekken los bij elkaar rond een punt, de eerste in het midden. Bij taken staat al iemand.
+## Plekken los bij elkaar rond een punt. Bij taken staat al iemand.
 func _around(middle: Vector2, count: int, taken: Array[Vector2] = []) -> Array[Vector2]:
 	var order: Array = _spots.map(func(spot): return [spot.distance_to(middle) + randf() * 60 * _scale, spot])
 	order.sort_custom(func(a, b): return a[0] < b[0])
@@ -350,6 +350,7 @@ func _around(middle: Vector2, count: int, taken: Array[Vector2] = []) -> Array[V
 func in_formation(count: int) -> Array[Vector2]:
 	var gap := RANK_SPACE * _scale
 	var per_row := clampi(ceili(sqrt(count * 2.0)), 1, int(floor_rect.size.x * 0.9 / gap.x))
+	per_row = mini(per_row, maxi(1, count - 1))   # altijd minstens een tweede rij
 	var front := door.y - FRONT_SPACE * _scale
 	var places: Array[Vector2] = []
 	var row := 0
@@ -384,13 +385,14 @@ func beds_in_reach(reach: float) -> Array[Furniture]:
 	beds.shuffle()
 	return beds
 
-## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan. Door de deur kunnen ze
-## maar met een of twee tegelijk, en niet mooi in de maat. Hoe groter de groep, hoe langer het duurt.
+## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan en de laatste loopt
+## alleen achteraan. Door de deur kunnen ze maar met een of twee tegelijk, en niet mooi in de maat.
+## Hoe groter de groep, hoe langer het duurt.
 func queue_outside(count: int, screen_bottom: float) -> Array[Vector2]:
 	var rows: Array[int] = []
 	var left := count
 	while left > 0:
-		rows.append(mini(left, 2 if randf() < PAIR_CHANCE else 1))
+		rows.append(2 if left > 2 and randf() < PAIR_CHANCE else 1)
 		left -= rows[-1]
 	var row_gap := 50 * _scale
 	var delay := CROWD_DELAY * maxf(0, sqrt(count) - sqrt(CROWD))
