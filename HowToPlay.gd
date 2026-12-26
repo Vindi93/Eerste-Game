@@ -160,7 +160,7 @@ func _fill() -> void:
 	_add_point(box, "Choose when it ends. Until %d%% health means nobody dies: whoever drops that low is out. To the death means that whoever falls is gone for good. You decide this for every fight you are in, also when another gang challenges you." % roundi(FightClub.KNOCKOUT * 100))
 	_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
 	_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
-	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. A knockout gives half the experience of a kill." % [FightClub.WIN_AURA, FightClub.LEADER_AURA])
+	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. A fight until %d%% health gives half the experience of a fight to the death." % [FightClub.WIN_AURA, FightClub.LEADER_AURA, roundi(FightClub.KNOCKOUT * 100)])
 	_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their villa is in danger." % FightClub.AI_CAREFUL_UNTIL)
 	_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
@@ -232,7 +232,11 @@ func _fill() -> void:
 		_add_row(box, _make_figure(values), "%s: %s" % [Perk.title(perk), Perk.description(perk)])
 
 	box = _add_section("Experience and levels")
-	_add_text(box, "Whoever lands the final blow gets the kill and the experience (XP). Beating a level 1 Runner gives %d XP. Enemies with a higher level or rank give more." % rookie.xp_reward())
+	_add_text(box, "Everyone who survives a fight gains experience (XP), even without a kill. In a fight with equal numbers you get:")
+	_add_point(box, "%d XP for taking part." % GangMember.FIGHT_XP)
+	_add_point(box, "1 XP for every %d damage you do, and for every %d damage you take." % [GangMember.DAMAGE_PER_XP, GangMember.DAMAGE_PER_XP])
+	_add_point(box, "%d XP for beating a level 1 Runner, for whoever lands the final blow. Enemies with a higher level or rank give more." % rookie.xp_reward())
+	_add_text(box, "The numbers matter. All XP is divided by how far you outnumber the enemy: in a 3 against 1 everyone gets a third, in a 5 against 1 a fifth, but never less than a %dth. Whoever is outnumbered gets more, up to %d times as much." % [roundi(1 / GangMember.MIN_ODDS), roundi(GangMember.MAX_ODDS)])
 	_add_text(box, "Level 2 takes %d XP, and each next level takes 100 more than the one before. The highest level is %d." % [rookie.xp_for_next_level(), GangMember.MAX_LEVEL])
 	_add_text(box, "Every level adds some health and 1 point of strength, speed, defense or agility, most often in what that person is already good at.")
 

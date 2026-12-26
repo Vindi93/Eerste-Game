@@ -696,7 +696,7 @@ func _wear_out_held(enemy: Unit) -> void:
 func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 	var damage := _roll_damage(enemy, power)
 	enemy.bleed(from, damage)
-	enemy.take_damage(damage)
+	battle.count_damage(member, enemy.member, enemy.take_damage(damage))
 	if enemy.is_alive:
 		enemy.knock_back(from, power)
 		Sound.play("grunt", enemy.voice_pitch())
@@ -707,7 +707,8 @@ func _register_kill(enemy: Unit) -> void:
 	_streak += 1
 	var aura := member.aura
 	var reputation := member.reputation
-	var levels := member.register_knockout(enemy.member) if battle.knockout > 0 else member.register_kill(enemy.member, _streak)
+	var factor := battle.xp_factor(gang)
+	var levels := member.register_knockout(enemy.member, factor) if battle.knockout > 0 else member.register_kill(enemy.member, _streak, factor)
 	var news: Array[String] = []
 	if levels > 0:
 		news.append("Level %d!" % member.level)
@@ -788,8 +789,11 @@ func _update_name() -> void:
 	if member.level > 1:
 		name_label.text += " %d" % member.level
 
-func take_damage(amount: int) -> void:
-	member.health = maxi(battle.limit_of(member), member.health - amount)
+## Geeft terug hoeveel levenspunten het echt kostte
+func take_damage(amount: int) -> int:
+	var before := member.health
+	member.health = maxi(battle.limit_of(member), before - amount)
+	var lost := before - member.health
 	if _surprise > 0:   # wie geraakt wordt, is meteen wakker
 		_surprise = 0
 		figure.guard = true
@@ -804,7 +808,7 @@ func take_damage(amount: int) -> void:
 		_calm_down()
 		battle.call_for_revenge(self)
 		_fall_down()
-		return
+		return lost
 	figure.take_hit()
 	if not _has_feared_death and _life_left() < LAST_STAND_HEALTH:
 		_has_feared_death = true
@@ -817,6 +821,7 @@ func take_damage(amount: int) -> void:
 			_has_fallen_back = true
 			_fall_back_left = FALL_BACK_TIME
 			shout("Cover me!")
+	return lost
 
 ## Er viel een vriend. Wie dat van dichtbij ziet, slaat een tijdje harder en kleurt rood aan.
 func seek_revenge(fallen: Unit) -> void:

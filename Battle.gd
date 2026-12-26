@@ -62,6 +62,10 @@ var _attackers: Array[GangMember] = []
 var _defenders: Array[GangMember] = []
 var _start_levels: Dictionary = {}   # personage -> level aan het begin van het gevecht
 var _start_reputations: Dictionary = {}   # personage -> aanzien aan het begin
+var _start_xp: Dictionary = {}       # personage -> alle ervaring aan het begin
+var _damage_dealt: Dictionary = {}   # personage -> schade die het uitdeelde
+var _damage_taken: Dictionary = {}   # personage -> schade die het incasseerde
+var _standing: Array[GangMember] = []   # wie aan het eind nog overeind staat
 var _turncoat: GangMember = null   # wie na het verlies overloopt naar de winnaar, zie GangType
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
@@ -97,6 +101,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	_defenders = defenders
 	for m in attackers + defenders:
 		_start_levels[m] = m.level
+		_start_xp[m] = m.total_xp()
 		_start_reputations[m] = m.reputation
 
 	visible = not skipped
@@ -684,6 +689,23 @@ func limit_of(member: GangMember) -> int:
 func _survivors(members: Array[GangMember]) -> Array[GangMember]:
 	return members.filter(func(m): return m.health > limit_of(m))
 
+## Hoeveel ervaring dit gevecht een bende oplevert vergeleken met gelijke aantallen
+func xp_factor(gang: Gang) -> float:
+	var own := _attackers.size() if gang == attacker_gang else _defenders.size()
+	return GangMember.xp_factor(own, _attackers.size() + _defenders.size() - own, knockout == 0)
+
+func count_damage(from: GangMember, to: GangMember, amount: int) -> void:
+	_damage_dealt[from] = _damage_dealt.get(from, 0) + amount
+	_damage_taken[to] = _damage_taken.get(to, 0) + amount
+
+## Iedereen die nog leeft leert van het gevecht, ook wie verloor of niemand versloeg
+func _share_xp() -> void:
+	for gang in [attacker_gang, defender_gang]:
+		var factor := xp_factor(gang)
+		for m in _attackers if gang == attacker_gang else _defenders:
+			if m.health > 0:
+				m.finish_fight(_damage_dealt.get(m, 0), _damage_taken.get(m, 0), factor)
+
 func _end_battle() -> void:
 	_finished = true   # zorgt dat het einde maar één keer gebeurt
 	Engine.time_scale = 1.0   # de uitslag moet leesbaar blijven
@@ -691,6 +713,9 @@ func _end_battle() -> void:
 	var att_rem := _survivors(_attackers)
 	var def_rem := _survivors(_defenders)
 	var winner := attacker_gang if not att_rem.is_empty() else defender_gang
+	# Een nieuw level geeft levenspunten, dus wie er nog staat moet eerst vastliggen
+	_standing = att_rem + def_rem
+	_share_xp()
 
 	_turncoat = _pick_turncoat(winner)
 	if _turncoat:
@@ -742,7 +767,7 @@ func _show_summary() -> bool:
 		return false
 	var own := _attackers if attacker_gang.is_player else _defenders
 	var fallen := own.filter(func(m): return m.health <= 0)
-	var risen := _survivors(own).filter(func(m): return m != _turncoat and m.level > _start_levels[m])
+	var risen := own.filter(func(m): return m.health > 0 and m != _turncoat and m.level > _start_levels[m])
 
 	var box := VBoxContainer.new()
 	box.position = Vector2(20, 82)
@@ -751,7 +776,7 @@ func _show_summary() -> bool:
 	add_child(box)
 	if not fallen.is_empty():
 		box.add_child(_make_summary_label("Fallen: " + _names_of(fallen, own), Color(1, 0.6, 0.55)))
-	var beaten := own.filter(func(m): return m.health > 0 and m.health <= limit_of(m)) if knockout > 0 else []
+	var beaten := own.filter(func(m): return m.health > 0 and m not in _standing) if knockout > 0 else []
 	if not beaten.is_empty():
 		box.add_child(_make_summary_label("Knocked out: " + _names_of(beaten, own), Color(1, 0.6, 0.55)))
 	if not risen.is_empty():
@@ -760,7 +785,7 @@ func _show_summary() -> bool:
 	if _turncoat:
 		box.add_child(_make_summary_label("%s joins the winner!" % _turncoat.short_name if _turncoat in own
 			else "%s switches sides and joins you!" % _turncoat.short_name, Color("ffd76a")))
-	var famous := _survivors(own).filter(func(m): return m != _turncoat and m.reputation > _start_reputations[m])
+	var famous := own.filter(func(m): return m in _standing and m.reputation > _start_reputations[m])
 	if not famous.is_empty():
 		var names := famous.map(func(m): return "%s (%s)" % [m.short_name, m.reputation_title])
 		box.add_child(_make_summary_label("New reputation: " + ", ".join(names), Color("ffd76a")))
@@ -768,12 +793,25 @@ func _show_summary() -> bool:
 	var enemies := _defenders if attacker_gang.is_player else _attackers
 	if enemies.any(func(m): return m.is_don and m.health <= 0):
 		box.add_child(_make_summary_label("The Don of %s has fallen!" % enemy.name_with_the, Color.WHITE))
+	var has_news := box.get_child_count() > 0
+	var learned := own.filter(func(m): return m.health > 0 and m != _turncoat and m.total_xp() > _start_xp[m])
+	if not learned.is_empty():
+		box.add_child(_make_summary_label(_xp_text(learned), Color.WHITE))
 	if cage:   # anders valt de tekst weg tegen het publiek
 		var back := StyleBoxFlat.new()
 		back.bg_color = Color(0.08, 0.06, 0.1, 0.8)
 		for label in box.get_children():
 			label.add_theme_stylebox_override("normal", back)
-	return box.get_child_count() > 0
+	return has_news
+
+## Hoeveel ervaring het gevecht opleverde, en wie het meeste leerde
+func _xp_text(members: Array) -> String:
+	var earned := members.map(func(m): return m.total_xp() - _start_xp[m])
+	var most: int = earned.max()
+	var best: String = members[earned.find(most)].short_name
+	if members.size() == 1:
+		return "XP: %s +%d" % [best, most]
+	return "XP: everyone at least +%d, %s the most with +%d" % [earned.min(), best, most]
 
 ## Namen achter elkaar. In de fight club is weinig plaats, daar wordt een lange rij een aantal.
 func _names_of(members: Array, everyone: Array) -> String:
