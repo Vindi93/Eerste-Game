@@ -39,6 +39,10 @@ const NO_HOME_COVER := 20      # vanaf zoveel verdedigers is er geen extra besch
 const WAIT_UNTIL_INSIDE := 0.2   # vallen pas echt aan als hoogstens dit deel nog buiten is
 const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger doorheeft wat er gebeurt
 
+# Patiënten in een ziekenhuis liggen op bed als het gevecht begint. Wie sterk genoeg is, staat op en
+# vecht mee. De rest blijft liggen, tot iemand geraakt wordt.
+const PATIENT_FIGHTS_FROM := 0.4   # vanaf dit deel van zijn gezondheid
+
 const BIG_FIGHT := 30           # vanaf zoveel mensen samen komt er een opname, zie BattleRecording en EventLog
 const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een overloper weer op
 
@@ -61,6 +65,7 @@ var defender_gang: Gang
 var units: Array[Unit] = []   # iedereen die nog leeft
 var _attackers: Array[GangMember] = []
 var _defenders: Array[GangMember] = []
+var _patients: Array[GangMember] = []   # de verdedigers die op bed liggen als het begint
 var _start_levels: Dictionary = {}   # personage -> level aan het begin van het gevecht
 var _start_reputations: Dictionary = {}   # personage -> aanzien aan het begin
 var _start_xp: Dictionary = {}       # personage -> alle ervaring aan het begin
@@ -100,12 +105,14 @@ var _dropped := 0             # zoveel voorwerpen lagen er al op de grond
 
 var unit_scene: PackedScene = load("res://Unit.tscn")   # preload gaat mis, Unit verwijst ook naar Battle
 
-func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0, place := "") -> void:
+func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0, place := "",
+		patients: Array[GangMember] = []) -> void:
 	_cover = cover
 	attacker_gang = attacker
 	defender_gang = defender
 	_attackers = attackers
 	_defenders = defenders
+	_patients = patients
 	for m in attackers + defenders:
 		_start_levels[m] = m.level
 		_start_xp[m] = m.total_xp()
@@ -140,7 +147,10 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_spawn_on_street(street)
 	else:
 		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
-		_enter_room(Room.new(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20), _unit_scale))
+		var area := Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20)
+		while _unit_scale > 0.3 and Room.most_beds(area, _unit_scale) < patients.size():
+			_unit_scale -= 0.05   # iedere patiënt krijgt een bed
+		_enter_room(Room.new(place, area, _unit_scale, patients.size()))
 		_spawn_in_room()
 	if recording:
 		_record_stage(place)
@@ -284,8 +294,15 @@ func _spawn_on_street(street: Street) -> void:
 
 func _spawn_in_room() -> void:
 	var to_middle := Vector2(0, Figure.FEET * _unit_scale)   # van de voeten naar het midden
+	var beds := room.beds_in_reach(Unit.ATTACK_RANGE * 0.8 * _unit_scale)
+	var in_bed: Array[GangMember] = _patients.slice(0, beds.size())
+	for i in range(in_bed.size()):
+		var bed := beds[i].footprint.get_center()
+		# Een klein stukje naar voren, anders kan hij achter het bed getekend worden
+		var is_weak := in_bed[i].health_ratio() < PATIENT_FIGHTS_FROM
+		_spawn_unit(in_bed[i], defender_gang, bed - to_middle + Vector2(0, 1)).lie_in_bed(room.nearest_free(bed), is_weak, randf_range(0.1, SURPRISE_TIME))
 	# De Don zit het verst van de ingang, en komt als aanvaller als laatste binnen
-	var defenders := _defenders.duplicate()
+	var defenders := _defenders.filter(func(m): return m not in in_bed)
 	defenders.shuffle()
 	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
 	var places := room.spread_out(defenders.size())
@@ -605,8 +622,12 @@ func may_shout() -> bool:
 
 func _update_tactics() -> void:
 	var sides := {attacker_gang: 0, defender_gang: 0}
+	var resting := 0   # wie nog op bed ligt, telt niet mee
 	for u in units:
-		sides[u.gang] += 1
+		if u.in_bed:
+			resting += 1
+		else:
+			sides[u.gang] += 1
 	var smallest := attacker_gang if sides[attacker_gang] < sides[defender_gang] else defender_gang
 	var biggest := defender_gang if smallest == attacker_gang else attacker_gang
 	var ratio: float = float(sides[smallest]) / sides[biggest]
@@ -621,7 +642,7 @@ func _update_tactics() -> void:
 		_stop_surrounding()
 		show_tactic("Outnumbered! %s: watch out!" % smallest.gang_name, _tactic_color())
 	if _holding != null:
-		var started := _attackers.size() if _holding == attacker_gang else _defenders.size()
+		var started := _attackers.size() if _holding == attacker_gang else _defenders.size() - resting
 		if not _is_losing and sides[_holding] > 1 and sides[_holding] <= started * LOSING_BELOW:
 			show_tactic("%s: stick together!" % _holding.gang_name, _tactic_color())
 			_is_losing = true
@@ -644,7 +665,7 @@ func _stop_surrounding() -> void:
 func _call_together() -> void:
 	var leader: Unit = null
 	for u in units:
-		if u.gang == _holding and (leader == null or u.member.is_don or (not leader.member.is_don and u.member.aura > leader.member.aura)):
+		if u.gang == _holding and not u.in_bed and (leader == null or u.member.is_don or (not leader.member.is_don and u.member.aura > leader.member.aura)):
 			leader = u
 	leader.shout("Stick together!")
 
@@ -655,7 +676,7 @@ func _surround() -> void:
 	var enemies: Array[Unit] = []
 	var hunters: Array[Unit] = []
 	for u in units:
-		if not u.inside:
+		if not u.inside or u.in_bed:
 			continue
 		if u.gang == _holding:
 			enemies.append(u)

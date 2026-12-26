@@ -60,6 +60,8 @@ enum FanHat { NONE, CAP, BEANIE, BUCKET }
 const FAN_HATS := [FanHat.NONE, FanHat.CAP, FanHat.BEANIE, FanHat.BUCKET, FanHat.BUCKET, FanHat.NONE]   # per hat uit look
 
 const FEET := 29.0   # afstand van het midden tot de grond
+const BED_FEET := Vector2(33, 12)   # de voeten van wie op bed ligt
+const BLANKET := Rect2(-6, -2, 42, 24)
 
 
 const DRAW_SCALE := 0.88
@@ -82,6 +84,7 @@ var frame_time := 1.0 / 24   # tijd tussen twee tekeningen, langer kost minder r
 var walking := false
 var held := ""        # voorwerp in de hand, zie Prop
 var guard := false   # vuisten omhoog
+var in_bed := false  # ligt op zijn rug op een bed, onder de deken
 
 var _member: GangMember
 var _color: Color
@@ -306,6 +309,11 @@ func _draw() -> void:
 	_hit = _pulse(_hit_time, HIT_TIME)
 	_dodge = _pulse(_dodge_time, DODGE_TIME)
 	_fall = pow(clampf(_fall_time / FALL_TIME, 0, 1), 2) if is_finite(_fall_time) else 0.0
+	if in_bed:
+		_draw_body(_on_bed(DRAW_SCALE))
+		_draw_blanket()
+		_pen.flush(self)
+		return
 
 	var ground := Transform2D(0, Vector2(_facing, 1) * DRAW_SCALE, 0, Vector2(0, FEET))
 	if _fall == 0:
@@ -313,9 +321,25 @@ func _draw() -> void:
 	_draw_body(ground * Transform2D(-1.5 * _fall, Vector2(-8, -6) * _fall))
 	_pen.flush(self)
 
+## Op zijn rug op het bed uit Furniture, met zijn hoofd links op het kussen
+func _on_bed(size: float) -> Transform2D:
+	return Transform2D(-PI / 2, Vector2.ONE * size, 0, BED_FEET)
+
+func _draw_blanket() -> void:
+	_pen.draw_set_transform(Vector2.ZERO)
+	_box(BLANKET, Color("4b7f96") if _gritty else Color("6fb3cf"))
+	_pen.draw_rect(Rect2(BLANKET.position, Vector2(6, BLANKET.size.y)), Color("a9bcc4") if _gritty else Color("dcecf5"))
+
 # ---------- Ruwe stijl ----------
 
 func _draw_gritty() -> void:
+	if in_bed:
+		_gritty.draw(self, "stand", _on_bed(1.0), "", _member.wounds())
+		draw_set_transform(Vector2.ZERO)
+		_pen.clear()
+		_draw_blanket()
+		_pen.flush(self)
+		return
 	var ground := Transform2D(0, Vector2(_facing, 1), 0, Vector2(0, FEET))
 	if not is_finite(_fall_time):
 		_pen.clear()

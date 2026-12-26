@@ -1080,7 +1080,7 @@ func _update_chosen() -> void:
 	confirm_button.disabled = chosen.is_empty()
 	# Verplaatsen kan geen kwaad, maar wie bij een aanval sneuvelt houdt een afgesneden stuk niet vast
 	var target: MapNode = nodes[_pending_move.to]
-	var is_battle := target.owner != null and target.owner != current_gang and target.troop_count > 0
+	var is_battle := target.owner != null and target.owner != current_gang and not target.defenders().is_empty()
 	var lost: Array[MapNode] = []
 	if is_battle:
 		lost = _lost_without(current_gang, nodes[_pending_move.from], chosen.size())
@@ -1340,14 +1340,13 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 
 	Sound.play("step")
 	# Eigen, lege of onbewaakte tegel: gewoon verplaatsen
-	if to_node.owner == null or to_node.owner == current_gang or to_node.troop_count == 0:
+	if to_node.owner == null or to_node.owner == current_gang or to_node.defenders().is_empty():
 		var previous := to_node.owner
 		if previous != current_gang:
 			event_log.block_taken(current_gang, to_node, previous)
 		_change_owner(to_node, current_gang)
 		to_node.add_troops(moving)
 		if previous != null and previous != current_gang:
-			_appoint_new_don(previous)   # de Don kan patiënt zijn geweest
 			previous.truces.erase(current_gang)   # wie zelf aanvalt, verbreekt de wapenstilstand
 		print("Moved ", moving.size(), " troops to ", to)
 	# Vijandige tegel: gevecht, en wachten tot het klaar is
@@ -1377,8 +1376,9 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 		visible = false
 	get_parent().add_child(battle)
 	battle.title_space = money_badge.space()
-	var defenders := target.troops
-	battle.start_battle(attacker, defender, attacker_troops, target.troops, _cover_at(target), target.building)
+	var defenders := target.defenders()
+	var patients := target.patients
+	battle.start_battle(attacker, defender, attacker_troops, defenders, _cover_at(target), target.building, patients)
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
 	var result = await battle.battle_finished
@@ -1388,11 +1388,13 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	event_log.battle_fought(attacker, defender, target, attacker_troops, defenders, winner == attacker, battle.killers,
 		battle.recording.save(city_seed) if battle.recording else "")
 
+	# Patiënten die het overleefden, gaan terug in bed. Valt het ziekenhuis, dan is er niemand van hen over.
+	target.patients = patients.filter(func(m): return m in def_left)
 	if winner == attacker and not att_left.is_empty():
 		_change_owner(target, attacker)
 		target.troops = att_left   # zij hebben al bewogen en mogen deze beurt niet nog eens
 	elif not def_left.is_empty():
-		target.troops = def_left
+		target.troops = def_left.filter(func(m): return m not in patients)
 	else:
 		# Iedereen is gevallen: de tegel wordt leeg
 		_change_owner(target, null)
@@ -1409,8 +1411,9 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 func _cover_at(node: MapNode) -> float:
 	return Building.at_level(Building.VILLA_COVER, node.level) if node.building == Building.VILLA else 0.0
 
-## Geeft de tegel een nieuwe eigenaar. Patiënten van de vorige eigenaar vluchten, nog steeds
-## gewond, naar hun eigen villa of anders naar hun tegel met de meeste troepen.
+## Geeft de tegel een nieuwe eigenaar. Ging dat zonder gevecht, bijvoorbeeld omdat het gebied werd
+## afgesneden, dan vluchten de patiënten van de vorige eigenaar. Ze gaan, nog steeds gewond, naar hun
+## eigen villa of anders naar hun tegel met de meeste troepen.
 func _change_owner(node: MapNode, new_owner: Gang) -> void:
 	var previous := node.owner
 	node.owner = new_owner
@@ -2150,7 +2153,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			goals.append(pos)
 		elif node.building == Building.GYM and node.troop_count < AI_TRAINEES:
 			goals.append(pos)
-		if node.owner != null and node.owner != gang and node.troop_count > 0:
+		if node.owner != null and node.owner != gang and not node.defenders().is_empty():
 			enemies.append(pos)
 	if goals.is_empty():
 		goals = enemies
@@ -2179,7 +2182,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			var target: MapNode = nodes[to]
 			if _has_truce(gang, target.owner):
 				continue
-			var guarded := target.owner != null and target.owner != gang and target.troop_count > 0
+			var guarded := target.owner != null and target.owner != gang and not target.defenders().is_empty()
 
 			if group.is_empty():
 				continue
@@ -2188,7 +2191,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			var score: float = randf() + mini(closer, 1) * 2.0 + maxi(closer - 1, 0) * 0.5
 			if target.owner != gang:
 				if guarded:
-					if _fighting_power(group) < _fighting_power(target.troops) / (1.0 - _cover_at(target)) * AI_ATTACK_RATIO:
+					if _fighting_power(group) < _fighting_power(target.defenders()) / (1.0 - _cover_at(target)) * AI_ATTACK_RATIO:
 						continue
 					score += 3.0
 				score += 1.0 if target.building == "" else 6.0

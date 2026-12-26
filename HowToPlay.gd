@@ -103,9 +103,9 @@ func _fill() -> void:
 
 	box = _add_section("The hospital")
 	_add_text(box, "If you own a hospital, you can send the wounded there from anywhere on the map. Tap Troops and then To hospital. They must not have moved yet this turn, and there must be a free bed.")
-	_add_text(box, "Patients cannot fight or move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there.")
+	_add_text(box, "Patients cannot move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there.")
 	_add_text(box, "Wounded troops who stand at the hospital use the beds that are left, the worst wounded first. If all beds are taken, they recover at the normal speed.")
-	_add_text(box, "Patients do not defend the hospital. If it is taken, they flee to your villa while still wounded, or to your other troops if you lost your villa. The hospital cannot bring back the dead.")
+	_add_text(box, "If the hospital is attacked, the patients are lying in their beds. Those with at least %d%% health get up and fight. The others stay in bed, until someone hits them. If the hospital falls, all patients die with it, so guard it well. It cannot bring back the dead." % roundi(Battle.PATIENT_FIGHTS_FROM * 100))
 
 	box = _add_section("Money")
 	_add_text(box, "Your money is always at the top right, also during fights, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs also save up to upgrade their buildings, and spend extra on troops and weapons when a villa is in danger.")
@@ -132,7 +132,7 @@ func _fill() -> void:
 
 	box = _add_section("Territory that is cut off")
 	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then, unless another gang has it closed off. In that case it goes to them.")
-	_add_text(box, "One troop anywhere in that part is enough to keep all of it. Patients in a hospital do not count. They flee to your villa.")
+	_add_text(box, "One troop anywhere in that part is enough to keep all of it. Patients in a hospital do not count. They flee to your villa while still wounded, or to your other troops if you lost your villa.")
 	_add_text(box, "Bridges and narrow streets are the weak spots. Tap an empty tile of your own, and the card warns you if you would lose more than that tile. If you lost your own villa, a villa you captured counts, or else the part with most of your troops.")
 	_add_text(box, "The same goes for your rivals, so look for a tile that splits their territory.")
 

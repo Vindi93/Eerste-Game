@@ -71,6 +71,9 @@ const STUCK_TIME := 1.0           # wie zo lang loopt maar niet vooruitkomt, sta
 const STUCK_RANGE := 30.0         # ...als hij binnen deze afstand blijft
 const SQUEEZE_TIME := 1.0         # zo lang loopt hij daarna dwars door zijn vrienden heen
 const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
+const GET_UP_TIME := 0.25
+const BED_LAST := 250.0           # zoveel verder loopt iemand voor een vijand die staat dan voor een in bed
+const MOST_BED_SCALE := 1.1       # een grotere past niet op het bed
 const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
 
 var number := 0                   # vast nummer binnen dit gevecht, voor de opname
@@ -84,6 +87,10 @@ var flank := Vector2.INF          # hierlangs loopt hij om de vijanden heen, INF
 var backup := 0                   # hoeveel vrienden er vlak bij hem staan
 var inside := true                # nog buiten voor de deur of buiten beeld doet iemand niet mee
 
+var in_bed := false               # een patiënt die nog ligt, zie Battle.PATIENT_FIGHTS_FROM
+
+var _bedside := Vector2.ZERO      # de plek op de vloer naast zijn bed
+var _too_weak := false            # blijft liggen tot hij geraakt wordt
 var _way_in := Vector2.ZERO       # de kant op waar deze aanvaller naar binnen loopt
 var _think_wait := 0.0
 var _near: Array[Unit] = []       # wie er zo dichtbij staan dat ze kunnen duwen
@@ -135,16 +142,21 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	figure.frame_time = battle.figure_frame_time()
 	figure.guard = true
 	figure.look_towards(battle.screen.x / 2 - position.x)
-	var size := (DON_SCALE if member.is_don else 1.0) * (GIANT_SCALE if member.has_perk(Perk.GIANT) else 1.0)
-	# Groter, met de voeten op dezelfde hoogte
-	figure.scale = Vector2.ONE * size
-	figure.position.y = -Figure.FEET * (size - 1.0)
+	_size_figure()
 	add_child(_flame)
 	move_child(_flame, 0)   # achter het figuurtje
 	_think_wait = randf() * THINK_TIME   # niet iedereen denkt in dezelfde frame na
 	attack_cooldown = randf() * 0.5      # anders slaat steeds dezelfde kant als eerste
 	_update_name()
 	_update_hp()
+
+## Een Don of een reus is groter, met de voeten op dezelfde hoogte
+func _size_figure() -> void:
+	var size := (DON_SCALE if member.is_don else 1.0) * (GIANT_SCALE if member.has_perk(Perk.GIANT) else 1.0)
+	if in_bed:
+		size = minf(size, MOST_BED_SCALE)
+	figure.scale = Vector2.ONE * size
+	figure.position = Vector2(0, -Figure.FEET * (size - 1.0))
 
 ## Eén stapje van het gevecht. Battle roept dit aan, op hogere snelheid vaker per beeld.
 func step(delta: float) -> void:
@@ -153,10 +165,14 @@ func step(delta: float) -> void:
 	if not inside:
 		_enter(delta)
 		return
+	if in_bed and _too_weak:
+		return
 	if _surprise > 0:
 		if battle.alarm:
 			_surprise -= delta
 			figure.guard = _surprise <= 0
+			if in_bed and _surprise <= 0:
+				_get_up()
 		return
 	attack_cooldown = maxf(0, attack_cooldown - delta)
 	_route_wait -= delta
@@ -214,6 +230,31 @@ func relax(surprise: float) -> void:
 	figure.guard = false
 	figure.look_towards([-100.0, 100.0].pick_random())
 
+## Een patiënt ligt op zijn bed. Bedside is de plek ernaast, waar hij straks opstaat.
+func lie_in_bed(bedside: Vector2, too_weak: bool, surprise: float) -> void:
+	_bedside = bedside
+	_too_weak = too_weak
+	_surprise = surprise
+	figure.guard = false
+	show_in_bed(true)
+
+func _get_up() -> void:
+	var from := position
+	position = _bedside - (feet() - position)
+	show_in_bed(false)
+	figure.guard = true
+	_think_wait = 0
+	if battle.skipped:
+		return
+	# Het figuurtje schuift van het bed naar de vloer
+	var standing := figure.position
+	figure.position += (from - position) / scale
+	create_tween().tween_property(figure, "position", standing, GET_UP_TIME)
+
+## Waar een vijand heen moet lopen om hem te kunnen slaan
+func _reach_spot() -> Vector2:
+	return _bedside if in_bed else feet()
+
 ## Een aanvaller die nog naar binnen moet: door de ingang, of op straat vanaf een rand van het beeld
 func wait_outside(way := Vector2.UP) -> void:
 	inside = false
@@ -253,7 +294,10 @@ func _think() -> void:
 			continue
 		var away := place - u.position
 		var dist := Vector2(away.x, away.y * HEIGHT_FACTOR).length() / size
-		if dist < PERSONAL_SPACE * 2:
+		if u.in_bed:
+			if u.gang == gang:
+				continue   # daar heeft hij nu niets aan
+		elif dist < PERSONAL_SPACE * 2:
 			_near.append(u)
 		if u.gang == gang:
 			if dist < u.member.aura_reach():
@@ -275,6 +319,8 @@ func _think() -> void:
 ## Hoe lager, hoe liever iemand deze vijand aanvalt. Het begint met de afstand.
 func _target_score(enemy: Unit, dist: float) -> float:
 	var score := dist + enemy.member.health_ratio() * 40.0
+	if enemy.in_bed:
+		score += BED_LAST
 	var careful := _is_careful()
 	if careful:
 		score += enemy.backup * CROWD_FEAR
@@ -318,7 +364,7 @@ func _judge_danger() -> void:
 	_friends_close = 0
 	var friends := PackedVector2Array()
 	for u in battle.units:
-		if u == self or not is_instance_valid(u) or not u.is_alive or not u.inside:
+		if u == self or not is_instance_valid(u) or not u.is_alive or not u.inside or u.in_bed:
 			continue
 		var place := u.feet()
 		var dist := from.distance_to(place)
@@ -481,7 +527,7 @@ func _throw() -> void:
 
 ## Een geworpen voorwerp komt aan
 func hit_with_throw(enemy: Unit, power: int, from: Vector2) -> void:
-	if randf() < enemy.member.dodge_chance():
+	if enemy.dodges():
 		enemy.dodge(from)
 	else:
 		_strike(enemy, power, from)
@@ -525,7 +571,7 @@ func _choose_move(delta: float) -> Vector2:
 		return (feet() - door + Vector2(0, -60)).normalized() * _walk_speed() if too_close else Vector2.ZERO
 	if flank != Vector2.INF and _distance_to(target) > FLANK_UNTIL * scale.x:
 		return _walk_to(flank)
-	return _walk_to(target.feet())
+	return _walk_to(target._reach_spot())
 
 ## De kant op waar het veilig is. Op straat gaat een aanvaller terug naar waar hij vandaan kwam.
 func _way_back() -> Vector2:
@@ -539,14 +585,14 @@ func _careful_move(delta: float) -> Vector2:
 		_waited = 0
 		if target.backup == 0 and target.pursuers >= 2:
 			shout("Get him!")
-		return _walk_to(target.feet())
+		return _walk_to(target._reach_spot())
 	if _gather_goal != Vector2.INF:
 		return _walk_to(_gather_goal)
 	_waited += delta
 	if _waited > PATIENCE:
 		_waited = 0
 		_brave_left = BRAVE_TIME
-	return _walk_to(_prowl_goal) if _prowl_goal != Vector2.INF else _walk_to(target.feet())
+	return _walk_to(_prowl_goal) if _prowl_goal != Vector2.INF else _walk_to(target._reach_spot())
 
 ## Een vijand die alleen staat of met een vriend vecht, of gewoon genoeg van het wachten
 func _sees_opening() -> bool:
@@ -667,7 +713,7 @@ func _damage_taken() -> float:
 
 func _attack(enemy: Unit) -> void:
 	show_punch()
-	if randf() < enemy.member.dodge_chance():
+	if enemy.dodges():
 		enemy.dodge(position)
 		return
 	battle.play_hit(_held.type if _is_swinging() else member.weapon)
@@ -812,6 +858,10 @@ func take_damage(amount: int) -> int:
 		_calm_down()
 		battle.call_for_revenge(self)
 		return lost
+	if in_bed:
+		_get_up()
+		_has_fallen_back = true   # hij kwam net uit bed om te vechten
+		shout("I'm not dead yet!")
 	if not _has_feared_death and _life_left() < LAST_STAND_HEALTH:
 		_has_feared_death = true
 		if randf() < LAST_STAND_CHANCE:
@@ -827,7 +877,7 @@ func take_damage(amount: int) -> int:
 
 ## Er viel een vriend. Wie dat van dichtbij ziet, slaat een tijdje harder en kleurt rood aan.
 func seek_revenge(fallen: Unit) -> void:
-	if not inside or _distance_to(fallen) > REVENGE_RANGE * scale.x:
+	if not inside or in_bed or _distance_to(fallen) > REVENGE_RANGE * scale.x:
 		return
 	_revenge_left = GangType.REVENGE_TIME
 	show_revenge(true)
@@ -835,6 +885,10 @@ func seek_revenge(fallen: Unit) -> void:
 
 func _wants_to_fall_back() -> bool:
 	return member.loyalty < NEVER_BACKS_OFF and not member.has_perk(Perk.RECKLESS) and not battle.is_holding(gang) and not _alone
+
+## Of een klap mist. In bed kan niemand opzij.
+func dodges() -> bool:
+	return not in_bed and randf() < member.dodge_chance()
 
 func dodge(from: Vector2) -> void:
 	show_dodge()
@@ -870,6 +924,8 @@ func _fall_down() -> void:
 	tween.tween_callback(queue_free)
 
 func celebrate() -> void:
+	if in_bed:
+		return
 	figure.modulate = Color.WHITE
 	_calm_down()
 	figure.cheer()
@@ -911,6 +967,14 @@ func show_growth() -> void:
 	battle.note(BattleRecording.Event.GROW, [number, member.level, member.max_health, member.health, member.aura])
 	_update_name()
 	_update_hp()
+
+## Ligt op bed of niet meer. De opname leest dit elke keer opnieuw, zie BattleRecording.
+func show_in_bed(on: bool) -> void:
+	if on == in_bed:
+		return
+	in_bed = on
+	figure.in_bed = on
+	_size_figure()
 
 func show_held(type: String) -> void:
 	battle.note(BattleRecording.Event.HOLD, [number, type])

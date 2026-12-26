@@ -11,12 +11,18 @@ extends Resource
 @export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
 @export var is_bridge := false       # een brug over de rivier, hier komt nooit een gebouw
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
-@export var patients: Array[GangMember] = []   # opgenomen in dit ziekenhuis, zij vechten en bewegen niet mee
+@export var patients: Array[GangMember] = []   # opgenomen in dit ziekenhuis, zij bewegen niet mee
 @export var progress: int = 0       # beurten die de eigenaar al op een nieuwe rekruut wacht
 @export var new_land: int = 0       # zoveel beurten van de eigenaar is dit nog nieuw gebied, zie MapController._reachable
 
 var troop_count: int:
 	get: return troops.size()
+
+## Wie er vecht als deze tegel wordt aangevallen. In een ziekenhuis zijn dat ook de patiënten.
+func defenders() -> Array[GangMember]:
+	var all := troops.duplicate()
+	all.append_array(patients)
+	return all
 
 ## Hoeveel personages deze beurt nog mogen bewegen
 var unmoved_count: int:
