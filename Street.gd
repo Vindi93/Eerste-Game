@@ -3,7 +3,7 @@ extends Room
 
 ## Een gevecht op straat: een weg met geparkeerde auto's en aan weerskanten een voetpad met
 ## lantaarnpalen en wat er zoal op straat staat. Net als in een gebouw staat alles in de weg. Er is
-## geen deur: de aanvallers komen samen van links, van rechts of van onderaan.
+## geen deur: de aanvallers komen van links of van rechts, over de weg en de voetpaden.
 ##
 ## Niets staat in vaste vakjes, anders lijkt het nep. Op willekeurige plekken komt een tafereel uit
 ## SCENES: een fietsenrek, een hoop vuilniszakken, of een hele tijd niets.
@@ -22,8 +22,9 @@ const FACADE := 46.0           # zo ver boven de vloer is dat, in het scherm
 # Hoe vaak een tafereel voorkomt, zie _scene()
 const SCENES := {"rack": 3, "bikes": 4, "fallen_bike": 1, "trash": 2, "trash_can": 1, "crates": 1}
 const EDGE := 50.0             # aan de zijkanten staat niets, daar komen de aanvallers binnen
-const FLANK_FROM := 6          # vanaf zoveel aanvallers komen er soms een paar van een andere kant...
-const MOST_FLANKERS := 0.25    # ...hoogstens dit deel
+const SPLIT_EVERY := 8         # per zoveel aanvallers komt er een strook bij waarover ze komen
+const MESSY_CHANCE := 0.6      # zo vaak komen ze rommelig aan in plaats van in rijen
+const EDGE_MARGIN := 10.0
 const LINE_SPACE := Vector2(52, 66)   # afstand tussen aanvallers naast en achter elkaar
 
 var road: Rect2
@@ -158,51 +159,67 @@ func around_middle(count: int, attackers: Array) -> Array[Vector2]:
 	var places := _around(road.get_center(), count)
 	var safety := {}
 	for place in places:
-		# De som, zodat de grote groep zwaarder telt dan de paar die van opzij komen
 		safety[place] = attackers.reduce(func(sum, from): return sum + place.distance_to(from), 0.0)
 	places.sort_custom(func(a, b): return safety[a] > safety[b])
 	return places
 
 ## Waar de aanvallers buiten beeld klaarstaan en welke kant ze op lopen, als {place, way}.
-## Bijna iedereen komt samen uit één richting. Van een grotere bende komen er soms een paar van een
-## andere kant. De laatste staat achteraan in de grote groep.
+## Ze komen allemaal van dezelfde kant, links of rechts. Een kleine groep komt samen over de weg of over
+## een van de voetpaden, een grotere splitst zich op. De laatste in de lijst staat het verst achteraan.
 func ways_in(count: int) -> Array[Dictionary]:
-	var gates := _gates()
-	var flankers := roundi(count * randf_range(0, MOST_FLANKERS)) if count >= FLANK_FROM else 0
-	return _line_up(gates[1], flankers) + _line_up(gates[0], count - flankers)
-
-## Een losse groep achter elkaar bij deze kant van het beeld
-func _line_up(gate: Dictionary, count: int) -> Array[Dictionary]:
+	var way: Vector2 = [Vector2.LEFT, Vector2.RIGHT].pick_random()
+	var lanes := _lanes()
+	lanes.shuffle()
+	lanes.resize(clampi(1 + count / SPLIT_EVERY, 1, lanes.size()))
+	var messy := randf() < MESSY_CHANCE
 	var starts: Array[Dictionary] = []
-	var way: Vector2 = gate.way
-	var across := clampi(ceili(sqrt(count)), 1, maxi(1, int(gate.width / (LINE_SPACE.x * _scale))))
-	across = mini(across, maxi(1, count - 1))   # altijd minstens een tweede rij
+	for i in range(lanes.size()):
+		var in_lane := count / lanes.size() + int(i < count % lanes.size())
+		starts.append_array(_straggle(lanes[i], way, in_lane) if messy else _line_up(lanes[i], way, in_lane))
+	starts.sort_custom(func(a, b): return a.place.dot(way) > b.place.dot(way))
+	return starts
+
+## De stroken waarover ze kunnen komen, van boven naar onder: het voetpad, de weg en het andere voetpad
+func _lanes() -> Array[Rect2]:
+	return [
+		Rect2(floor_rect.position, Vector2(floor_rect.size.x, road.position.y - floor_rect.position.y)),
+		Rect2(floor_rect.position.x, road.position.y, floor_rect.size.x, road.size.y).grow_individual(0, -road.size.y * 0.2, 0, -road.size.y * 0.2),
+		Rect2(floor_rect.position.x, road.end.y, floor_rect.size.x, floor_rect.end.y - road.end.y),
+	]
+
+## Een losse groep achter elkaar, buiten beeld naast deze strook
+func _line_up(lane: Rect2, way: Vector2, count: int) -> Array[Dictionary]:
+	var starts: Array[Dictionary] = []
+	var across := _across(lane, count)
 	for i in range(count):
 		var row := i / across
 		var in_row := mini(across, count - row * across)
-		var side := (i % across - (in_row - 1) / 2.0 + randf_range(-0.25, 0.25)) * LINE_SPACE.x
-		var place: Vector2 = gate.place - way * (60 + row * LINE_SPACE.y + randf() * 30) * _scale
-		place += way.orthogonal() * side * _scale
-		if way == Vector2.UP:
-			place.x = _open_edge(place.x)
-		starts.append({"place": place, "way": way})
+		var side := (i % across - (in_row - 1) / 2.0 + randf_range(-0.25, 0.25)) * LINE_SPACE.x * _scale
+		starts.append(_start(lane, way, row * LINE_SPACE.y + randf() * 30, side))
 	return starts
 
-## De dichtstbijzijnde plek aan de onderrand waar geen fiets of vuilbak staat
-func _open_edge(x: float) -> float:
-	for i in range(_grid.region.size.x * 2):
-		var other := x + ceili(i / 2.0) * (_cell if i % 2 == 0 else -_cell)
-		if other > floor_rect.position.x and other < floor_rect.end.x and is_free(Vector2(other, floor_rect.end.y)):
-			return other
-	return x
+## Dezelfde groep, maar rommelig: de een loopt voorop, een paar anderen komen erachteraan
+func _straggle(lane: Rect2, way: Vector2, count: int) -> Array[Dictionary]:
+	var starts: Array[Dictionary] = []
+	var across := _across(lane, count)
+	var width := (across + 1) * LINE_SPACE.x * _scale
+	var behind := 0.0
+	var side := randf_range(-0.5, 0.5) * width
+	for i in range(count):
+		starts.append(_start(lane, way, behind, side))
+		behind += LINE_SPACE.y / across * randf_range(0.3, 2.3)
+		# De volgende loopt een eind opzij van deze, anders lopen ze door elkaar
+		side = wrapf(side + randf_range(0.3, 0.7) * width, -width / 2, width / 2)
+	return starts
 
-## De kanten waar ze vandaan kunnen komen, in willekeurige volgorde
-func _gates() -> Array[Dictionary]:
-	var middle := floor_rect.get_center()
-	var gates: Array[Dictionary] = [
-		{"place": Vector2(floor_rect.position.x, middle.y), "way": Vector2.RIGHT, "width": floor_rect.size.y * 0.7},
-		{"place": Vector2(floor_rect.end.x, middle.y), "way": Vector2.LEFT, "width": floor_rect.size.y * 0.7},
-		{"place": Vector2(middle.x, floor_rect.end.y), "way": Vector2.UP, "width": floor_rect.size.x * 0.8},
-	]
-	gates.shuffle()
-	return gates
+## Hoeveel er naast elkaar lopen. Er is altijd minstens een tweede rij.
+func _across(lane: Rect2, count: int) -> int:
+	var most := maxi(1, int(lane.size.y / (LINE_SPACE.x * _scale)))
+	return clampi(ceili(sqrt(count)), 1, mini(most, maxi(1, count - 1)))
+
+func _start(lane: Rect2, way: Vector2, behind: float, side: float) -> Dictionary:
+	var edge := lane.position.x if way == Vector2.RIGHT else lane.end.x
+	# Niet op de rand zelf: wie daar loopt, komt nooit op de vloer en loopt het beeld weer uit
+	var margin := EDGE_MARGIN * _scale
+	var y := clampf(lane.get_center().y + side, lane.position.y + margin, lane.end.y - margin)
+	return {"place": Vector2(edge - way.x * (60 + behind) * _scale, y), "way": way}

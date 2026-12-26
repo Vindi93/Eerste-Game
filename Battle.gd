@@ -291,7 +291,7 @@ func _place_furniture() -> void:
 		if piece.type == "lamp_post":
 			_ground.lamps.append(piece.footprint.get_center())
 
-## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen vooral van één kant
+## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen allemaal van links of van rechts
 func _spawn_on_street(street: Street) -> void:
 	var to_middle := Vector2(0, Figure.FEET * _unit_scale)
 	var attackers := _by_rank(_attackers)
