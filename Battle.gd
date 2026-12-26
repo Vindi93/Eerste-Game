@@ -28,7 +28,8 @@ const MAX_BARTENDERS := 3
 const REACH := 45.0            # zo ver van een meubel kan iemand er nog iets van pakken
 const SHOUT_PAUSE := 0.7       # niet te veel geroep door elkaar
 
-# In een gebouw komen de aanvallers door de ingang binnen, de verdedigers zijn verspreid over de zaak
+# In een gebouw komen de aanvallers door de ingang binnen. De verdedigers hangen er in losse groepjes rond.
+# Alleen in een villa zien ze de aanval aankomen, daar staan ze klaar in formatie.
 const STREET_HEIGHT := 130.0   # de voorste muur en de stoep, met daarop de snelheidsknoppen
 const STREET_BOTTOM := 92.0    # op straat lopen ze door tot vlak boven de snelheidsknoppen
 const MAX_ROOM_SCALE := 1.25   # niet groter, anders passen er te weinig meubels in
@@ -37,6 +38,7 @@ const MAX_ROOM_SCALE := 1.25   # niet groter, anders passen er te weinig meubels
 const MAX_HOME_COVER := 0.06
 const NO_HOME_COVER := 20      # vanaf zoveel verdedigers is er geen extra bescherming meer
 const WAIT_UNTIL_INSIDE := 0.2   # vallen pas echt aan als hoogstens dit deel nog buiten is
+const FORMATION_UNTIL := 0.6    # een klaarstaande bende valt aan als hoogstens dit deel nog buiten is
 const SURPRISE_TIME := 1.6     # zo lang duurt het hoogstens voor een verdediger doorheeft wat er gebeurt
 
 # Patiënten in een ziekenhuis liggen op bed als het gevecht begint. Wie sterk genoeg is, staat op en
@@ -96,6 +98,8 @@ var knockout := 0.0           # bij dit deel van zijn gezondheid ligt iemand eru
 var skipped := false          # niemand kijkt: zo snel mogelijk uitrekenen, zonder beeld en geluid
 var _flights: Array[Tween] = []   # voorwerpen die door de lucht vliegen in een overgeslagen gevecht
 var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
+var _is_prepared := false     # de verdedigers staan klaar in formatie
+var _is_entered := false      # de eerste aanvaller is binnen
 var screen: Vector2           # zo groot is het beeld waarin gevochten wordt
 var recording: BattleRecording = null   # alleen bij een groot gevecht, om later terug te kijken
 var killers := {}             # wie er sneuvelde -> door wie
@@ -151,6 +155,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		while _unit_scale > 0.3 and Room.most_beds(area, _unit_scale) < patients.size():
 			_unit_scale -= 0.05   # iedere patiënt krijgt een bed
 		_enter_room(Room.new(place, area, _unit_scale, patients.size()))
+		_is_prepared = place == Building.VILLA
+		alarm = _is_prepared
 		_spawn_in_room()
 	if recording:
 		_record_stage(place)
@@ -274,10 +280,10 @@ func _place_furniture() -> void:
 		if piece.type == "lamp_post":
 			_ground.lamps.append(piece.footprint.get_center())
 
-## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen in groepjes van alle kanten
+## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen vooral van één kant
 func _spawn_on_street(street: Street) -> void:
 	var to_middle := Vector2(0, Figure.FEET * _unit_scale)
-	# Beide Dons beginnen achteraan: de een in het midden van zijn bende, de ander achter in een groepje
+	# Beide Dons beginnen achteraan: de een in het midden van zijn bende, de ander achteraan
 	var defenders := _defenders.duplicate()
 	defenders.shuffle()
 	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
@@ -305,17 +311,22 @@ func _spawn_in_room() -> void:
 	var defenders := _defenders.filter(func(m): return m not in in_bed)
 	defenders.shuffle()
 	defenders.sort_custom(func(a, b): return a.is_don and not b.is_don)
-	var places := room.spread_out(defenders.size())
-	# In een café staat er altijd iemand achter de bar, maar niet de Don
-	var bar := room.behind_bar(mini(defenders.size() / 3, MAX_BARTENDERS))
-	for i in range(bar.size()):
-		places[i + 1] = bar[i]
-	for i in range(defenders.size()):
-		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle).relax(randf_range(0.1, SURPRISE_TIME))
+	if _is_prepared:
+		var ranks := room.in_formation(defenders.size())
+		for i in range(defenders.size()):
+			_spawn_unit(defenders[i], defender_gang, ranks[i] - to_middle)
+	else:
+		# In een café staat er altijd iemand achter de bar, maar niet de Don
+		var bar := room.behind_bar(mini(defenders.size() / 3, MAX_BARTENDERS))
+		var spots := room.in_groups(defenders.size() - bar.size())
+		for place in bar:
+			spots.append({"place": place, "middle": place})
+		for i in range(defenders.size()):
+			_spawn_unit(defenders[i], defender_gang, spots[i].place - to_middle).relax(randf_range(0.1, SURPRISE_TIME), spots[i].middle.x)
 	var attackers := _attackers.duplicate()
 	attackers.shuffle()
 	attackers.sort_custom(func(a, b): return b.is_don and not a.is_don)
-	places = room.queue_outside(attackers.size(), screen.y)
+	var places := room.queue_outside(attackers.size(), screen.y)
 	_outside = attackers.size()
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, places[i] - to_middle).wait_outside()
@@ -323,7 +334,8 @@ func _spawn_in_room() -> void:
 ## Er komt een aanvaller binnen. Bij de eerste gaat het alarm.
 func has_entered(by: Unit) -> void:
 	_outside -= 1
-	if not alarm:
+	if not _is_entered and not room.is_street:
+		_is_entered = true
 		alarm = true
 		play_sound("door")
 		by.shout("This is our place now!")
@@ -613,6 +625,10 @@ func comes_as_crowd() -> bool:
 ## Zolang een groot deel van de aanvallers nog buiten is, wachten de eersten bij de deur op de rest
 func waits_for_others(gang: Gang) -> bool:
 	return not (room and room.is_street) and gang == attacker_gang and _outside > _attackers.size() * WAIT_UNTIL_INSIDE
+
+## Wie klaarstaat in formatie, blijft staan tot er genoeg aanvallers binnen zijn
+func holds_formation(gang: Gang) -> bool:
+	return _is_prepared and gang == defender_gang and _outside > _attackers.size() * FORMATION_UNTIL
 
 func may_shout() -> bool:
 	if _shout_wait > 0:
