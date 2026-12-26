@@ -197,7 +197,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A bulletproof vest means a defense of 12 or more.")
 	_add_row(box, _make_figure({}), "Agility: how often they dodge. Every point is a %d%% chance to avoid a hit, up to %d%%." % [roundi(GangMember.DODGE_PER_AGILITY * 100), roundi(GangMember.MAX_DODGE * 100)])
 	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while outnumbered. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
-	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
+	_add_row(box, _make_whole_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
 	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded, in a hospital bed or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
@@ -393,12 +393,18 @@ func _make_figure(values: Dictionary, color := PLAYER_COLOR, type := "") -> Cont
 	portrait.add_child(figure)
 	return portrait
 
-## Een voorbeeldpersonage met de vlammen van rage, helemaal in beeld omdat ze rond de voeten zitten
-func _make_raging_figure() -> Control:
-	var portrait := _make_figure({"weapon": "bat"})
+## Een voorbeeldpersonage van top tot teen, voor wat er rond de voeten te zien is
+func _make_whole_figure(values: Dictionary) -> Control:
+	var portrait := _make_figure(values)
 	var figure: Figure = portrait.get_child(-1)
 	figure.scale = Vector2.ONE * 0.85
 	figure.position.y = TILE - 8 - Figure.FEET * figure.scale.y
+	return portrait
+
+## Een voorbeeldpersonage met de vlammen van rage
+func _make_raging_figure() -> Control:
+	var portrait := _make_whole_figure({"weapon": "bat"})
+	var figure: Figure = portrait.get_child(-1)
 	var flame := RageFlame.new()
 	flame.show_behind_parent = true
 	figure.add_child(flame)

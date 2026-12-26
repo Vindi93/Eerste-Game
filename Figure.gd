@@ -333,8 +333,7 @@ func _draw_gritty() -> void:
 	var ground := Transform2D(0, Vector2(_facing, 1), 0, Vector2(0, FEET))
 	if not is_finite(_fall_time):
 		_pen.clear()
-		_pen.draw_set_transform_matrix(ground)
-		_draw_ground()
+		_draw_ground(ground)
 		_pen.flush(self)
 	if _cheering:
 		ground.origin.y -= absf(sin(_time * 7)) * 5
@@ -373,11 +372,12 @@ func _weapon_drawing() -> String:
 		return "blackthorn"
 	return _member.weapon
 
-func _draw_ground() -> void:
+func _draw_ground(feet := Transform2D.IDENTITY) -> void:
+	_pen.draw_set_transform_matrix(feet)
 	# Schaduw in de bendekleur
 	_oval(Vector2(0, 1), Vector2(_half + 11, 4.5), Color(_shade(_color, 0.35), 0.6), 0)
 	# Een gouden ring voor elke trede van aanzien
-	_pen.draw_set_transform_matrix(Transform2D(0, Vector2(1, 0.34), 0, Vector2(0, 1)))
+	_pen.draw_set_transform_matrix(feet * Transform2D(0, Vector2(1, 0.34), 0, Vector2(0, 1)))
 	for i in range(_member.reputation):
 		_pen.draw_arc(Vector2.ZERO, _half + 14 + i * 6, 0, TAU, 20, GOLD, 3)
 
