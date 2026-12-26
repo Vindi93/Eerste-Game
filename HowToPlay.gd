@@ -143,11 +143,12 @@ func _fill() -> void:
 	_add_point(box, "Someone who is badly wounded backs off once to catch their breath, unless they are loyal enough (%d or more)." % Unit.NEVER_BACKS_OFF)
 	_add_point(box, "A gang with at most %d fighters for every 10 enemies fights carefully. They keep moving, step out of a mob to make room, gang up on anyone who gets separated from the rest, and take %d%% less damage. If no chance comes along, they attack anyway. Once they start losing people, they stay closer together." % [roundi(Battle.HOLD_BELOW * 10), roundi((1 - Unit.GUARD_TAKEN) * 100)])
 	_add_point(box, "The bigger gang spreads out and closes in from all sides.")
-	_add_row(box, _make_raging_figure(), "Rage: a kill can send someone into a rage for %d seconds. The chance is %d%% for the first kill in a battle, %d%% for the second and %d%% after that. They hit %d%% harder and move and strike %d%% faster, and stop being careful. Another rage on top makes it stronger, up to %d%% harder and %d%% faster." % ([
+	_add_row(box, _make_burning_figure(false), "Rage: orange flames. A kill can send someone into a rage for %d seconds. The chance is %d%% for the first kill in a battle, %d%% for the second and %d%% after that. They hit %d%% harder and move and strike %d%% faster, and stop being careful. Another rage on top makes it stronger, up to %d%% harder and %d%% faster." % ([
 		roundi(Unit.RAGE_TIME)] + (Unit.RAGE_CHANCE + [Unit.RAGE_DAMAGE[0], Unit.RAGE_SPEED[0], Unit.RAGE_DAMAGE[-1], Unit.RAGE_SPEED[-1]]).map(func(f): return roundi(f * 100))))
 	_add_point(box, "Someone who feels death coming, below %d%% health, can also fly into a rage instead of backing off. That chance comes once per battle and is %d%%." % [
 		roundi(Unit.LAST_STAND_HEALTH * 100), roundi(Unit.LAST_STAND_CHANCE * 100)])
-	_add_point(box, "Rage does not add up with the revenge of the Mexican Cartels. Only the strongest of the two counts.")
+	_add_row(box, _make_burning_figure(true), "Revenge: blue flames. When someone of the Mexican Cartels falls, friends close by hit %d%% harder for %d seconds. It does not add up with rage, only the strongest of the two counts." % [
+		roundi(GangType.revenge(GangType.CARTELS) * 100), roundi(GangType.REVENGE_TIME)])
 	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
 	_add_text(box, "Tick Skip fights of other gangs on the map if you only want to watch your own battles. The other gangs still fight by the same rules, and you see on the map who won.")
 	_add_text(box, "What happens afterwards:")
@@ -403,8 +404,8 @@ func _make_figure_with_star(step: Dictionary) -> Control:
 	portrait.add_child(star)
 	return portrait
 
-## Een voorbeeldpersonage met de vlammen van rage, helemaal in beeld omdat ze rond de voeten zitten
-func _make_raging_figure() -> Control:
+## Een voorbeeldpersonage met de vlammen van rage of wraak, helemaal in beeld omdat ze rond de voeten zitten
+func _make_burning_figure(revenge: bool) -> Control:
 	var portrait := _make_figure({"weapon": "bat"})
 	var figure: Figure = portrait.get_child(-1)
 	figure.scale = Vector2.ONE * 0.85
@@ -412,5 +413,5 @@ func _make_raging_figure() -> Control:
 	var flame := RageFlame.new()
 	flame.show_behind_parent = true
 	figure.add_child(flame)
-	flame.burn(1)
+	flame.burn(1, INF, revenge)
 	return portrait

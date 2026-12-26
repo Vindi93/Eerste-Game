@@ -1,11 +1,14 @@
 class_name RageFlame
 extends Node2D
 
-## De vlammetjes rond de voeten van iemand met rage. Hoe meer rage, hoe hoger. Elk vlammetje wordt
+## De vlammetjes rond de voeten van iemand met rage. Hoe meer rage, hoe hoger. Bij wraak om een
+## gevallen vriend zijn ze blauw, zodat je het verschil ziet. Elk vlammetje wordt
 ## één keer getekend en beweegt daarna alleen door het te kantelen en te rekken, dat kost bijna niets.
 
 const OUTER := Color("f2541b")
 const INNER := Color("ffc83d")
+const REVENGE_OUTER := Color("2a6be0")
+const REVENGE_INNER := Color("b4ecff")
 const HEIGHT := 20.0         # zo hoog is een vlammetje getekend
 const LOWEST := 9.0          # zo hoog branden ze zonder rage...
 const PER_LEVEL := 2.0       # ...en zoveel hoger per trap
@@ -16,7 +19,9 @@ const FLICKER := 11.0
 # Per vlammetje: hoe ver opzij het staat en hoe hoog het is vergeleken met de anderen. Het laatste staat vooraan.
 const TONGUES: Array[Vector2] = [Vector2(-19, 0.75), Vector2(19, 0.8), Vector2(-10, 1), Vector2(10, 0.95), Vector2(0, 0.8)]
 
-static var _pen: Pen = null   # één vlammetje, voor iedereen hetzelfde
+static var _pens := {}       # revenge -> één vlammetje, voor iedereen hetzelfde
+
+var revenge := false         # de vlammen zijn blauw
 
 var _time := randf() * 10.0
 var _size := 1.0
@@ -33,7 +38,11 @@ func _init() -> void:
 		add_child(flame)
 
 ## Zonder duration blijft het branden
-func burn(level: int, duration := INF) -> void:
+func burn(level: int, duration := INF, for_revenge := false) -> void:
+	if for_revenge != revenge:
+		revenge = for_revenge
+		for flame in get_children():
+			flame.queue_redraw()
 	_left = duration
 	modulate.a = 1.0
 	_size = (LOWEST + PER_LEVEL * level) / HEIGHT
@@ -57,7 +66,7 @@ func _flicker() -> void:
 		flame.scale = Vector2(size, size * (1 + sin(_time * FLICKER + i * 2.3) * 0.13))
 		flame.skew = sin(_time * FLICKER * 0.64 + i * 1.7) * 0.14
 
-## Eén vlam die boven iemands hoofd opkomt als de rage begint of erger wordt. height is hoe ver
+## Eén vlam die boven iemands hoofd opkomt als de rage begint of erger wordt, of bij wraak. height is hoe ver
 ## boven de voeten. Hij dooft samen met de vlammetjes rond de voeten.
 func pop(level: int, height: float) -> void:
 	if _popped:
@@ -72,15 +81,16 @@ func pop(level: int, height: float) -> void:
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _draw_tongue(flame: Node2D) -> void:
-	if _pen == null:
-		_pen = Pen.new()
+	if not _pens.has(revenge):
+		var pen := Pen.new()
 		var edge := _tongue_shape(HEIGHT)
 		edge.append(edge[0])
-		_pen.draw_polyline(edge, Figure.INK, 2.4, true)
-		_pen.draw_colored_polygon(_tongue_shape(HEIGHT), OUTER)
-		_pen.draw_set_transform(Vector2(0, -HEIGHT * 0.05))
-		_pen.draw_colored_polygon(_tongue_shape(HEIGHT * 0.56), INNER)
-	_pen.flush(flame)
+		pen.draw_polyline(edge, Figure.INK, 2.4, true)
+		pen.draw_colored_polygon(_tongue_shape(HEIGHT), REVENGE_OUTER if revenge else OUTER)
+		pen.draw_set_transform(Vector2(0, -HEIGHT * 0.05))
+		pen.draw_colored_polygon(_tongue_shape(HEIGHT * 0.56), REVENGE_INNER if revenge else INNER)
+		_pens[revenge] = pen
+	_pens[revenge].flush(flame)
 
 ## Een druppel met de punt omhoog en de onderkant op y = 0
 func _tongue_shape(height: float) -> PackedVector2Array:
