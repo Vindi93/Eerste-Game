@@ -13,6 +13,7 @@ const GANG_BAR_TOP := 84.0
 const SKIP_BOX_TOP := 78.0
 const SKIP_BOX := Vector2(176, 56)
 const ACTION_BUTTON := Vector2(176, 80)
+const ACTION_BUTTONS := 4        # zoveel staan er rechts onder
 const INFO_WIDTH := 640.0       # zo breed is het kaartje hoogstens
 const BACK_BUTTON := Vector2(320, 100)
 const SETTINGS_PATH := "user://settings.cfg"
@@ -91,6 +92,7 @@ var menu_button: Button
 var menu_ui: Control
 var roster_button: Button
 var money_button: Button
+var log_button: Button
 var notice := ""            # belangrijk nieuws dat de speler nog moet wegtikken
 var move_rows: Dictionary = {}   # personage -> regel in het verplaatsscherm
 var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
@@ -173,7 +175,7 @@ func _fit_grid_to_screen() -> void:
 
 ## De bovenkant van de zoveelste knop rechts onder
 func _action_top(index: int) -> float:
-	return get_viewport_rect().size.y - SIDE_MARGIN - ACTION_BUTTON.y - (ACTION_BUTTON.y + GAP) * (2 - index)
+	return get_viewport_rect().size.y - SIDE_MARGIN - ACTION_BUTTON.y - (ACTION_BUTTON.y + GAP) * (ACTION_BUTTONS - 1 - index)
 
 func _create_ui() -> void:
 	var screen := get_viewport_rect().size
@@ -209,7 +211,8 @@ func _create_ui() -> void:
 
 	roster_button = _make_action_button("Troops", 0, _on_roster_pressed)
 	money_button = _make_action_button("Money", 1, _on_money_pressed)
-	end_turn_button = _make_action_button("End turn", 2, _on_end_turn_pressed)
+	log_button = _make_action_button("Event log", 2, _on_log_pressed)
+	end_turn_button = _make_action_button("End turn", 3, _on_end_turn_pressed)
 
 	# Naast de knoppen, en op een breed scherm ook naast de bendes
 	info_card = InfoCard.new(minf(INFO_WIDTH, screen.x - ACTION_BUTTON.x - SIDE_MARGIN * 2 - GAP))
@@ -599,7 +602,6 @@ func _show_menu(message: String) -> void:
 	else:
 		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
 	buttons.append([SaveGame.autosave_text(), _on_autosave_pressed])
-	buttons.append(["Event log", _show_event_log])
 	buttons.append(["Gangs in this city", _show_gangs])
 	buttons.append(["Sound", _show_sound])
 	buttons.append(["Main menu", _on_quit_pressed])
@@ -615,6 +617,10 @@ func _show_gangs() -> void:
 	for gang in gangs:
 		screen.add_standing(gang, _stats_of(gang))
 	_open_list(screen)
+
+func _on_log_pressed() -> void:
+	if _player_can_act() and not move_ui:
+		_show_event_log()
 
 func _show_event_log() -> void:
 	_hide_menu()
@@ -1898,6 +1904,7 @@ func _show_game_over(text: String) -> void:
 	turn_label.visible = false
 	roster_button.visible = false
 	money_button.visible = false
+	log_button.visible = false
 	info_card.show_message(text, "The city belongs to you." if text == "You won!"
 		else "Your Don has fallen and there was no Capo to take over." if lost_without_heir
 		else "Your gang has nobody left.")
@@ -2097,6 +2104,7 @@ func _show_turn() -> void:
 	end_turn_button.visible = current_gang.is_player
 	roster_button.visible = current_gang.is_player
 	money_button.visible = current_gang.is_player
+	log_button.visible = current_gang.is_player
 	menu_button.visible = current_gang.is_player
 	_update_info()
 
@@ -2108,6 +2116,7 @@ func _end_turn() -> void:
 	end_turn_button.visible = false
 	roster_button.visible = false
 	money_button.visible = false
+	log_button.visible = false
 	menu_button.visible = false
 	if _check_game_over():
 		ending_turn = false
