@@ -15,9 +15,15 @@ const DOOR_SPACE := 105.0      # bij de ingang staat niets
 const BODY := Vector2(12, 8)   # zoveel afstand houdt iemand van een meubel
 const CELL := 20.0
 const EMPTY_CHANCE := 0.12     # kans dat een plek leeg blijft
-# Een grote groep past niet in één keer door de deur en komt in golfjes binnen
-const CROWD := 5               # tot zoveel mensen komen ze gewoon samen binnen
+# Een grote groep past niet in één keer door de deur
+const CROWD := 5               # tot zoveel mensen komen ze vlot na elkaar binnen
 const CROWD_DELAY := 1.0       # seconden extra, keer hoeveel de wortel van de groep groter is
+const PAIR_CHANCE := 0.4       # zo vaak gaan er twee tegelijk door de deur
+const STANDING_SPACE := 66.0   # zoveel ruimte houdt een groepje dat staat te wachten rond zich
+# Hoe groot de groepjes zijn die in een zaak rondhangen, als [van, tot]. Elke regel komt even vaak voor.
+const GROUP_SIZES := [[1, 1], [1, 1], [2, 3], [2, 3], [4, 7]]
+const RANK_SPACE := Vector2(62, 62)   # afstand tussen wie in formatie staat
+const FRONT_SPACE := 270.0     # zo ver van de ingang staat de voorste rij
 const ROUTES_PER_FRAME := 4    # meer routes zoeken per beeld wordt te zwaar voor een telefoon
 
 # Een groepje is een lijst van [meubel, plek ten opzichte van het midden]
@@ -283,8 +289,31 @@ func random_spot() -> Vector2:
 		best = _spots.pick_random()
 	return best
 
-## Plekken verspreid over de hele zaak. De eerste ligt het verst van de ingang.
-func spread_out(count: int) -> Array[Vector2]:
+## Plekken in losse groepjes door de hele zaak, als {place, middle}: middle is het midden van het groepje.
+## De een staat alleen, anderen met een paar samen of in een grotere groep. De eerste staat in het
+## groepje dat het verst van de ingang is.
+func in_groups(count: int) -> Array[Dictionary]:
+	var sizes := _group_sizes(count)
+	var places: Array[Vector2] = []
+	var found: Array[Dictionary] = []
+	for middle in _spread_out(sizes.size()):
+		for place in _around(middle, sizes.pop_back(), places):
+			places.append(place)
+			found.append({"place": place, "middle": middle})
+	return found
+
+func _group_sizes(count: int) -> Array[int]:
+	var sizes: Array[int] = []
+	var left := count
+	while left > 0:
+		var limits: Array = GROUP_SIZES.pick_random()
+		sizes.append(mini(left, randi_range(limits[0], limits[1])))
+		left -= sizes[-1]
+	sizes.shuffle()
+	return sizes
+
+## Plekken die ver uit elkaar liggen. De eerste ligt het verst van de ingang.
+func _spread_out(count: int) -> Array[Vector2]:
 	var places: Array[Vector2] = []
 	for i in range(count):
 		var best := Vector2.ZERO
@@ -299,6 +328,43 @@ func spread_out(count: int) -> Array[Vector2]:
 				best = spot
 		places.append(best)
 	places.sort_custom(func(a, b): return a.distance_squared_to(door) > b.distance_squared_to(door))
+	return places
+
+## Plekken los bij elkaar rond een punt, de eerste in het midden. Bij taken staat al iemand.
+func _around(middle: Vector2, count: int, taken: Array[Vector2] = []) -> Array[Vector2]:
+	var order: Array = _spots.map(func(spot): return [spot.distance_to(middle) + randf() * 60 * _scale, spot])
+	order.sort_custom(func(a, b): return a[0] < b[0])
+	var places: Array[Vector2] = []
+	var space := STANDING_SPACE * _scale
+	while places.size() < count:
+		for entry in order:
+			if places.size() == count:
+				break
+			if (places + taken).all(func(other): return other.distance_to(entry[1]) >= space):
+				places.append(entry[1])
+		space *= 0.7   # past het niet, dan staan ze dichter op elkaar
+	return places
+
+## Rijen in het midden van de zaak, met het gezicht naar de ingang. De eerste plek is midden achteraan,
+## de laatste vooraan. Waar een meubel staat, blijft een gat in de rij.
+func in_formation(count: int) -> Array[Vector2]:
+	var gap := RANK_SPACE * _scale
+	var per_row := clampi(ceili(sqrt(count * 2.0)), 1, int(floor_rect.size.x * 0.9 / gap.x))
+	var front := door.y - FRONT_SPACE * _scale
+	var places: Array[Vector2] = []
+	var row := 0
+	while places.size() < count and front - row * gap.y > floor_rect.position.y:
+		var ranks: Array[Vector2] = []
+		for i in range(per_row):
+			var offset := ceili(i / 2.0) * (1 if i % 2 == 0 else -1)   # vanuit het midden naar buiten
+			var place := Vector2(door.x + (offset + 0.5 * (row % 2)) * gap.x, front - row * gap.y)
+			if floor_rect.has_point(place) and is_free(place):
+				ranks.append(place)
+		places.append_array(ranks.slice(0, count - places.size()))
+		row += 1
+	if places.size() < count:   # de zaak staat te vol voor nette rijen
+		places.append_array(_around(Vector2(door.x, front - row * gap.y / 2), count - places.size(), places))
+	places.sort_custom(func(a, b): return a.y + absf(a.x - door.x) * 0.1 < b.y + absf(b.x - door.x) * 0.1)
 	return places
 
 ## Plekken achter de bar, tussen de glazen en flessen. Leeg als er geen bar is.
@@ -318,26 +384,25 @@ func beds_in_reach(reach: float) -> Array[Furniture]:
 	beds.shuffle()
 	return beds
 
-## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan. Een kleine groep
-## loopt in rijen, een grote komt in golfjes van een paar mensen met steeds wat ruimte ertussen.
+## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan. Door de deur kunnen ze
+## maar met een of twee tegelijk, en niet mooi in de maat. Hoe groter de groep, hoe langer het duurt.
 func queue_outside(count: int, screen_bottom: float) -> Array[Vector2]:
-	var per_row := maxi(1, int(door_width / (46 * _scale)))
-	var most := per_row if count <= CROWD else mini(per_row, 2 + count / 12)
 	var rows: Array[int] = []
 	var left := count
 	while left > 0:
-		rows.append(mini(left, most if count <= CROWD else randi_range(1, most)))
+		rows.append(mini(left, 2 if randf() < PAIR_CHANCE else 1))
 		left -= rows[-1]
 	var row_gap := 50 * _scale
 	var delay := CROWD_DELAY * maxf(0, sqrt(count) - sqrt(CROWD))
 	var extra := maxf(0, delay * Unit.ENTER_SPEED - row_gap * rows.size()) / rows.size()
+	var side := maxf(0, door_width / 2 - 30 * _scale)
 	var places: Array[Vector2] = []
 	var y := screen_bottom + 100 * _scale
 	for in_row in rows:
-		var shift := randf_range(-0.5, 0.5) * (per_row - in_row)   # niet steeds midden in de deur
+		var x := randf_range(-side, side)
 		for i in range(in_row):
-			var x := (i + 0.5 - in_row / 2.0 + shift) * door_width / per_row
-			var behind := randf() * 0.4 * row_gap if count > CROWD else 0.0
-			places.append(Vector2(door.x + x, y + behind))
-		y += row_gap + extra * randf_range(0.3, 1.7)
+			# De tweede loopt schuin achter de eerste, aan de kant waar plaats is
+			var beside := -signf(x) * randf_range(44, 70) * _scale * i
+			places.append(Vector2(door.x + x + beside, y + i * randf_range(0.2, 0.6) * row_gap))
+		y += row_gap * randf_range(0.8, 1.5) + extra * randf_range(0.2, 1.8)
 	return places

@@ -226,11 +226,13 @@ func feet() -> Vector2:
 
 # ---------- Begin in een gebouw ----------
 
-## Een verdediger die nog niets doorheeft, en na het alarm zo lang nodig heeft om te reageren
-func relax(surprise: float) -> void:
+## Een verdediger die nog niets doorheeft, en na het alarm zo lang nodig heeft om te reageren.
+## Hij kijkt naar het midden van zijn groepje.
+func relax(surprise: float, middle_x: float) -> void:
 	_surprise = surprise
 	figure.guard = false
-	figure.look_towards([-100.0, 100.0].pick_random())
+	var to_middle := middle_x - position.x
+	figure.look_towards(to_middle if absf(to_middle) > 1 else [-100.0, 100.0].pick_random())
 
 ## Een patiënt ligt op zijn bed. Bedside is de plek ernaast, waar hij straks opstaat.
 func lie_in_bed(bedside: Vector2, too_weak: bool, surprise: float) -> void:
@@ -479,6 +481,8 @@ func _look_for_prop() -> void:
 	var reach := PROP_RANGE_HOLDING if _is_careful() else PROP_RANGE
 	if to_target > PROP_RANGE_FAR:
 		reach = PROP_RANGE_FAR
+	if battle.holds_formation(gang):
+		reach = GRAB_RANGE   # niet uit de rij lopen
 	var best_dist := maxf(GRAB_RANGE, minf(reach, to_target))
 	for prop in battle.props:
 		var dist := feet().distance_to(prop.position) / scale.x
@@ -564,6 +568,8 @@ func _choose_move(delta: float) -> Vector2:
 			return _make_room(delta) if _escape_goal != Vector2.INF else _step_around(to_target)
 		# Tussen twee klappen om de vijand heen draaien
 		return to_target.normalized().orthogonal() * _circle * member.agility * CIRCLE_SPEED
+	if battle.holds_formation(gang) and _distance_to(target) > WAIT_RANGE * scale.x:
+		return Vector2.ZERO
 	if _is_careful():
 		return _careful_move(delta)
 	if battle.waits_for_others(gang) and _distance_to(target) > WAIT_RANGE * scale.x:
