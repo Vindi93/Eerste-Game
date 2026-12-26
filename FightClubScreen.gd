@@ -178,7 +178,7 @@ func _add_team(new_team: bool) -> void:
 	box.add_child(_count)
 	_rows.clear()
 	for member in fit:
-		var row := Roster.make_row(member, player, true)
+		var row := Roster.make_row(member, player)
 		var button := Button.new()
 		button.flat = true
 		button.focus_mode = Control.FOCUS_NONE
