@@ -3,7 +3,7 @@ extends Room
 
 ## Een gevecht op straat: een weg met geparkeerde auto's en aan weerskanten een voetpad met
 ## lantaarnpalen en wat er zoal op straat staat. Net als in een gebouw staat alles in de weg. Er is
-## geen deur: de aanvallers komen van links, van rechts en van onderaan.
+## geen deur: de aanvallers komen samen van links, van rechts of van onderaan.
 ##
 ## Niets staat in vaste vakjes, anders lijkt het nep. Op willekeurige plekken komt een tafereel uit
 ## SCENES: een fietsenrek, een hoop vuilniszakken, of een hele tijd niets.
@@ -22,15 +22,9 @@ const FACADE := 46.0           # zo ver boven de vloer is dat, in het scherm
 # Hoe vaak een tafereel voorkomt, zie _scene()
 const SCENES := {"rack": 3, "bikes": 4, "fallen_bike": 1, "trash": 2, "trash_can": 1, "crates": 1}
 const EDGE := 50.0             # aan de zijkanten staat niets, daar komen de aanvallers binnen
-const STANDING_SPACE := 66.0   # zoveel ruimte houden de verdedigers rond zich
-const SQUAD := 3               # vanaf zoveel mensen per kant komt er een kant bij...
-const MOST_GATES := 5          # ...tot zoveel
-const LINE_SPACE := Vector2(46, 50)   # afstand tussen aanvallers naast en achter elkaar
-
-# Het ene groepje komt wat later dan het andere, hoe groter hoe later. Kwamen ze allemaal tegelijk,
-# dan won een grote aanvallende bende bijna altijd.
-const SQUAD_DELAY := 40.0
-const SMALL_GANG := 8          # tot zoveel mensen komen ze wel tegelijk
+const FLANK_FROM := 6          # vanaf zoveel aanvallers komen er soms een paar van een andere kant...
+const MOST_FLANKERS := 0.25    # ...hoogstens dit deel
+const LINE_SPACE := Vector2(52, 66)   # afstand tussen aanvallers naast en achter elkaar
 
 var road: Rect2
 
@@ -161,38 +155,27 @@ func way_in(outside: Vector2) -> Vector2:
 
 ## Plekken los bij elkaar rond het midden van de straat, de eerste in het midden
 func around_middle(count: int) -> Array[Vector2]:
-	var middle := road.get_center()
-	var order: Array = _spots.map(func(spot): return [spot.distance_to(middle) + randf() * 60 * _scale, spot])
-	order.sort_custom(func(a, b): return a[0] < b[0])
-	var places: Array[Vector2] = []
-	var space := STANDING_SPACE * _scale
-	while places.size() < count:
-		for entry in order:
-			if places.size() == count:
-				break
-			if places.all(func(other): return other.distance_to(entry[1]) >= space):
-				places.append(entry[1])
-		space *= 0.7   # past het niet, dan staan ze dichter op elkaar
-	return places
+	return _around(road.get_center(), count)
 
 ## Waar de aanvallers buiten beeld klaarstaan en welke kant ze op lopen, als {place, way}.
-## Ze zijn verdeeld in groepjes die samen aankomen. De laatste staat achteraan.
+## Bijna iedereen komt samen uit één richting. Van een grotere bende komen er soms een paar van een
+## andere kant. De laatste staat achteraan in de grote groep.
 func ways_in(count: int) -> Array[Dictionary]:
 	var gates := _gates()
-	var used := clampi(count / SQUAD, 1, MOST_GATES)
-	var delays: Array = gates.map(func(_gate): return randf() * SQUAD_DELAY * maxf(0, count - SMALL_GANG) / used * _scale)
+	var flankers := roundi(count * randf_range(0, MOST_FLANKERS)) if count >= FLANK_FROM else 0
+	return _line_up(gates[1], flankers) + _line_up(gates[0], count - flankers)
+
+## Een losse groep achter elkaar bij deze kant van het beeld
+func _line_up(gate: Dictionary, count: int) -> Array[Dictionary]:
 	var starts: Array[Dictionary] = []
+	var way: Vector2 = gate.way
+	var across := clampi(ceili(sqrt(count)), 1, maxi(1, int(gate.width / (LINE_SPACE.x * _scale))))
 	for i in range(count):
-		var gate: Dictionary = gates[i % used]
-		var in_squad := i / used
-		var squad := count / used + (1 if i % used < count % used else 0)
-		var across := maxi(1, mini(int(gate.width / (LINE_SPACE.x * _scale)), ceili(sqrt(squad))))
-		var row := in_squad / across
-		var in_row := mini(across, squad - row * across)
-		var side := (in_squad % across - (in_row - 1) / 2.0) * LINE_SPACE.x * _scale
-		var way: Vector2 = gate.way
-		var place: Vector2 = gate.place - way * ((60 + row * LINE_SPACE.y + randf() * 20) * _scale + delays[i % used])
-		place += way.orthogonal() * side
+		var row := i / across
+		var in_row := mini(across, count - row * across)
+		var side := (i % across - (in_row - 1) / 2.0 + randf_range(-0.25, 0.25)) * LINE_SPACE.x
+		var place: Vector2 = gate.place - way * (60 + row * LINE_SPACE.y + randf() * 30) * _scale
+		place += way.orthogonal() * side * _scale
 		if way == Vector2.UP:
 			place.x = _open_edge(place.x)
 		starts.append({"place": place, "way": way})
@@ -206,17 +189,13 @@ func _open_edge(x: float) -> float:
 			return other
 	return x
 
-## De plekken waar een groepje binnenkomt, in de volgorde waarin ze gebruikt worden: eerst van
-## twee kanten tegenover elkaar, dan ook van onderaan en schuin
+## De kanten waar ze vandaan kunnen komen, in willekeurige volgorde
 func _gates() -> Array[Dictionary]:
-	var side: float = [-1.0, 1.0].pick_random()
 	var middle := floor_rect.get_center()
-	var gates: Array[Dictionary] = []
-	for gate in [[side, 0.0], [-side, 0.0], [0.0, 0.0], [side, -1.0], [-side, 1.0], [-side, -1.0], [side, 1.0]]:
-		if gate[0] == 0:
-			gates.append({"place": Vector2(middle.x, floor_rect.end.y), "way": Vector2.UP, "width": floor_rect.size.x * 0.5})
-			continue
-		var y: float = middle.y + gate[1] * floor_rect.size.y * 0.33
-		gates.append({"place": Vector2(middle.x + gate[0] * floor_rect.size.x / 2, y), "way": Vector2(-gate[0], 0),
-			"width": floor_rect.size.y * 0.28})
+	var gates: Array[Dictionary] = [
+		{"place": Vector2(floor_rect.position.x, middle.y), "way": Vector2.RIGHT, "width": floor_rect.size.y * 0.7},
+		{"place": Vector2(floor_rect.end.x, middle.y), "way": Vector2.LEFT, "width": floor_rect.size.y * 0.7},
+		{"place": Vector2(middle.x, floor_rect.end.y), "way": Vector2.UP, "width": floor_rect.size.x * 0.8},
+	]
+	gates.shuffle()
 	return gates
