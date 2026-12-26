@@ -49,7 +49,7 @@ const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een over
 const MOST_NAMES := 5
 const MAX_CAGE_SCALE := 1.8    # een duel in de fight club staat groot in beeld
 
-const SPEEDS: Array[int] = [1, 2, 4]
+const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 4.0]
 const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
 # aan het verloop, en schiet niemand in één keer ergens doorheen.
@@ -58,7 +58,7 @@ const MAX_STEPS := 12          # per beeld. Haalt een telefoon dat niet, dan gaa
 
 const SKIP_BUDGET := 12         # zoveel milliseconden per beeld rekent een overgeslagen gevecht
 
-static var speed := 1          # blijft staan voor het volgende gevecht
+static var speed := 1.0        # blijft staan voor het volgende gevecht
 
 var attacker_gang: Gang
 var defender_gang: Gang
@@ -126,7 +126,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	var in_cage := place == Building.FIGHT_CLUB
 	_build_arena(place)
 	if not skipped:
-		Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo even snel mee
+		Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo mee
 
 	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
 	if in_cage:
@@ -402,7 +402,7 @@ func _add_speed_bar() -> void:
 	var group := ButtonGroup.new()
 	for value in SPEEDS:
 		var button := Button.new()
-		button.text = "%dx" % value
+		button.text = ("%.1f" % value).trim_suffix(".0") + "x"
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = value == speed
@@ -453,7 +453,7 @@ func _make_sound_button() -> Button:
 		button.queue_redraw())
 	return button
 
-func _set_speed(value: int) -> void:
+func _set_speed(value: float) -> void:
 	speed = value
 	Engine.time_scale = value
 

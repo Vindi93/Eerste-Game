@@ -148,7 +148,7 @@ func _fill() -> void:
 	_add_point(box, "Someone who feels death coming, below %d%% health, can also fly into a rage instead of backing off. That chance comes once per battle and is %d%%." % [
 		roundi(Unit.LAST_STAND_HEALTH * 100), roundi(Unit.LAST_STAND_CHANCE * 100)])
 	_add_point(box, "Rage does not add up with the revenge of the Mexican Cartels. Only the strongest of the two counts.")
-	_add_text(box, "Tap 1x, 2x or 4x at the bottom to speed up the battle. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
+	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
 	_add_text(box, "Tick Skip fights of other gangs on the map if you only want to watch your own battles. The other gangs still fight by the same rules, and you see on the map who won.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
@@ -161,7 +161,7 @@ func _fill() -> void:
 	_add_point(box, "Choose when it ends. Until %d%% health means nobody dies: whoever drops that low is out. To the death means that whoever falls is gone for good. You decide this for every fight you are in, also when another gang challenges you." % roundi(FightClub.KNOCKOUT * 100))
 	_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
 	_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
-	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. A fight until %d%% health gives half the experience of a fight to the death." % [FightClub.WIN_AURA, FightClub.LEADER_AURA, roundi(FightClub.KNOCKOUT * 100)])
+	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. Everyone on the losing side loses %d aura, or %d in a fight between leaders. A fight until %d%% health gives half the experience of a fight to the death." % [FightClub.WIN_AURA, FightClub.LEADER_AURA, FightClub.LOSE_AURA, FightClub.LEADER_LOSE_AURA, roundi(FightClub.KNOCKOUT * 100)])
 	_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their villa is in danger." % FightClub.AI_CAREFUL_UNTIL)
 	_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
@@ -197,7 +197,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"defense": 14}), "Defense: how much damage they block. A bulletproof vest means a defense of 12 or more.")
 	_add_row(box, _make_figure({}), "Agility: how often they dodge. Every point is a %d%% chance to avoid a hit, up to %d%%." % [roundi(GangMember.DODGE_PER_AGILITY * 100), roundi(GangMember.MAX_DODGE * 100)])
 	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while outnumbered. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
-	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
+	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. With enough aura they get a star next to their name.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
 	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded, in a hospital bed or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
@@ -214,7 +214,7 @@ func _fill() -> void:
 		GangMember.AVERAGE_CHARISMA, roundi(GangMember.RECRUIT_DISCOUNT * 100), roundi(GangMember.MAX_RECRUIT_DISCOUNT * 100)])
 	_add_text(box, "With enough aura, people get a reputation. Enemies are impressed and hit them softer:")
 	for step in GangMember.REPUTATIONS:
-		_add_row(box, _make_figure({"aura": step.aura}), "%s: from %d aura. Enemies do %d%% less damage to them." % [
+		_add_row(box, _make_figure_with_star(step), "%s: from %d aura. Enemies do %d%% less damage to them." % [
 			step.title, step.aura, roundi(step.softer * 100)])
 	_add_text(box, "This is how you gain aura:")
 	_add_point(box, "Beat someone of a higher rank: %d for every rank above you. A Runner who beats a Don gains %d." % [
@@ -391,6 +391,14 @@ func _make_figure(values: Dictionary, color := PLAYER_COLOR, type := "") -> Cont
 	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
 	figure.show_member(member, color, type)
 	portrait.add_child(figure)
+	return portrait
+
+## Een voorbeeldpersonage met de ster van deze trede uit GangMember.REPUTATIONS in de hoek
+func _make_figure_with_star(step: Dictionary) -> Control:
+	var portrait := _make_figure({"aura": step.aura})
+	var star := Node2D.new()
+	star.draw.connect(func(): Figure.draw_star(star, Vector2(16, 18), 10, step.color))
+	portrait.add_child(star)
 	return portrait
 
 ## Een voorbeeldpersonage met de vlammen van rage, helemaal in beeld omdat ze rond de voeten zitten

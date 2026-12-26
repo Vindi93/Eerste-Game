@@ -13,6 +13,8 @@ const REST := 3                # beurten voor een bende weer mag uitdagen, en we
 const TRUCE_TURNS := 5
 const WIN_AURA := 2            # voor elke winnaar die nog staat...
 const LEADER_AURA := 4         # ...en voor de winnaar van een duel tussen leiders
+const LOSE_AURA := 1           # kost verliezen iedereen die meedeed...
+const LEADER_LOSE_AURA := 2    # ...en de verliezer van een duel tussen leiders
 const REFUSE_AURA := 2         # kost weigeren de Don
 const GUARDS := 3              # zoveel winnaars bewaken hoogstens een gewonnen gebouw
 const MONEY := [50, 100, 250]
@@ -229,8 +231,7 @@ func _refuse(deal: Deal) -> int:
 	var lost := 0
 	for m in map._members_of(deal.opponent):
 		if m.is_don:
-			lost = mini(REFUSE_AURA, m.aura)
-			m.aura -= lost
+			lost = m.lose_aura(REFUSE_AURA)
 	map.event_log.club_refused(deal.challenger, deal.opponent, lost)
 	return lost
 
@@ -387,6 +388,10 @@ func _settle(deal: Deal, winner: Gang, standing: Array[GangMember], killers := {
 	var aura := LEADER_AURA if deal.leaders else WIN_AURA
 	for m in standing:
 		m.gain_aura(aura)
+	var lost_aura := 0   # het meeste dat iemand kwijtraakt, wie bijna niets heeft verliest minder
+	for m in deal.teams[loser]:
+		if m.health > 0:
+			lost_aura = maxi(lost_aura, m.lose_aura(LEADER_LOSE_AURA if deal.leaders else LOSE_AURA))
 
 	var prize := prize_text(deal, winner)
 	match deal.stake:
@@ -408,6 +413,8 @@ func _settle(deal: Deal, winner: Gang, standing: Array[GangMember], killers := {
 		if winner.is_player:
 			text += "\n%s still standing gains %d aura." % ["Everyone" if deal.size > 1 else "Your fighter", aura] if deal.size > 1 \
 				else "\n%s gains %d aura." % [standing[0].first_name, aura]
+		elif lost_aura > 0:
+			text += "\n%s %d aura." % ["Your fighters lose" if deal.size > 1 else "Your fighter loses", lost_aura]
 		map._notify(text)
 	for gang in [loser, winner]:
 		map._appoint_new_don(gang)
