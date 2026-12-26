@@ -89,6 +89,8 @@ var _gritty: GrittyLook = null   # alleen in die stijl
 var _attack := "punch"          # hoe de laatste klap eruitziet, alleen in die stijl
 var _outfit := ""   # gangtype met eigen kleding, "" = gewone trui
 var _facing := 1.0
+var facing: float:   # 1 = naar rechts, -1 = naar links
+	get: return _facing
 
 # Vaste onderdelen, één keer uitgerekend omdat ze niet veranderen
 var _half: float

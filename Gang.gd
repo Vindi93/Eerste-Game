@@ -8,6 +8,7 @@ extends Resource
 @export var money: int = 100
 @export var members: Array[GangMember] = []
 @export var base_position: Vector2i
+var is_defeated := false    # voor de vermelding in EventLog, die komt er maar één keer
 # Afspraken uit de fight club, zie FightClub
 var challenge_wait := 0     # beurten tot deze bende weer iemand mag uitdagen
 var challenged_wait := 0    # beurten tot deze bende weer uitgedaagd mag worden

@@ -174,7 +174,7 @@ func open() -> void:
 	map.unsaved = true
 	_start_rest(deal)
 	if randf() >= accept_chance(deal):
-		map._notify("%s refuse to fight.\nTheir Don loses %d aura." % [deal.opponent.name_with_the.capitalize(), _lose_face(deal.opponent)])
+		map._notify("%s refuse to fight.\nTheir Don loses %d aura." % [deal.opponent.name_with_the.capitalize(), _refuse(deal)])
 		return
 	await _fight(deal)
 
@@ -224,14 +224,15 @@ func _start_rest(deal: Deal) -> void:
 	deal.challenger.challenge_wait = REST
 	deal.opponent.challenged_wait = REST
 
-## Weigeren kost de Don aanzien. Geeft terug hoeveel.
-func _lose_face(gang: Gang) -> int:
-	for m in map._members_of(gang):
+## De uitgedaagde bende weigert. Dat kost de Don aanzien, geeft terug hoeveel.
+func _refuse(deal: Deal) -> int:
+	var lost := 0
+	for m in map._members_of(deal.opponent):
 		if m.is_don:
-			var lost := mini(REFUSE_AURA, m.aura)
+			lost = mini(REFUSE_AURA, m.aura)
 			m.aura -= lost
-			return lost
-	return 0
+	map.event_log.club_refused(deal.challenger, deal.opponent, lost)
+	return lost
 
 # ---------- De computer daagt uit ----------
 
@@ -249,7 +250,7 @@ func ai_turn(gang: Gang) -> void:
 	elif randf() < accept_chance(deal):
 		_simulate(deal)
 	else:
-		_lose_face(deal.opponent)
+		_refuse(deal)
 		_show_club_news("%s refuse!" % deal.opponent.name_with_the.capitalize())
 
 ## Een uitdaging waar de computer kans in ziet, of null
@@ -304,7 +305,7 @@ func _challenge_player(deal: Deal) -> void:
 	if agreed:
 		await _fight(deal)
 	else:
-		_lose_face(player)
+		_refuse(deal)
 
 # ---------- Het gevecht ----------
 
@@ -314,7 +315,7 @@ func _fight(deal: Deal) -> void:
 	var attackers: Array[GangMember] = deal.teams[deal.challenger]
 	var defenders: Array[GangMember] = deal.teams[deal.opponent]
 	var weapons := _take_weapons(attackers + defenders)
-	var battle: Battle = preload("res://Battle.tscn").instantiate()
+	var battle: Battle = load("res://Battle.tscn").instantiate()
 	map.get_parent().add_child(battle)
 	battle.title_space = map.money_badge.space()
 	battle.knockout = 0.0 if deal.deadly else KNOCKOUT
@@ -323,7 +324,8 @@ func _fight(deal: Deal) -> void:
 	_give_weapons(weapons)
 	map.visible = true
 	map.in_battle = false
-	_settle(deal, result[0], result[1] if result[0] == deal.challenger else result[2])
+	_settle(deal, result[0], result[1] if result[0] == deal.challenger else result[2], battle.killers,
+		battle.recording.save(map.city_seed) if battle.recording else "")
 	map._check_game_over()
 
 ## Twee computerbendes vechten zonder dat de speler hoeft te kijken
@@ -373,8 +375,10 @@ func _show_club_news(text: String) -> void:
 	map._show_news({place().position: text})
 
 ## Verwerkt de uitslag: doden, aanzien en de inzet. standing zijn de winnaars die nog overeind staan.
-func _settle(deal: Deal, winner: Gang, standing: Array[GangMember]) -> void:
+## killers en replay zijn er alleen als het gevecht echt is uitgespeeld.
+func _settle(deal: Deal, winner: Gang, standing: Array[GangMember], killers := {}, replay := "") -> void:
 	var loser := deal.other(winner)
+	map.event_log.club_fight(deal, winner, killers, replay)
 	for gang in deal.teams:
 		for m in deal.teams[gang]:
 			m.has_moved = true

@@ -57,8 +57,9 @@ const RANK_LOYALTY := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDER
 const DON_START_LEVEL := 5
 const HEIR_RANK := Rank.CAPO   # vanaf deze rang kan iemand een gevallen Don opvolgen
 
-const FIGHT_XP := 20            # voor iedereen die een gevecht overleeft, ook zonder kill
-const DAMAGE_PER_XP := 5       # zoveel schade, uitgedeeld of geïncasseerd, is 1 ervaring
+const XP_PER_LEVEL := 50       # het volgende level kost zoveel keer het level dat iemand nu heeft
+const FIGHT_XP := 40            # voor iedereen die een gevecht overleeft, ook zonder kill
+const DAMAGE_PER_XP := 4       # zoveel schade, uitgedeeld of geïncasseerd, is 1 ervaring
 const MIN_ODDS := 0.1          # in een grote overmacht levert een gevecht hoogstens zoveel minder op...
 const MAX_ODDS := 2.0          # ...en tegen een overmacht hoogstens zoveel meer
 const KNOCKOUT_XP := 0.5       # een gevecht dat niet tot de dood is, levert de helft op
@@ -101,6 +102,7 @@ const MAX_DODGE := 0.5
 @export var weapon: String = ""   # zie Weapon, leeg = blote vuisten
 @export var look: Dictionary = {}
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
+@export var turned_from: String = ""   # type van de bende waar het uit overliep (zie GangType), leeg = nooit overgelopen
 @export var training: int = 0     # beurten in de gym sinds de laatste verbetering
 @export var trained: int = 0      # verbeteringen die in de gym zijn gehaald
 @export var cred: int = 0
@@ -112,6 +114,9 @@ var first_name: String:
 
 var is_woman: bool:
 	get: return first_name in WOMEN_NAMES
+
+var is_turncoat: bool:
+	get: return turned_from != ""
 
 ## Of het volgende lid van een bende een vrouw wordt. Dat kan alleen als er daarna nog steeds
 ## hoogstens 1 op de MEMBERS_PER_WOMAN een vrouw is, en ook dan is het toeval.
@@ -288,7 +293,7 @@ func recruit_discount() -> float:
 # ---------- Ervaring en levels ----------
 
 func xp_for_next_level() -> int:
-	return level * 100
+	return level * XP_PER_LEVEL
 
 ## Ervaring voor wie dit personage verslaat. Een hoger level of hogere rang levert meer op.
 func xp_reward() -> int:
@@ -356,7 +361,7 @@ func _level_up() -> void:
 
 ## Alle ervaring van dit personage bij elkaar, ook die van eerdere levels
 func total_xp() -> int:
-	return xp + 50 * level * (level - 1)
+	return xp + XP_PER_LEVEL * level * (level - 1) / 2
 
 func xp_text() -> String:
 	return "max level" if level >= MAX_LEVEL else "%d/%d" % [xp, xp_for_next_level()]
@@ -410,6 +415,7 @@ func to_save_data() -> Dictionary:
 		"training": training,
 		"trained": trained,
 		"weapon": weapon,
+		"turned_from": turned_from,
 		"look": look,
 		"moved": has_moved,
 	}
@@ -442,6 +448,7 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	m.training = int(data.get("training", 0))
 	m.trained = int(data.get("trained", 0))
 	m.weapon = data.get("weapon", "")
+	m.turned_from = data.get("turned_from", "")   # wie eerder overliep, is niet meer te herkennen
 	for key in data.look:
 		m.look[key] = int(data.look[key])
 	m.has_moved = data.moved

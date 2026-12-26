@@ -199,7 +199,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
-	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, or who is armed, unarmed, wounded or ready to upgrade. The labels below a name show what that person needs.")
+	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded or ready to upgrade, or who came over from another gang. Such a turncoat also has the name of their old gang below their own name. The labels below a name show what that person needs.")
 
 	var rookie := GangMember.new()
 	var talker := GangMember.new()
@@ -237,7 +237,7 @@ func _fill() -> void:
 	_add_point(box, "1 XP for every %d damage you do, and for every %d damage you take." % [GangMember.DAMAGE_PER_XP, GangMember.DAMAGE_PER_XP])
 	_add_point(box, "%d XP for beating a level 1 Runner, for whoever lands the final blow. Enemies with a higher level or rank give more." % rookie.xp_reward())
 	_add_text(box, "The numbers matter. All XP is divided by how far you outnumber the enemy: in a 3 against 1 everyone gets a third, in a 5 against 1 a fifth, but never less than a %dth. Whoever is outnumbered gets more, up to %d times as much." % [roundi(1 / GangMember.MIN_ODDS), roundi(GangMember.MAX_ODDS)])
-	_add_text(box, "Level 2 takes %d XP, and each next level takes 100 more than the one before. The highest level is %d." % [rookie.xp_for_next_level(), GangMember.MAX_LEVEL])
+	_add_text(box, "Level 2 takes %d XP, and each next level takes %d more than the one before. The highest level is %d." % [rookie.xp_for_next_level(), GangMember.XP_PER_LEVEL, GangMember.MAX_LEVEL])
 	_add_text(box, "Every level adds some health and 1 point of strength, speed, defense or agility, most often in what that person is already good at.")
 
 	box = _add_section("Ranks")
@@ -255,6 +255,10 @@ func _fill() -> void:
 	_add_text(box, "If a Don falls, the Underboss takes over and gets the Don's bonuses. Without an Underboss, the Capo with the most aura takes over, and a Soldier becomes Capo in their place. The same happens if an Underboss takes over and there is no Capo left. Without Soldiers, a Runner of level %d or higher can become Capo." % GangMember.RANK_LEVELS[GangMember.Rank.SOLDIER])
 	_add_text(box, "Without an Underboss or Capo, nobody can take over. The gang falls apart: everyone leaves and all its blocks become free. This counts for rivals and for you, so always keep a Capo alive.")
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
+
+	box = _add_section("The event log")
+	_add_text(box, "Tap Menu and then Event log to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
+	_add_text(box, "A fight with %d or more people is a big fight. You can watch it again with Watch replay, also if it was between rival gangs and you skipped it. The last %d replays of each game are kept." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY])
 
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")

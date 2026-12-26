@@ -73,6 +73,7 @@ const SQUEEZE_TIME := 1.0         # zo lang loopt hij daarna dwars door zijn vri
 const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
 const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
 
+var number := 0                   # vast nummer binnen dit gevecht, voor de opname
 var member: GangMember
 var gang: Gang
 var battle: Battle
@@ -133,7 +134,7 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	figure.animated = not battle.skipped
 	figure.frame_time = battle.figure_frame_time()
 	figure.guard = true
-	figure.look_towards(get_viewport_rect().size.x / 2 - position.x)
+	figure.look_towards(battle.screen.x / 2 - position.x)
 	var size := (DON_SCALE if member.is_don else 1.0) * (GIANT_SCALE if member.has_perk(Perk.GIANT) else 1.0)
 	# Groter, met de voeten op dezelfde hoogte
 	figure.scale = Vector2.ONE * size
@@ -163,7 +164,7 @@ func step(delta: float) -> void:
 	if _revenge_left > 0:
 		_revenge_left -= delta
 		if _revenge_left <= 0:
-			figure.modulate = Color.WHITE
+			show_revenge(false)
 	if _rage > 0:
 		_rage_left -= delta
 		if _rage_left <= 0:
@@ -226,7 +227,7 @@ func _enter(delta: float) -> void:
 	if battle.room.floor_rect.has_point(feet()) and battle.room.is_free(feet()):
 		inside = true
 		if battle.comes_as_crowd() and randf() < STUMBLE_CHANCE:
-			figure.take_hit()
+			show_stumble()
 			_knock = Vector2.UP.rotated(randf_range(-1, 1)) * STUMBLE_SPEED
 			attack_cooldown = STUMBLE_TIME
 		battle.has_entered(self)
@@ -462,7 +463,7 @@ func _set_wanted(prop: Prop) -> void:
 func _hold(prop: Prop) -> void:
 	_held = prop
 	_will_throw = prop != null and Prop.is_throwable(prop.type) and (randf() < THROW_CHANCE or not _is_good_club(prop.type))
-	figure.held = prop.type if prop else ""
+	show_held(prop.type if prop else "")
 
 func _pick_up() -> void:
 	var prop := _wanted
@@ -471,8 +472,8 @@ func _pick_up() -> void:
 	_hold(prop)
 
 func _throw() -> void:
-	figure.punch()
-	Sound.play("throw")
+	show_punch()
+	battle.play_sound("throw")
 	var prop := _held
 	_hold(null)
 	battle.throw_prop(prop, self, target)
@@ -665,11 +666,11 @@ func _damage_taken() -> float:
 	return factor
 
 func _attack(enemy: Unit) -> void:
-	figure.punch()
+	show_punch()
 	if randf() < enemy.member.dodge_chance():
 		enemy.dodge(position)
 		return
-	Sound.hit(_held.type if _is_swinging() else member.weapon)
+	battle.play_hit(_held.type if _is_swinging() else member.weapon)
 	if member.has_perk(Perk.LOYAL_DOG) and enemy.target != null and _is_distracted(enemy):
 		shout("Leave my friend!")
 	elif member.has_perk(Perk.RECKLESS):
@@ -699,9 +700,11 @@ func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 	battle.count_damage(member, enemy.member, enemy.take_damage(damage))
 	if enemy.is_alive:
 		enemy.knock_back(from, power)
-		Sound.play("grunt", enemy.voice_pitch())
-	elif is_alive:   # een worp kan nog raak zijn nadat de werper viel
-		_register_kill(enemy)
+		battle.play_sound("grunt", enemy.voice_pitch())
+	else:
+		battle.killers[enemy.member] = member
+		if is_alive:   # een worp kan nog raak zijn nadat de werper viel
+			_register_kill(enemy)
 
 func _register_kill(enemy: Unit) -> void:
 	_streak += 1
@@ -713,9 +716,9 @@ func _register_kill(enemy: Unit) -> void:
 	if levels > 0:
 		news.append("Level %d!" % member.level)
 		if gang.is_player:
-			Sound.play("level")
-		_update_name()
-		_update_hp()
+			battle.play_sound("level")
+	if levels > 0 or member.aura > aura:
+		show_growth()
 	if member.aura > aura:
 		news.append("+%d aura" % (member.aura - aura))
 	if member.reputation > reputation:
@@ -723,7 +726,7 @@ func _register_kill(enemy: Unit) -> void:
 	if is_alive and randf() < RAGE_CHANCE[mini(_streak, RAGE_CHANCE.size()) - 1]:
 		_fly_into_rage(news)
 	elif not news.is_empty():
-		_float_text("\n".join(news), Color("ffd76a"), 20)
+		show_text("\n".join(news), Color("ffd76a"), 20)
 
 # ---------- Rage ----------
 
@@ -733,13 +736,14 @@ func _fly_into_rage(news: Array[String] = []) -> void:
 	_rage = mini(_rage + 1, RAGE_DAMAGE.size())
 	_rage_left = RAGE_TIME
 	_fall_back_left = 0
-	_flame.burn(_rage)
-	Sound.play("shout", voice_pitch() * 0.8)
-	_float_text("\n".join(["RAGE" + "!".repeat(_rage)] + news), Color("ff8a3d"), 20 + 3 * _rage)
+	show_rage(_rage)
+	battle.play_sound("shout", voice_pitch() * 0.8)
+	show_text("\n".join(["RAGE" + "!".repeat(_rage)] + news), Color("ff8a3d"), 20 + 3 * _rage)
 
 func _calm_down() -> void:
-	_rage = 0
-	_flame.hide()
+	if _rage > 0:
+		_rage = 0
+		show_rage(0)
 
 func _rage_bonus(steps: Array) -> float:
 	return steps[_rage - 1] if _rage > 0 else 0.0
@@ -753,15 +757,16 @@ func _life_left() -> float:
 func shout(text: String) -> void:
 	if not _has_shouted and battle.may_shout():
 		_has_shouted = true
-		Sound.play("shout", voice_pitch())
-		_float_text(text, Color.WHITE, 17)
+		battle.play_sound("shout", voice_pitch())
+		show_text(text, Color.WHITE, 17)
 
 ## Hoe hoog deze stem klinkt
 func voice_pitch() -> float:
 	return 1.3 if member.is_woman else 0.88 if member.has_perk(Perk.GIANT) else 1.0
 
 ## Tekst die boven het hoofd omhoog zweeft
-func _float_text(text: String, color: Color, font_size: int) -> void:
+func show_text(text: String, color: Color, font_size: int) -> void:
+	battle.note(BattleRecording.Event.TEXT, [number, text, color, font_size])
 	if battle.skipped:
 		return
 	var label := Label.new()
@@ -770,7 +775,7 @@ func _float_text(text: String, color: Color, font_size: int) -> void:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	label.size = Vector2(160, 75)
 	var edge := 80.0 + 4 / scale.x   # aan de zijkant van het scherm schuift de tekst naar binnen
-	var middle := clampf(0, edge - position.x / scale.x, (get_viewport_rect().size.x - position.x) / scale.x - edge)
+	var middle := clampf(0, edge - position.x / scale.x, (battle.screen.x - position.x) / scale.x - edge)
 	label.position = Vector2(middle - 80, -113)
 	label.z_index = 2
 	label.add_theme_font_size_override("font_size", font_size)
@@ -791,13 +796,12 @@ func _update_name() -> void:
 
 ## Geeft terug hoeveel levenspunten het echt kostte
 func take_damage(amount: int) -> int:
-	var before := member.health
-	member.health = maxi(battle.limit_of(member), before - amount)
-	var lost := before - member.health
+	var health := maxi(battle.limit_of(member), member.health - amount)
+	var lost := member.health - health
 	if _surprise > 0:   # wie geraakt wordt, is meteen wakker
 		_surprise = 0
 		figure.guard = true
-	_update_hp()
+	show_health(health)
 	if not is_alive:
 		_set_target(null)
 		_set_wanted(null)
@@ -807,9 +811,7 @@ func take_damage(amount: int) -> int:
 			battle.drop_prop(prop, position + Vector2(0, Figure.FEET * scale.y))
 		_calm_down()
 		battle.call_for_revenge(self)
-		_fall_down()
 		return lost
-	figure.take_hit()
 	if not _has_feared_death and _life_left() < LAST_STAND_HEALTH:
 		_has_feared_death = true
 		if randf() < LAST_STAND_CHANCE:
@@ -828,22 +830,19 @@ func seek_revenge(fallen: Unit) -> void:
 	if not inside or _distance_to(fallen) > REVENGE_RANGE * scale.x:
 		return
 	_revenge_left = GangType.REVENGE_TIME
-	figure.modulate = REVENGE_TINT
+	show_revenge(true)
 	shout("You will pay for %s!" % fallen.member.first_name)
 
 func _wants_to_fall_back() -> bool:
 	return member.loyalty < NEVER_BACKS_OFF and not member.has_perk(Perk.RECKLESS) and not battle.is_holding(gang) and not _alone
 
 func dodge(from: Vector2) -> void:
-	figure.dodge()
-	Sound.play("swing")
+	show_dodge()
 	_knock += (position - from).normalized().orthogonal() * _circle * 90 * scale.x
 
 ## Bij een harde klap vliegen er een paar druppels bloed weg
 func bleed(from: Vector2, damage: int) -> void:
-	if battle.skipped:
-		return
-	battle.blood.splash(feet(), (position - from).normalized(), float(damage) / member.max_health)
+	show_blood((position - from).normalized(), float(damage) / member.max_health)
 
 ## Een harde klap duwt iemand een stukje weg
 func knock_back(from: Vector2, power: int) -> void:
@@ -874,6 +873,59 @@ func celebrate() -> void:
 	figure.modulate = Color.WHITE
 	_calm_down()
 	figure.cheer()
+
+# ---------- Wat er te zien is ----------
+
+# Deze functies veranderen niets aan het verloop van het gevecht. BattleReplay roept ze ook aan.
+
+func show_punch() -> void:
+	battle.note(BattleRecording.Event.PUNCH, [number])
+	figure.punch()
+
+func show_dodge() -> void:
+	battle.note(BattleRecording.Event.DODGE, [number])
+	figure.dodge()
+	Sound.play("swing")
+
+func show_stumble() -> void:
+	battle.note(BattleRecording.Event.STUMBLE, [number])
+	figure.take_hit()
+
+## Er kwam een klap aan, dit is wat er over is
+func show_health(health: int) -> void:
+	battle.note(BattleRecording.Event.HEALTH, [number, health])
+	member.health = health
+	_update_hp()
+	if is_alive:
+		figure.take_hit()
+	else:
+		_fall_down()
+
+func show_blood(direction: Vector2, part: float) -> void:
+	battle.note(BattleRecording.Event.BLEED, [number, direction, part])
+	if not battle.skipped:
+		battle.blood.splash(feet(), direction, part)
+
+## Er kwam een level of aura bij
+func show_growth() -> void:
+	battle.note(BattleRecording.Event.GROW, [number, member.level, member.max_health, member.health, member.aura])
+	_update_name()
+	_update_hp()
+
+func show_held(type: String) -> void:
+	battle.note(BattleRecording.Event.HOLD, [number, type])
+	figure.held = type
+
+func show_rage(step_nr: int) -> void:
+	battle.note(BattleRecording.Event.RAGE, [number, step_nr])
+	if step_nr > 0:
+		_flame.burn(step_nr)
+	else:
+		_flame.hide()
+
+func show_revenge(on: bool) -> void:
+	battle.note(BattleRecording.Event.REVENGE, [number, on])
+	figure.modulate = REVENGE_TINT if on else Color.WHITE
 
 func _update_hp() -> void:
 	var ratio := member.health_ratio()
