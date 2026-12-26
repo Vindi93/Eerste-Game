@@ -73,7 +73,6 @@ const PUNCH_TIME := 0.32
 const HIT_TIME := 0.3
 const DODGE_TIME := 0.35
 const FALL_TIME := 0.4
-const BURST_TIME := 0.22
 const GRITTY_HITS := ["punch", "hook", "kick"]   # klappen zonder slagwapen
 const WALK_FRAMES := 6
 
@@ -114,7 +113,6 @@ var _hit_time := INF
 var _dodge_time := INF
 var _fall_time := INF
 var _cheering := false
-var _burst := Node2D.new()
 
 var _walk: float
 var _punch: float
@@ -124,9 +122,6 @@ var _fall: float
 
 func _init() -> void:
 	set_process(false)
-	_burst.z_index = 1
-	_burst.draw.connect(_draw_burst)
-	add_child(_burst)
 
 func show_member(member: GangMember, gang_color: Color, gang_type := "") -> void:
 	_member = member
@@ -188,7 +183,6 @@ func _process(delta: float) -> void:
 	if _since_draw >= frame_time:
 		_since_draw = fmod(_since_draw, frame_time)
 		queue_redraw()
-		_burst.queue_redraw()
 
 # ---------- Vormen ----------
 
@@ -1362,20 +1356,6 @@ func _torso_tear(center: Vector2, skin: Color) -> void:
 		Vector2(2.6, 0.6), Vector2(0.6, 0.8), Vector2(-1, 2.6)])
 	_on_torso(Transform2D(0, Vector2.ONE * 1.35, 0, center) * edge, INK)
 	_on_torso(Transform2D(0, center) * edge, skin)
-
-# ---------- Klappen ----------
-
-## Kleine gele ster waar een klap aankomt.
-## Hij heeft een eigen laag, zodat hij boven de andere figuurtjes komt.
-func _draw_burst() -> void:
-	if _hit_time >= BURST_TIME:
-		return
-	_burst.draw_set_transform(Vector2(_facing * 6, 2), -0.12, Vector2.ONE * minf(1, _hit_time / 0.07) * 0.42)
-	var points := PackedVector2Array()
-	for i in range(18):
-		points.append(Vector2.from_angle(TAU * i / 18) * (14.0 if i % 2 else 23.0) * Vector2(1.25, 1))
-	_burst.draw_polyline(points + points.slice(0, 2), INK, 4, true)
-	_burst.draw_colored_polygon(points, Color("e8d9b0") if _gritty else Color("fff04a"))
 
 # ---------- Mafia ----------
 
