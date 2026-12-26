@@ -103,7 +103,7 @@ func _fill() -> void:
 
 	box = _add_section("The hospital")
 	_add_text(box, "If you own a hospital, you can send the wounded there from anywhere on the map. Tap Troops and then To hospital. They must not have moved yet this turn, and there must be a free bed.")
-	_add_text(box, "Patients cannot move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there.")
+	_add_text(box, "Patients cannot move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there. Tap the hospital on the map to see who is in bed.")
 	_add_text(box, "Wounded troops who stand at the hospital use the beds that are left, the worst wounded first. If all beds are taken, they recover at the normal speed.")
 	_add_text(box, "If the hospital is attacked, the patients are lying in their beds. Those with at least %d%% health get up and fight. The others stay in bed, until someone hits them. If the hospital falls, all patients die with it, so guard it well. It cannot bring back the dead." % roundi(Battle.PATIENT_FIGHTS_FROM * 100))
 
@@ -129,6 +129,7 @@ func _fill() -> void:
 	box = _add_section("Closing off territory")
 	_add_text(box, "You do not have to take every tile yourself. Close off a part of the map that nobody owns, and all of it becomes yours at once, with its buildings. Water, the edge of the map and the fight club help to close it off.")
 	_add_text(box, "It only works if no other gang owns a tile in that part. If they do, take their tiles or cut them off first. Rival gangs can close off territory too.")
+	_add_text(box, "A single tile can also fall to you. Every tile has 8 tiles around it, counting the corners. If nobody owns a tile and one gang has %d or more of the tiles around it, that gang gets it. This can set off a chain, because each new tile counts for the next one." % MapController.SURROUND_MIN)
 
 	box = _add_section("Territory that is cut off")
 	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then, unless another gang has it closed off. In that case it goes to them.")
@@ -199,7 +200,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
-	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
+	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded, in a hospital bed or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
 
 	var rookie := GangMember.new()
 	var talker := GangMember.new()
@@ -257,7 +258,7 @@ func _fill() -> void:
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
 	box = _add_section("The event log")
-	_add_text(box, "Tap Menu and then Event log to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
+	_add_text(box, "Tap Event log on the map to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
 	_add_text(box, "A fight with %d or more people is a big fight. You can watch it again with Watch replay, also if it was between rival gangs and you skipped it. The last %d replays of each game are kept." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY])
 
 	box = _add_section("The police")

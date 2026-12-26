@@ -48,6 +48,9 @@ func block_taken(gang: Gang, node: MapNode, previous: Gang) -> void:
 func area_enclosed(gang: Gang, blocks: String) -> void:
 	add([CONQUEST], gang, "%s closed off %s" % [who(gang), blocks], "Everything inside became theirs." if not gang.is_player else "Everything inside became yours.")
 
+func area_surrounded(gang: Gang, blocks: String) -> void:
+	add([CONQUEST], gang, "%s got %s" % [who(gang), blocks], "Most of the tiles around it were %s." % ("yours" if gang.is_player else "theirs"))
+
 func area_cut_off(gang: Gang, blocks: String) -> void:
 	add([CONQUEST], gang, "%s lost %s" % [who(gang), blocks], "It was cut off from the rest, with no troops in it.")
 

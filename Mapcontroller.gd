@@ -13,6 +13,7 @@ const GANG_BAR_TOP := 84.0
 const SKIP_BOX_TOP := 78.0
 const SKIP_BOX := Vector2(176, 56)
 const ACTION_BUTTON := Vector2(176, 80)
+const ACTION_BUTTONS := 4        # zoveel staan er rechts onder
 const INFO_WIDTH := 640.0       # zo breed is het kaartje hoogstens
 const BACK_BUTTON := Vector2(320, 100)
 const SETTINGS_PATH := "user://settings.cfg"
@@ -38,6 +39,7 @@ const AI_CUT_OFF_MAX := 4.0     # ...tot dit maximum
 const AI_ENCLOSE_WORTH := 0.5   # zoveel is elke tegel waard die de computer met een zet insluit...
 const AI_ENCLOSE_BUILDING := 3.0   # ...en dit komt erbij voor elk gebouw daartussen...
 const AI_ENCLOSE_MAX := 6.0     # ...tot dit maximum
+const SURROUND_MIN := 5         # een vakje van niemand met zoveel van de 8 buren van één bende wordt van die bende
 const RECRUIT_PRICE := 40       # een nieuwe troep kost dit bedrag...
 const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al heeft
 const NEW_LAND_TURNS := 1       # veroverd gebied is alleen nieuw in de beurt zelf, daarna loop je er gewoon door
@@ -91,6 +93,7 @@ var menu_button: Button
 var menu_ui: Control
 var roster_button: Button
 var money_button: Button
+var log_button: Button
 var notice := ""            # belangrijk nieuws dat de speler nog moet wegtikken
 var move_rows: Dictionary = {}   # personage -> regel in het verplaatsscherm
 var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
@@ -173,7 +176,7 @@ func _fit_grid_to_screen() -> void:
 
 ## De bovenkant van de zoveelste knop rechts onder
 func _action_top(index: int) -> float:
-	return get_viewport_rect().size.y - SIDE_MARGIN - ACTION_BUTTON.y - (ACTION_BUTTON.y + GAP) * (2 - index)
+	return get_viewport_rect().size.y - SIDE_MARGIN - ACTION_BUTTON.y - (ACTION_BUTTON.y + GAP) * (ACTION_BUTTONS - 1 - index)
 
 func _create_ui() -> void:
 	var screen := get_viewport_rect().size
@@ -209,7 +212,8 @@ func _create_ui() -> void:
 
 	roster_button = _make_action_button("Troops", 0, _on_roster_pressed)
 	money_button = _make_action_button("Money", 1, _on_money_pressed)
-	end_turn_button = _make_action_button("End turn", 2, _on_end_turn_pressed)
+	log_button = _make_action_button("Event log", 2, _on_log_pressed)
+	end_turn_button = _make_action_button("End turn", 3, _on_end_turn_pressed)
 
 	# Naast de knoppen, en op een breed scherm ook naast de bendes
 	info_card = InfoCard.new(minf(INFO_WIDTH, screen.x - ACTION_BUTTON.x - SIDE_MARGIN * 2 - GAP))
@@ -599,7 +603,6 @@ func _show_menu(message: String) -> void:
 	else:
 		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
 	buttons.append([SaveGame.autosave_text(), _on_autosave_pressed])
-	buttons.append(["Event log", _show_event_log])
 	buttons.append(["Gangs in this city", _show_gangs])
 	buttons.append(["Sound", _show_sound])
 	buttons.append(["Main menu", _on_quit_pressed])
@@ -615,6 +618,10 @@ func _show_gangs() -> void:
 	for gang in gangs:
 		screen.add_standing(gang, _stats_of(gang))
 	_open_list(screen)
+
+func _on_log_pressed() -> void:
+	if _player_can_act() and not move_ui:
+		_show_event_log()
 
 func _show_event_log() -> void:
 	_hide_menu()
@@ -736,6 +743,7 @@ func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	var title := "Your gang"
 	if selected_pos != Vector2i(-1, -1):
 		members = nodes[selected_pos].troops.duplicate()
+		members.append_array(nodes[selected_pos].patients)
 		title = "On this tile"
 	members.sort_custom(func(a, b):
 		if a.rank != b.rank:
@@ -745,7 +753,15 @@ func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	var warning := "" if _members_of(current_gang).any(func(m): return m.is_heir) \
 		else "You have no Capo. If your Don falls now, you lose."
 	_open_list(Roster.create(title, members, current_gang, get_viewport_rect().size, _hide_menu,
-		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab))
+		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab, _in_bed(current_gang)))
+
+## Iedereen uit deze bende die in een ziekenhuisbed herstelt
+func _in_bed(gang: Gang) -> Array[GangMember]:
+	var found: Array[GangMember] = []
+	for node: MapNode in nodes.values():
+		if node.owner == gang and node.building == Building.HOSPITAL:
+			found.append_array(node.in_bed())
+	return found
 
 ## Wat je kunt doen voor de troepen in een tab van het scherm met troepen
 func _roster_hints() -> Dictionary:
@@ -785,6 +801,8 @@ func _member_options(member: GangMember) -> Dictionary:
 	if member in node.patients:
 		return {"note": "In the hospital, back when fully healed", "buttons": []}
 	var note := ""
+	if node.building == Building.HOSPITAL and member in node.in_bed():
+		note = "Stands at the hospital and uses a bed, but can still move and fight"
 	var buttons := []
 	if not Weapon.better_than(member.weapon).is_empty():
 		buttons.append(["Buy weapon" if member.weapon == "" else "Better weapon", _show_weapons.bind(member), true])
@@ -825,6 +843,12 @@ func _on_hospital_pressed(member: GangMember) -> void:
 		_highlight_selection()
 	_after_purchase()
 	_reopen_roster(tab, scroll_value)
+	# Uit de lijst van een tegel verdwijnt de patiënt, dus vertel waar die nu is
+	var hospital := _node_of(member)
+	if hospital and member in hospital.patients:
+		var turns := hospital.turns_to_heal(member)
+		menu_ui.show_message("%s is now in the hospital, for about %s." % [
+			member.name, "1 turn" if turns == 1 else "%d turns" % turns])
 
 func _after_purchase() -> void:
 	unsaved = true
@@ -1223,12 +1247,12 @@ func _cut_off(gang: Gang, changes := {}) -> Array[MapNode]:
 func _lost_without(gang: Gang, node: MapNode, amount: int) -> Array[MapNode]:
 	return _cut_off(gang, {node.position: node.troop_count - amount})
 
-## Past de regels voor ingesloten en afgesneden gebied toe. Aanroepen na alles waardoor een tegel
+## Past de regels voor ingesloten, omringd en afgesneden gebied toe. Aanroepen na alles waardoor een tegel
 ## van eigenaar verandert of troepen ergens weggaan.
 func _settle_territory() -> void:
-	_claim_enclosed()   # eerst, want dit kan een los stuk weer met de rest verbinden
+	_claim_territory()   # eerst, want dit kan een los stuk weer met de rest verbinden
 	_drop_cut_off()
-	_claim_enclosed()   # wat een ander net kwijtraakte, kan ingesloten liggen
+	_claim_territory()   # wat een ander net kwijtraakte, kan ingesloten of omringd zijn
 
 ## Gebied dat is afgesneden en waar niemand meer staat, is van niemand meer
 func _drop_cut_off() -> void:
@@ -1249,7 +1273,12 @@ func _drop_cut_off() -> void:
 		else:
 			_show_news({lost[0].position: "%s\ncut off!" % gang.gang_name}, "")
 
-# ---------- Ingesloten gebied ----------
+# ---------- Ingesloten en omringd gebied ----------
+
+## De ene regel kan de andere weer mogelijk maken, dus doorgaan tot er niets meer verandert
+func _claim_territory() -> void:
+	while _claim_enclosed() or _claim_surrounded():
+		pass
 
 ## Het stuk zonder eigenaar rond deze plek, als dat maar aan één bende grenst. Water, de rand van
 ## de kaart en neutraal terrein sluiten ook af. Leeg als het stuk nog open ligt voor een ander.
@@ -1276,8 +1305,10 @@ func _enclosed_area(start: Vector2i, taken := Vector2i(-1, -1)) -> Array[MapNode
 				return []
 	return area if around != null else []
 
-## Een stuk zonder eigenaar dat helemaal door één bende is ingesloten, wordt van die bende
-func _claim_enclosed() -> void:
+## Een stuk zonder eigenaar dat helemaal door één bende is ingesloten, wordt van die bende.
+## Geeft terug of er iets is ingenomen.
+func _claim_enclosed() -> bool:
+	var claimed := false
 	var seen := {}
 	for start in nodes:
 		if seen.has(start) or nodes[start].owner != null or not _can_enter(start):
@@ -1286,17 +1317,66 @@ func _claim_enclosed() -> void:
 		var area := _enclosed_area(start)
 		if area.is_empty():
 			continue
-		var gang := _neighbor_gang(area)
-		var middle := Vector2.ZERO
 		for node in area:
 			seen[node.position] = true
-			middle += Vector2(node.position) / area.size()
-			_change_owner(node, gang)
-		print(gang.gang_name, " encloses ", area.size(), " tiles")
+		_claim_area(_neighbor_gang(area), area, "enclosed")
+		claimed = true
+	return claimed
+
+## Vakjes van niemand waarvan de meeste van de 8 buren van één bende zijn, worden van die bende.
+## Geeft terug of er iets is ingenomen.
+func _claim_surrounded() -> bool:
+	var claimed := false
+	# Wie aan de beurt is, gaat voor als twee bendes hetzelfde stuk kunnen krijgen
+	for i in range(gangs.size()):
+		var gang := gangs[(current_gang_index + i) % gangs.size()]
+		var area := _surrounded_area(gang, nodes.keys())
+		if not area.is_empty():
+			_claim_area(gang, area, "surrounded")
+			claimed = true
+	return claimed
+
+## Alle vakjes die deze bende krijgt doordat ze omringd zijn, te beginnen bij deze plekken. Elk
+## nieuw vakje telt weer mee voor zijn buren. Met taken kijk je vooruit: alsof de bende die tegel al heeft.
+func _surrounded_area(gang: Gang, places: Array, taken := Vector2i(-1, -1)) -> Array[MapNode]:
+	var area: Array[MapNode] = []
+	var gained := {taken: true}
+	var todo := places.duplicate()
+	while not todo.is_empty():
+		var pos: Vector2i = todo.pop_back()
+		if gained.has(pos) or not _can_enter(pos) or nodes[pos].owner != null:
+			continue
+		var around := _around(pos)
+		if around.filter(func(p): return gained.has(p) or nodes[p].owner == gang).size() >= SURROUND_MIN:
+			gained[pos] = true
+			area.append(nodes[pos])
+			todo.append_array(around)
+	return area
+
+## De hoogstens 8 vakjes rond deze plek, ook schuin. Water telt niet mee.
+func _around(pos: Vector2i) -> Array[Vector2i]:
+	var around: Array[Vector2i] = []
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			var side := pos + Vector2i(x, y)
+			if side != pos and nodes.has(side):
+				around.append(side)
+	return around
+
+## Geeft dit stuk in één keer aan de bende. how is hoe ze het kreeg, voor het nieuws op de kaart.
+func _claim_area(gang: Gang, area: Array[MapNode], how: String) -> void:
+	var middle := Vector2.ZERO
+	for node in area:
+		middle += Vector2(node.position) / area.size()
+		_change_owner(node, gang)
+	print(gang.gang_name, " gets ", area.size(), " tiles, ", how)
+	if how == "enclosed":
 		event_log.area_enclosed(gang, _blocks_text(area))
-		var center: MapNode = area.reduce(func(a, b):
-			return b if Vector2(b.position).distance_to(middle) < Vector2(a.position).distance_to(middle) else a)
-		_show_news({center.position: "+%s\nenclosed!" % _blocks_text(area).replace(", including: ", "\n")}, "coins" if gang.is_player else "")
+	else:
+		event_log.area_surrounded(gang, _blocks_text(area))
+	var center: MapNode = area.reduce(func(a, b):
+		return b if Vector2(b.position).distance_to(middle) < Vector2(a.position).distance_to(middle) else a)
+	_show_news({center.position: "+%s\n%s!" % [_blocks_text(area).replace(", including: ", "\n"), how]}, "coins" if gang.is_player else "")
 
 ## De bende die aan dit ingesloten stuk grenst
 func _neighbor_gang(area: Array[MapNode]) -> Gang:
@@ -1307,17 +1387,20 @@ func _neighbor_gang(area: Array[MapNode]) -> Gang:
 				return nodes[side].owner
 	return null
 
-## Hoeveel het de computer waard is wat deze bende insluit door deze tegel in te nemen
+## Hoeveel het de computer waard is wat deze bende insluit of omringt door deze tegel in te nemen
 func _enclose_worth(to: Vector2i) -> float:
-	var worth := 0.0
 	var counted := {}
+	for node in _surrounded_area(current_gang, _around(to), to):
+		counted[node.position] = true
 	for d in DIRECTIONS:
 		var side: Vector2i = to + d
 		if counted.has(side) or not _can_enter(side) or nodes[side].owner != null:
 			continue
 		for node in _enclosed_area(side, to):
 			counted[node.position] = true
-			worth += AI_ENCLOSE_WORTH + (AI_ENCLOSE_BUILDING if node.building != "" else 0.0)
+	var worth := 0.0
+	for pos in counted:
+		worth += AI_ENCLOSE_WORTH + (AI_ENCLOSE_BUILDING if nodes[pos].building != "" else 0.0)
 	return minf(worth, AI_ENCLOSE_MAX)
 
 ## Bijvoorbeeld "3 blocks, including the Gym"
@@ -1467,7 +1550,9 @@ func _building_note(node: MapNode) -> String:
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
 		return "Turns to go: %d." % maxi(1, Building.at_level(Building.RECRUIT_TURNS, node.level) - node.progress)
 	if node.building == Building.HOSPITAL and not node.patients.is_empty():
-		return "Patients: %d." % node.patients.size()
+		if not node.owner.is_player:
+			return "Patients: %d." % node.patients.size()
+		return "In bed: %s." % ", ".join(node.patients.map(func(m): return "%s (%d/%d)" % [m.short_name, m.health, m.max_health]))
 	return ""
 
 func _new_troops_text(amount: int) -> String:
@@ -1901,6 +1986,7 @@ func _show_game_over(text: String) -> void:
 	turn_label.visible = false
 	roster_button.visible = false
 	money_button.visible = false
+	log_button.visible = false
 	info_card.show_message(text, "The city belongs to you." if text == "You won!"
 		else "Your Don has fallen and there was no Capo to take over." if lost_without_heir
 		else "Your gang has nobody left.")
@@ -2100,6 +2186,7 @@ func _show_turn() -> void:
 	end_turn_button.visible = current_gang.is_player
 	roster_button.visible = current_gang.is_player
 	money_button.visible = current_gang.is_player
+	log_button.visible = current_gang.is_player
 	menu_button.visible = current_gang.is_player
 	_update_info()
 
@@ -2111,6 +2198,7 @@ func _end_turn() -> void:
 	end_turn_button.visible = false
 	roster_button.visible = false
 	money_button.visible = false
+	log_button.visible = false
 	menu_button.visible = false
 	if _check_game_over():
 		ending_turn = false
