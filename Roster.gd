@@ -7,18 +7,20 @@ extends ListScreen
 ## "" = nog niet, "full" = geen plek vrij, "ready" = kan nu.
 ## options(member) geeft {"note": tekst, "buttons": [[tekst, actie, kan het nu], ...]}.
 
-enum Tab { ALL, CAPOS, SOLDIERS, RUNNERS, ARMED, UNARMED, WOUNDED, READY }
+enum Tab { ALL, CAPOS, SOLDIERS, RUNNERS, TURNCOATS, ARMED, UNARMED, WOUNDED, READY }
 const TAB_NAMES := {
 	Tab.ALL: "All", Tab.CAPOS: "Capos", Tab.SOLDIERS: "Soldiers", Tab.RUNNERS: "Runners",
+	Tab.TURNCOATS: "Turncoats",
 	Tab.ARMED: "Armed", Tab.UNARMED: "Unarmed", Tab.WOUNDED: "Wounded", Tab.READY: "Ready to upgrade",
 }
 const TAB_ROWS := [
-	[Tab.ALL, Tab.CAPOS, Tab.SOLDIERS, Tab.RUNNERS],
+	[Tab.ALL, Tab.CAPOS, Tab.SOLDIERS, Tab.RUNNERS, Tab.TURNCOATS],
 	[Tab.ARMED, Tab.UNARMED, Tab.WOUNDED, Tab.READY],
 ]
 const EMPTY_TEXTS := {
 	Tab.ALL: "Nobody is here.", Tab.CAPOS: "No Capos here.", Tab.SOLDIERS: "No Soldiers here.",
-	Tab.RUNNERS: "No Runners here.", Tab.ARMED: "Nobody has a weapon yet.", Tab.UNARMED: "Everyone has a weapon.",
+	Tab.RUNNERS: "No Runners here.", Tab.TURNCOATS: "Nobody here came over from another gang.",
+	Tab.ARMED: "Nobody has a weapon yet.", Tab.UNARMED: "Everyone has a weapon.",
 	Tab.WOUNDED: "Nobody is wounded.", Tab.READY: "Nobody can be promoted right now.",
 }
 
@@ -105,6 +107,7 @@ func _members_in(type: Tab) -> Array[GangMember]:
 			Tab.CAPOS: return m.rank == GangMember.Rank.CAPO
 			Tab.SOLDIERS: return m.rank == GangMember.Rank.SOLDIER
 			Tab.RUNNERS: return m.rank == GangMember.Rank.RUNNER
+			Tab.TURNCOATS: return m.is_turncoat
 			Tab.ARMED: return m.weapon != ""
 			Tab.UNARMED: return m.weapon == ""
 			Tab.WOUNDED: return m.is_wounded
@@ -233,6 +236,9 @@ static func make_row(member: GangMember, gang: Gang, name_perks := false) -> Pan
 	heading.add_child(name_label)
 	heading.add_child(make_label(member.rank_name, 22,
 		Figure.GOLD if member.rank > GangMember.Rank.RUNNER else Color(0.6, 0.6, 0.65)))
+	if member.is_turncoat:
+		info.add_child(make_label("Turncoat from " + GangType.title(member.turned_from), 20,
+			GangType.INFO[member.turned_from].color.lightened(0.3)))
 	info.add_child(make_label("Level %d, %s, XP %s" % [member.level, member.kills_text(), member.xp_text()], 20, Color("ffd76a")))
 	if member.reputation > 0:
 		info.add_child(make_label("%s: enemies hit %d%% softer" % [member.reputation_title, roundi(member.intimidation() * 100)], 20, Figure.GOLD))
