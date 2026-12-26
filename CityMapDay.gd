@@ -1,20 +1,25 @@
 class_name CityMapDay
 extends CityMap
 
-## De speelmap als stad bij daglicht, schuin van bovenaf. De gebouwen komen uit
-## res://gritty/map/day.webp, de straten en het water tekenen we zelf. Bij de troepen staat
-## iemand van de gang.
+## De speelmap als stad bij daglicht, schuin van bovenaf. De huizen, parken en bruggen komen uit
+## res://gritty/map/day.webp en de speciale gebouwen uit res://gritty/map/buildings.webp. De
+## straten en het water tekenen we zelf. Bij de troepen staat iemand van de gang.
 
 const PICTURE := "res://gritty/map/day.webp"
+const BUILDINGS_PICTURE := "res://gritty/map/buildings.webp"
 const CELL := Vector2(320, 400)    # één tekening in het plaatje
 const MIDDLE := Vector2(140, 272)  # daarin het midden van het blok
 const CELL_TILE := 224.0           # zo breed is een blok in het plaatje
 const COLUMNS := 6
 const HOUSES := 12
 const PARKS := 3
-# De volgorde in het plaatje, na de huizen en de parken
-const PICTURES := [Building.CAFE, Building.SHOP, Building.GYM, Building.HOSPITAL, Building.YOUTH_CENTER,
-	Building.NIGHTCLUB, Building.FIGHT_CLUB, Building.CASINO, Building.VILLA, "home", Building.HARBOR, "bridge_down", "bridge_across"]
+const BRIDGES := ["bridge_down", "bridge_across"]   # in het plaatje na de huizen en de parken
+# De kolommen in het plaatje met gebouwen. Van elk gebouw staan er DESIGNS ontwerpen onder elkaar.
+const BUILDINGS := [Building.CAFE, Building.SHOP, Building.GYM, Building.HOSPITAL, Building.YOUTH_CENTER,
+	Building.NIGHTCLUB, Building.FIGHT_CLUB, Building.CASINO, Building.VILLA, Building.HARBOR]
+const DESIGNS := 3
+const HOUSE_TINT := 0.62      # zoveel krijgen de huizen de kleur van de eigenaar
+const BUILDING_TINT := 0.22   # een gebouw minder, anders zie je zijn eigen kleuren niet meer
 
 const WATER := Color("3f8fa6")
 const RIPPLE := Color("62acbe")
@@ -31,11 +36,13 @@ const SIGNS := {   # kleur van het bord bij een gebouw
 }
 
 var _picture: Texture2D
+var _buildings_picture: Texture2D
 
 func _init(columns: int, rows: int, block_size: float, tiles := []) -> void:
 	super(columns, rows, block_size, tiles)
 	background = WATER
 	_picture = load(PICTURE)
+	_buildings_picture = load(BUILDINGS_PICTURE)
 
 func _draw() -> void:
 	if sea.has_area():
@@ -50,8 +57,9 @@ func _draw() -> void:
 			draw_polyline(line, Color.WHITE, tile_size * 0.03, true)
 	var places := _blocks.keys()
 	places.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))   # van achter naar voor
+	var designs := _designs(places)
 	for pos in places:
-		_draw_picture(pos)
+		_draw_picture(pos, designs.get(pos, 0))
 	for pos in _blocks:
 		_draw_highlight(pos, _blocks[pos].highlight)
 	for pos in places:
@@ -90,22 +98,38 @@ func _draw_ground() -> void:
 			if land.has(pos + Vector2i.DOWN):
 				draw_rect(Rect2(corner + Vector2(along, t * 0.99), Vector2(0.08, 0.02) * t), ROAD_LINE)
 
-func _draw_picture(pos: Vector2i) -> void:
+## Welk ontwerp elk gebouw krijgt: positie -> nummer. Het toeval van de stad bepaalt waar een soort
+## begint, daarna wisselen de ontwerpen elkaar af. Zo staan er nooit alleen dezelfde cafés, en
+## een bewaarde stad ziet er altijd weer hetzelfde uit.
+func _designs(places: Array) -> Dictionary:
+	var designs := {}
+	var next := {}
+	for pos: Vector2i in places:
+		var type: String = _blocks[pos].building
+		if type != "":
+			designs[pos] = next.get(type, _blocks[pos].look) % DESIGNS
+			next[type] = designs[pos] + 1
+	return designs
+
+func _draw_picture(pos: Vector2i, design: int) -> void:
 	var block: Dictionary = _blocks[pos]
+	var special: bool = block.building != "" and not block.bridge
 	var number := 0
-	if block.bridge:
-		number = HOUSES + PARKS + PICTURES.find("bridge_across" if _is_across(pos) else "bridge_down")
-	elif block.building != "":
-		number = HOUSES + PARKS + PICTURES.find("home" if block.home else block.building)
+	if special:
+		number = design * BUILDINGS.size() + BUILDINGS.find(block.building)
+	elif block.bridge:
+		number = HOUSES + PARKS + BRIDGES.find("bridge_across" if _is_across(pos) else "bridge_down")
 	elif _is_park(block):
 		number = HOUSES + block.look / 7 % PARKS
 	else:
 		number = block.look / 7 % HOUSES
-	var source := Rect2(Vector2(number % COLUMNS, number / COLUMNS) * CELL, CELL)
+	var columns := BUILDINGS.size() if special else COLUMNS
+	var source := Rect2(Vector2(number % columns, number / columns) * CELL, CELL)
 	var by := tile_size / CELL_TILE
 	var target := Rect2((Vector2(pos) + Vector2(0.5, 0.5)) * tile_size - MIDDLE * by, CELL * by)
-	var tint: Color = Color.WHITE.lerp(block.owner.lightened(0.35), 0.62) if block.owner.a > 0 else Color.WHITE
-	draw_texture_rect_region(_picture, target, source, tint)
+	var amount := BUILDING_TINT if special else HOUSE_TINT
+	var tint: Color = Color.WHITE.lerp(block.owner.lightened(0.35), amount) if block.owner.a > 0 else Color.WHITE
+	draw_texture_rect_region(_buildings_picture if special else _picture, target, source, tint)
 
 func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
 	if highlight == Highlight.NONE:
@@ -123,7 +147,8 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var center := (Vector2(pos) + Vector2(0.5, 0.5)) * t
 	var troops: bool = block.text != ""
 	if block.building != "":
-		_draw_sign(center + Vector2(0.24 if troops else 0.0, -0.34) * t, block)
+		# In een hoek, zodat het gebouw zelf te zien blijft
+		_draw_sign(center + (Vector2(0.35, -0.35) if troops else Vector2(-0.33, 0.33)) * t, block)
 	if not troops:
 		return
 	var feet := center + Vector2(-0.2 if block.building != "" else -0.12, 0.4) * t
@@ -139,7 +164,7 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 func _draw_sign(center: Vector2, block: Dictionary) -> void:
 	var t := tile_size
 	var color: Color = block.owner.lerp(INK, 0.6) if block.home else SIGNS.get(block.building, Color.WHITE)
-	var size := t * (0.5 if block.home else 0.44)
+	var size := t * (0.34 if block.home else 0.31)
 	_box(Rect2(center - Vector2.ONE * size / 2, Vector2.ONE * size).grow(t * 0.03), INK, t * 0.13)
 	_box(Rect2(center - Vector2.ONE * size / 2, Vector2.ONE * size), color, t * 0.1, t * 0.03)
 	BuildingIcon.draw(self, block.building, center, size * 0.66, INK if color == Color.WHITE else Color.WHITE, color)
