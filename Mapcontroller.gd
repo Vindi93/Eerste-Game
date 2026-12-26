@@ -13,7 +13,9 @@ const GANG_BAR_TOP := 84.0
 const SKIP_BOX_TOP := 78.0
 const SKIP_BOX := Vector2(176, 56)
 const ACTION_BUTTON := Vector2(176, 80)
-const INFO_WIDTH := 640.0       # zo breed is het kaartje hoogstens
+const INFO_WIDTH := 320.0       # zo breed is het kaartje met uitleg over een plek
+const INFO_SCALE := 0.8         # en zoveel kleiner is alles wat erop staat
+const RESULT_WIDTH := 500.0     # zo breed is het kaartje aan het einde van het spel
 const BACK_BUTTON := Vector2(320, 100)
 const SETTINGS_PATH := "user://settings.cfg"
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
@@ -211,8 +213,7 @@ func _create_ui() -> void:
 	money_button = _make_action_button("Money", 1, _on_money_pressed)
 	end_turn_button = _make_action_button("End turn", 2, _on_end_turn_pressed)
 
-	# Naast de knoppen, en op een breed scherm ook naast de bendes
-	info_card = InfoCard.new(minf(INFO_WIDTH, screen.x - ACTION_BUTTON.x - SIDE_MARGIN * 2 - GAP))
+	info_card = InfoCard.new(INFO_WIDTH, INFO_SCALE)
 	add_child(info_card)
 
 	menu_button = _make_button(Color.WHITE, CityMap.INK)
@@ -1898,12 +1899,15 @@ func _show_game_over(text: String) -> void:
 	turn_label.visible = false
 	roster_button.visible = false
 	money_button.visible = false
-	info_card.show_message(text, "The city belongs to you." if text == "You won!"
+	info_card.hide()
+	var result := InfoCard.new(RESULT_WIDTH)
+	add_child(result)
+	result.show_message(text, "The city belongs to you." if text == "You won!"
 		else "Your Don has fallen and there was no Capo to take over." if lost_without_heir
 		else "Your gang has nobody left.")
 
 	var screen := get_viewport_rect().size
-	info_card.position = Vector2((screen.x - info_card.size.x) / 2, screen.y - SIDE_MARGIN - BACK_BUTTON.y - GAP - info_card.size.y)
+	result.position = Vector2((screen.x - result.size.x) / 2, screen.y - SIDE_MARGIN - BACK_BUTTON.y - GAP - result.size.y)
 	var x := (screen.x - BACK_BUTTON.x * 2 - GAP) / 2
 	for entry in [["Event log", _show_event_log], ["Back to menu", _go_to_main_menu]]:
 		var button := _make_button(CityMap.INK, Color.WHITE)
@@ -1992,17 +1996,13 @@ func _update_info() -> void:
 	info_card.show_place(CityPlan.BRIDGE if node.is_bridge else node.building, node.level, node.owner.color if node.owner else Color.TRANSPARENT, _owner_text(node), text)
 	_place_info_card(pos)
 
-## Zet het kaartje onderaan, of bovenaan als het anders over de aangetikte plek of de buren valt
+## Zet het kaartje links onder. Valt het daar over de aangetikte plek of de buren, dan komt het
+## links onder de bendes.
 func _place_info_card(pos: Vector2i) -> void:
-	var screen := get_viewport_rect().size
-	var gangs_end := gang_bar.position + gang_bar.size + Vector2(GAP, GAP)
-	var right := screen.x - SIDE_MARGIN - ACTION_BUTTON.x - GAP
-	var is_wide := right - gangs_end.x >= info_card.size.x
-	var x := (gangs_end.x + right - info_card.size.x) / 2 if is_wide else SIDE_MARGIN
-	info_card.position = Vector2(x, screen.y - SIDE_MARGIN - info_card.size.y)
+	info_card.position = Vector2(SIDE_MARGIN, get_viewport_rect().size.y - SIDE_MARGIN - info_card.size.y)
 	var around := Rect2(map_view.point_of(Vector2(pos - Vector2i.ONE)), Vector2.ZERO).expand(map_view.point_of(Vector2(pos + Vector2i(2, 2))))
 	if around.intersects(Rect2(info_card.position, info_card.size)):
-		info_card.position.y = SIDE_MARGIN if is_wide else gangs_end.y
+		info_card.position.y = gang_bar.position.y + gang_bar.size.y + GAP
 
 # ---------- Beurten ----------
 
