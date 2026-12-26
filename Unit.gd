@@ -23,7 +23,7 @@ const LOYALTY_DAMAGE := 0.03      # verschil in schade per punt loyaliteit in de
 const FALL_BACK_HEALTH := 0.3     # onder dit deel van zijn gezondheid deinst iemand één keer terug
 const FALL_BACK_TIME := 2.0
 const REVENGE_RANGE := 160.0       # wie zo dichtbij een vriend ziet vallen, wil wraak (zie GangType)
-const REVENGE_TINT := Color(1.25, 0.8, 0.7)
+const REVENGE_FLAME := 2           # de vlammen van wraak zijn zo hoog als bij deze trap van rage
 const NEVER_BACKS_OFF := 14       # vanaf deze loyaliteit blijft iemand altijd staan
 const PROP_RANGE := 170.0         # zo ver loopt iemand om voor een voorwerp
 const PROP_RANGE_FAR := 320.0     # of als er nog geen vijand in de buurt is
@@ -39,7 +39,7 @@ const RAGE_CHANCE := [0.3, 0.55, 0.8]       # bij de eerste, tweede en elke volg
 const RAGE_DAMAGE := [0.15, 0.25, 0.35]     # zoveel harder slaan, per trap
 const RAGE_SPEED := [0.1, 0.2, 0.3]         # zoveel sneller slaan en lopen, per trap
 const RAGE_TIME := 6.0
-const RAGE_SHOWN := 1.0       # zo lang zijn de vlammen te zien, de rage zelf duurt langer
+const RAGE_SHOWN := 1.0       # zo lang zijn de vlammen te zien, de rage of wraak zelf duurt langer
 const HEAD_HEIGHT := 70.0     # van de voeten tot net boven het hoofd
 const LAST_STAND_HEALTH := 0.25             # onder dit deel van zijn gezondheid is iemand in levensgevaar
 const LAST_STAND_CHANCE := 0.3              # hoogstens één keer per gevecht
@@ -895,7 +895,7 @@ func take_damage(amount: int) -> int:
 			shout("Cover me!")
 	return lost
 
-## Er viel een vriend. Wie dat van dichtbij ziet, slaat een tijdje harder en kleurt rood aan.
+## Er viel een vriend. Wie dat van dichtbij ziet, slaat een tijdje harder. Je ziet het aan blauwe vlammen.
 func seek_revenge(fallen: Unit) -> void:
 	if not inside or in_bed or _distance_to(fallen) > REVENGE_RANGE * scale.x:
 		return
@@ -1003,15 +1003,21 @@ func show_held(type: String) -> void:
 func show_rage(step_nr: int) -> void:
 	battle.note(BattleRecording.Event.RAGE, [number, step_nr])
 	if step_nr > 0:
-		_flame.burn(step_nr, RAGE_SHOWN)
-		if not battle.skipped:
-			_flame.pop(step_nr, HEAD_HEIGHT * figure.scale.y)
-	else:
+		_show_flame(step_nr, false)
+	elif not _flame.revenge:
 		_flame.hide()
 
 func show_revenge(on: bool) -> void:
 	battle.note(BattleRecording.Event.REVENGE, [number, on])
-	figure.modulate = REVENGE_TINT if on else Color.WHITE
+	if on:
+		_show_flame(REVENGE_FLAME, true)
+	elif _flame.revenge:
+		_flame.hide()
+
+func _show_flame(height: int, for_revenge: bool) -> void:
+	_flame.burn(height, RAGE_SHOWN, for_revenge)
+	if not battle.skipped:
+		_flame.pop(height, HEAD_HEIGHT * figure.scale.y)
 
 func _update_hp() -> void:
 	var ratio := member.health_ratio()
