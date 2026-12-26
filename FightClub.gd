@@ -248,7 +248,7 @@ func ai_turn(gang: Gang) -> void:
 	if deal.opponent.is_player:
 		await _challenge_player(deal)
 	elif randf() < accept_chance(deal):
-		_simulate(deal)
+		await _fight(deal)
 	else:
 		_refuse(deal)
 		_show_club_news("%s refuse!" % deal.opponent.name_with_the.capitalize())
@@ -309,13 +309,17 @@ func _challenge_player(deal: Deal) -> void:
 
 # ---------- Het gevecht ----------
 
+## Vechten twee computerbendes, dan wordt het gevecht achter de kaart uitgerekend. In het EventLog
+## staat daarna de opname.
 func _fight(deal: Deal) -> void:
+	var watched := deal.challenger.is_player or deal.opponent.is_player
 	map.in_battle = true
-	map.visible = false
+	map.visible = not watched
 	var attackers: Array[GangMember] = deal.teams[deal.challenger]
 	var defenders: Array[GangMember] = deal.teams[deal.opponent]
 	var weapons := _take_weapons(attackers + defenders)
 	var battle: Battle = load("res://Battle.tscn").instantiate()
+	battle.skipped = not watched
 	map.get_parent().add_child(battle)
 	battle.title_space = map.money_badge.space()
 	battle.knockout = 0.0 if deal.deadly else KNOCKOUT
@@ -324,59 +328,17 @@ func _fight(deal: Deal) -> void:
 	_give_weapons(weapons)
 	map.visible = true
 	map.in_battle = false
+	if not watched:
+		_show_club_news("%s beat %s!" % [result[0].name_with_the.capitalize(), deal.other(result[0]).name_with_the])
 	_settle(deal, result[0], result[1] if result[0] == deal.challenger else result[2], battle.killers,
-		battle.recording.save(map.city_seed) if battle.recording else "")
+		battle.recording.save(map.city_seed, true) if battle.recording else "")
 	map._check_game_over()
-
-## Twee computerbendes vechten zonder dat de speler hoeft te kijken
-func _simulate(deal: Deal) -> void:
-	var strengths := {}
-	for gang in deal.teams:
-		strengths[gang] = power(deal.teams[gang])
-	var wins: bool = randf() * (strengths[deal.challenger] + strengths[deal.opponent]) < strengths[deal.challenger]
-	var winner := deal.challenger if wins else deal.opponent
-	var loser := deal.other(winner)
-	var toughness := clampf(strengths[loser] / strengths[winner], 0.3, 0.8)
-	var before := {}
-	for m in deal.teams[winner] + deal.teams[loser]:
-		before[m] = m.health
-	for m in deal.teams[loser]:
-		m.health = 0 if deal.deadly else ceili(m.max_health * KNOCKOUT)
-	var standing: Array[GangMember] = []
-	for m in deal.teams[winner]:
-		if deal.size > 1 and randf() < toughness * 0.6:
-			m.health = 0 if deal.deadly else ceili(m.max_health * KNOCKOUT)
-		else:
-			m.health = maxi(ceili(m.max_health * KNOCKOUT) + 1, roundi(m.health * (1.0 - toughness)))
-			standing.append(m)
-	if standing.is_empty():   # er blijft altijd iemand staan
-		var last: GangMember = deal.teams[winner][0]
-		last.health = ceili(last.max_health * KNOCKOUT) + 1
-		standing.append(last)
-	_share_xp(deal, before)
-	_show_club_news("%s beat %s!" % [winner.name_with_the.capitalize(), loser.name_with_the])
-	_settle(deal, winner, standing)
-
-## Ervaring na een gevecht dat niemand zag. Wie wie raakte is niet bekend, dus een team deelt
-## de schade die het uitdeelde. before is de gezondheid van iedereen voor het gevecht.
-func _share_xp(deal: Deal, before: Dictionary) -> void:
-	var lost := {}
-	for m in before:
-		lost[m] = maxi(0, before[m] - m.health)
-	for gang in deal.teams:
-		var team: Array = deal.teams[gang]
-		var enemies: Array = deal.teams[deal.other(gang)]
-		var dealt: int = enemies.reduce(func(total, m): return total + lost[m], 0)
-		for m in team:
-			if m.health > 0:
-				m.finish_fight(float(dealt) / team.size(), lost[m], GangMember.xp_factor(team.size(), enemies.size(), deal.deadly))
 
 func _show_club_news(text: String) -> void:
 	map._show_news({place().position: text})
 
 ## Verwerkt de uitslag: doden, aanzien en de inzet. standing zijn de winnaars die nog overeind staan.
-## killers en replay zijn er alleen als het gevecht echt is uitgespeeld.
-func _settle(deal: Deal, winner: Gang, standing: Array[GangMember], killers := {}, replay := "") -> void:
+func _settle(deal: Deal, winner: Gang, standing: Array[GangMember], killers: Dictionary, replay: String) -> void:
 	var loser := deal.other(winner)
 	map.event_log.club_fight(deal, winner, killers, replay)
 	for gang in deal.teams:

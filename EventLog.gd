@@ -3,7 +3,8 @@ extends RefCounted
 
 ## Wat er in dit spel is gebeurd: veroveringen, de fight club, gevallen leiders en grote gevechten.
 ## MapController en FightClub melden hier wat er gebeurt, EventLogScreen laat het zien. Alles gaat
-## mee in het opgeslagen spel. Van grote gevechten is er een opname, zie BattleRecording.
+## mee in het opgeslagen spel. Van grote gevechten en gevechten in de fight club is er een opname,
+## zie BattleRecording.
 
 const LEADER_RANK := GangMember.Rank.CAPO   # vanaf deze rang krijgt iemand die valt een vermelding
 const MAX_ENTRIES := 500       # daarna verdwijnen de oudste
@@ -97,7 +98,7 @@ func club_refused(challenger: Gang, refuser: Gang, lost_aura: int) -> void:
 	add([CLUB], refuser, "%s refused to fight %s" % [who(refuser), who(challenger)],
 		"%s Don lost %d aura." % ["Your" if refuser.is_player else "Their", lost_aura])
 
-## killers komt uit Battle. Is een gevecht niet uitgespeeld, dan is niet bekend wie het deed.
+## killers komt uit Battle. Wie er niet in staat, viel door de hele bende.
 func leaders_fallen(gang: Gang, members: Array[GangMember], enemy: Gang, killers: Dictionary) -> void:
 	for m in _fallen(members):
 		if m.rank < LEADER_RANK:

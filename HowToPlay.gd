@@ -259,7 +259,7 @@ func _fill() -> void:
 
 	box = _add_section("The event log")
 	_add_text(box, "Tap Event log on the map to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
-	_add_text(box, "A fight with %d or more people is a big fight. You can watch it again with Watch replay, also if it was between rival gangs and you skipped it. The last %d replays of each game are kept." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY])
+	_add_text(box, "A fight with %d or more people is a big fight. You can watch big fights and all fights in the fight club again with Watch replay, also those between rival gangs. You can pause a replay at any time. Each game keeps the last %d replays of big fights and the last %d of the fight club." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY, BattleRecording.MAX_CLUB_PER_CITY])
 
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")
