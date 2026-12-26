@@ -330,10 +330,18 @@ func _fight(deal: Deal) -> void:
 	map.visible = true
 	map.in_battle = false
 	if not watched:
-		_show_club_news("%s beat %s!" % [result[0].name_with_the.capitalize(), deal.other(result[0]).name_with_the])
+		_show_club_news(_result_text(deal, result[0]))
 	_settle(deal, result[0], result[1] if result[0] == deal.challenger else result[2], battle.killers,
 		battle.recording.save(map.city_seed, true) if battle.recording else "")
 	map._check_game_over()
+
+## Wie er won, en welk gebouw daardoor van eigenaar wisselt
+func _result_text(deal: Deal, winner: Gang) -> String:
+	var loser := deal.other(winner)
+	var text := "%s beat %s" % [winner.name_with_the.capitalize(), loser.name_with_the]
+	if deal.stake == Stake.BUILDING:
+		text += "\nand won %s" % map.event_log.place_name(deal.buildings[loser])
+	return text + "!"
 
 func _show_club_news(text: String) -> void:
 	map._show_news({place().position: text})
