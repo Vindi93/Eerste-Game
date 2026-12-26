@@ -4,24 +4,29 @@ extends Panel
 ## Het kaartje dat verschijnt als je iets op de kaart aantikt, en uitlegt wat het is.
 ## Tik op het kaartje om het weg te halen.
 
-const PICTURE := 76.0
+const PICTURE := 60.0
 const PADDING := 16.0
+const TITLE_SIZE := 26
+const TEXT_SIZE := 20
 const NOBODY := Color("8a8496")
 
+var _scale := 1.0
 var _type := ""
 var _color := Color.TRANSPARENT   # doorzichtig = geen plaatje
 var _labels: Array[Label] = []    # titel, eigenaar en uitleg
 
-func _init(width: float) -> void:
+## Met scale maak je alles op het kaartje kleiner, behalve de breedte
+func _init(width: float, scale_factor := 1.0) -> void:
+	_scale = scale_factor
 	size = Vector2(width, 0)
 	hide()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color.WHITE
-	style.set_corner_radius_all(22)
+	style.set_corner_radius_all(roundi(22 * _scale))
 	add_theme_stylebox_override("panel", style)
-	for entry in [[26, CityMap.INK], [20, Color("5a5468")], [20, Color("5a5468")]]:
+	for entry in [[TITLE_SIZE, CityMap.INK], [TEXT_SIZE, Color("5a5468")], [TEXT_SIZE, Color("5a5468")]]:
 		var label := Label.new()
-		label.add_theme_font_size_override("font_size", entry[0])
+		label.add_theme_font_size_override("font_size", roundi(entry[0] * _scale))
 		label.add_theme_color_override("font_color", entry[1])
 		label.add_theme_constant_override("line_spacing", -2)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -48,8 +53,10 @@ func show_place(type: String, level: int, owner_color: Color, details: String, t
 func _show(texts: Array, type: String, color: Color) -> void:
 	_type = type
 	_color = color
-	var left := PADDING if color.a == 0 else PADDING * 2 + PICTURE
-	var y := 12.0
+	var padding := PADDING * _scale
+	var picture := PICTURE * _scale
+	var left := padding if color.a == 0 else padding * 2 + picture
+	var y := 12.0 * _scale
 	for i in range(_labels.size()):
 		var label := _labels[i]
 		label.text = texts[i]
@@ -57,26 +64,26 @@ func _show(texts: Array, type: String, color: Color) -> void:
 		if not label.visible:
 			continue
 		# De titel laat rechts ruimte vrij voor het kruisje
-		var width := size.x - left - (44.0 if i == 0 else PADDING)
+		var width := size.x - left - (44.0 * _scale if i == 0 else padding)
 		var font_size := label.get_theme_font_size("font_size")
 		var font := label.get_theme_font("font")
 		var lines := roundi(font.get_multiline_string_size(texts[i], HORIZONTAL_ALIGNMENT_LEFT, width, font_size).y / font.get_height(font_size))
 		label.position = Vector2(left, y)
 		label.size = Vector2(width, lines * (font.get_height(font_size) - 2) + 2)
 		y += label.size.y
-	size.y = maxf(y + 12, 0.0 if color.a == 0 else PICTURE + PADDING * 2)
+	size.y = maxf(y + 12 * _scale, 0.0 if color.a == 0 else picture + padding * 2)
 	show()
 	queue_redraw()
 
 func _draw() -> void:
-	var cross := Vector2(size.x - 24, 25)
+	var cross := Vector2(size.x - 24 * _scale, 25 * _scale)
 	for way in [Vector2(7, 7), Vector2(7, -7)]:
-		draw_line(cross - way, cross + way, NOBODY, 3, true)
+		draw_line(cross - way * _scale, cross + way * _scale, NOBODY, 3 * _scale, true)
 	if _color.a == 0:
 		return
-	var rect := Rect2(PADDING, PADDING, PICTURE, PICTURE)
+	var rect := Rect2(Vector2.ONE * PADDING * _scale, Vector2.ONE * PICTURE * _scale)
 	var style := StyleBoxFlat.new()
 	style.bg_color = _color
-	style.set_corner_radius_all(18)
+	style.set_corner_radius_all(roundi(14 * _scale))
 	draw_style_box(style, rect)
-	BuildingIcon.draw(self, _type, rect.get_center(), 46, Color.WHITE, _color)
+	BuildingIcon.draw(self, _type, rect.get_center(), 36 * _scale, Color.WHITE, _color)
