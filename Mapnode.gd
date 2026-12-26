@@ -65,17 +65,26 @@ func best_talker() -> GangMember:
 var free_beds: int:
 	get: return Building.at_level(Building.HOSPITAL_BEDS, level) - patients.size()
 
-## Een beurt in het ziekenhuis. Patiënten liggen in een bed, en de zwaarst gewonde troepen op
-## deze tegel krijgen de bedden die over zijn. De rest herstelt gewoon. Wie genezen is, staat
-## daarna bij de troepen op deze tegel. Geeft terug welke patiënten dat zijn.
-func treat(min_amount: int, max_amount: int) -> Array[GangMember]:
+## Hoeveel beurten iemand hier gemiddeld in bed ligt
+func turns_to_heal(member: GangMember) -> int:
+	var per_turn: float = (Building.at_level(Building.HOSPITAL_MIN, level) + Building.at_level(Building.HOSPITAL_MAX, level)) / 2.0
+	return ceili((member.max_health - member.health) / per_turn)
+
+## Wie in dit ziekenhuis een bed heeft: de patiënten, en de zwaarst gewonde troepen op deze
+## tegel krijgen de bedden die over zijn
+func in_bed() -> Array[GangMember]:
 	var wounded := troops.filter(func(m): return m.is_wounded)
 	wounded.sort_custom(func(a, b): return a.health_ratio() < b.health_ratio())
-	var in_bed := patients + wounded.slice(0, maxi(0, free_beds))
-	for m in in_bed:
+	return patients + wounded.slice(0, maxi(0, free_beds))
+
+## Een beurt in het ziekenhuis. Wie geen bed heeft, herstelt gewoon. Wie genezen is, staat
+## daarna bij de troepen op deze tegel. Geeft terug welke patiënten dat zijn.
+func treat(min_amount: int, max_amount: int) -> Array[GangMember]:
+	var healing := in_bed()
+	for m in healing:
 		m.heal(randi_range(Building.at_level(Building.HOSPITAL_MIN, level), Building.at_level(Building.HOSPITAL_MAX, level)))
 	for m in troops:
-		if m not in in_bed:
+		if m not in healing:
 			m.heal(randi_range(min_amount, max_amount))
 	var healed := patients.filter(func(m): return not m.is_wounded)
 	for m in healed:
