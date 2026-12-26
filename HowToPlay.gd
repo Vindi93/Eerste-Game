@@ -169,6 +169,7 @@ func _fill() -> void:
 	box = _add_section("Arenas and objects")
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders hang around the place, some alone and some in groups, and need a moment to notice. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
 	_add_text(box, "Attackers cannot all get through the door at once. They come in one or two at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time. Only in a villa do the defenders see you coming: they stand ready in rows and hold their ground while the first attackers come in.")
+	_add_text(box, "In every fight the highest ranks start at the back. A Don with others by his side never starts in the front row.")
 	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group.")
 	_add_text(box, "On any other block you fight in the street, between parked cars, bike racks, lamp posts and piles of trash. No two streets look the same. The defenders stand together on the road. The attackers arrive all together, mostly from one side: the left, the right or the bottom. Of a bigger gang, a few may come from another side.")
 	_add_row(box, _make_props(["trash_can", "stone"]), "The trash cans can be picked up too, to throw or to swing. Stones, bricks and glass bottles lie around everywhere.")
@@ -261,7 +262,7 @@ func _fill() -> void:
 
 	box = _add_section("The event log")
 	_add_text(box, "Tap Event log on the map to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
-	_add_text(box, "A fight with %d or more people is a big fight. You can watch big fights and all fights in the fight club again with Watch replay, also those between rival gangs. You can pause a replay at any time. Each game keeps the last %d replays of big fights and the last %d of the fight club." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY, BattleRecording.MAX_CLUB_PER_CITY])
+	_add_text(box, "A fight with %d or more people is a big fight. You can watch big fights and all fights in the fight club again with Watch replay, also those between rival gangs. You can pause or restart a replay at any time. Each game keeps the last %d replays of big fights and the last %d of the fight club." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY, BattleRecording.MAX_CLUB_PER_CITY])
 
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")

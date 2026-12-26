@@ -636,11 +636,13 @@ func _watch_replay(id: String) -> void:
 		return
 	in_battle = true
 	visible = false
-	var replay := BattleReplay.new()
-	get_parent().add_child(replay)
-	replay.title_space = money_badge.space()
-	replay.start_replay(recording)
-	await replay.closed
+	var again := true
+	while again:
+		var replay := BattleReplay.new()
+		get_parent().add_child(replay)
+		replay.title_space = money_badge.space()
+		replay.start_replay(recording)
+		again = await replay.closed
 	visible = true
 	in_battle = false
 
