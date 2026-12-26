@@ -942,7 +942,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	var screen := get_viewport_rect().size
 
 	move_ui = PanelContainer.new()
-	move_ui.custom_minimum_size = Vector2(min(660.0, screen.x - 40), 0)
+	move_ui.custom_minimum_size = Vector2(min(700.0, screen.x - 20), 0)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.12, 0.12, 0.16)
 	style.border_color = current_gang.color
@@ -953,7 +953,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 
 	var margin = MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
+		margin.add_theme_constant_override("margin_" + side, 12)
 	move_ui.add_child(margin)
 
 	var vbox = VBoxContainer.new()
@@ -1009,7 +1009,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	scroll.add_child(list)
 	move_rows.clear()
 	for member in movable:
-		var row := Roster.make_row(member, current_gang, true)
+		var row := Roster.make_row(member, current_gang)
 		var button := Button.new()
 		button.flat = true
 		button.focus_mode = Control.FOCUS_NONE
