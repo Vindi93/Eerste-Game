@@ -23,7 +23,7 @@ const CASINO := "casino"
 
 const MAX_LEVEL := 3
 const MAX_TRAINED := 8               # zoveel verbeteringen kan één personage in de gym halen
-const VILLA_COVER := [0.25, 0.35, 0.45]   # zoveel minder schade voor wie de villa verdedigt
+const VILLA_COVER := [0.15, 0.22, 0.30]   # zoveel minder schade voor wie de villa verdedigt
 const GYM_SPOTS := [4, 5, 6]         # zoveel personages kunnen tegelijk trainen
 const TRAINING_TURNS := [3, 2, 1]    # beurten training voor één verbetering
 const HOSPITAL_BEDS := [4, 7, 10]    # zoveel personages worden tegelijk verzorgd
