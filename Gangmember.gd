@@ -57,6 +57,12 @@ const RANK_LOYALTY := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDER
 const DON_START_LEVEL := 5
 const HEIR_RANK := Rank.CAPO   # vanaf deze rang kan iemand een gevallen Don opvolgen
 
+const XP_PER_LEVEL := 50       # het volgende level kost zoveel keer het level dat iemand nu heeft
+const FIGHT_XP := 40            # voor iedereen die een gevecht overleeft, ook zonder kill
+const DAMAGE_PER_XP := 4       # zoveel schade, uitgedeeld of geïncasseerd, is 1 ervaring
+const MIN_ODDS := 0.1          # in een grote overmacht levert een gevecht hoogstens zoveel minder op...
+const MAX_ODDS := 2.0          # ...en tegen een overmacht hoogstens zoveel meer
+const KNOCKOUT_XP := 0.5       # een gevecht dat niet tot de dood is, levert de helft op
 const MAX_AURA := 40
 const AURA_PER_RANK := 2        # aura voor elke rang die een verslagen vijand hoger stond
 const KILLS_PER_STREAK := 3     # elke zoveelste kill in één gevecht levert ook aura op
@@ -287,7 +293,7 @@ func recruit_discount() -> float:
 # ---------- Ervaring en levels ----------
 
 func xp_for_next_level() -> int:
-	return level * 100
+	return level * XP_PER_LEVEL
 
 ## Ervaring voor wie dit personage verslaat. Een hoger level of hogere rang levert meer op.
 func xp_reward() -> int:
@@ -303,16 +309,26 @@ func aura_reward(enemy: GangMember, streak: int) -> int:
 		reward += FAME_AURA
 	return reward * (2 if has_perk(Perk.SHOWMAN) else 1)
 
+## Hoeveel ervaring een gevecht oplevert vergeleken met gelijke aantallen. Met 5 tegen 1 leert
+## iemand minder dan met 3 tegen 1, en wie zelf in de minderheid is juist meer.
+static func xp_factor(own: int, enemies: int, to_the_death := true) -> float:
+	var odds := clampf(float(enemies) / maxi(1, own), MIN_ODDS, MAX_ODDS)
+	return odds * (1.0 if to_the_death else KNOCKOUT_XP)
+
 ## Verwerkt een verslagen vijand, de hoeveelste in dit gevecht staat in streak.
 ## Geeft terug hoeveel levels het personage steeg.
-func register_kill(enemy: GangMember, streak := 1) -> int:
+func register_kill(enemy: GangMember, streak: int, factor: float) -> int:
 	kills += 1
 	gain_aura(aura_reward(enemy, streak))
-	return gain_xp(enemy.xp_reward())
+	return register_knockout(enemy, factor)
 
-## Iemand knock-out slaan in de fight club telt niet als kill en levert de helft op
-func register_knockout(enemy: GangMember) -> int:
-	return gain_xp(enemy.xp_reward() / 2)
+## Iemand knock-out slaan in de fight club telt niet als kill
+func register_knockout(enemy: GangMember, factor: float) -> int:
+	return gain_xp(maxi(1, roundi(enemy.xp_reward() * factor)))
+
+## Ervaring voor het meedoen aan een gevecht en voor de schade. Kills tellen al tijdens het gevecht.
+func finish_fight(damage_dealt: float, damage_taken: float, factor: float) -> void:
+	gain_xp(maxi(1, roundi((FIGHT_XP + (damage_dealt + damage_taken) / DAMAGE_PER_XP) * factor)))
 
 ## Geeft terug hoeveel levels het personage steeg
 func gain_xp(amount: int) -> int:
@@ -342,6 +358,10 @@ func _level_up() -> void:
 	set(stat, get(stat) + 1)
 	if level == Perk.LEVEL:
 		_gain_perk()
+
+## Alle ervaring van dit personage bij elkaar, ook die van eerdere levels
+func total_xp() -> int:
+	return xp + XP_PER_LEVEL * level * (level - 1) / 2
 
 func xp_text() -> String:
 	return "max level" if level >= MAX_LEVEL else "%d/%d" % [xp, xp_for_next_level()]

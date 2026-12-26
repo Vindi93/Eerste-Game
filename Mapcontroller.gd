@@ -488,7 +488,7 @@ func _load_game(data: Dictionary) -> void:
 		# Spellen van voor de upgrades hebben de volgende twee nog niet
 		map_node.level = int(n.get("level", 1))
 		for m in n.get("patients", []):
-			map_node.patients.append(GangMember.from_save_data(m))
+			map_node.patients.append(_load_member(m))
 		nodes[map_node.position] = map_node
 	_fit_grid_to_screen()
 	_create_ui()
@@ -499,7 +499,7 @@ func _load_game(data: Dictionary) -> void:
 		for n in data.nodes:
 			var map_node: MapNode = nodes[Vector2i(int(n.pos[0]), int(n.pos[1]))]
 			for m in n.troops:
-				map_node.troops.append(GangMember.from_save_data(m))
+				map_node.troops.append(_load_member(m))
 	if int(data.version) < 3:
 		_add_missing_dons()
 	if int(data.version) < 4:
@@ -518,6 +518,11 @@ func _load_game(data: Dictionary) -> void:
 	_refresh_all_tiles()
 	_show_turn()
 	unsaved = false
+
+func _load_member(data: Dictionary) -> GangMember:
+	var m := GangMember.from_save_data(data)
+	m.gain_xp(0)   # in oudere spellen kostte een level meer, dus er kan er al een verdiend zijn
+	return m
 
 func _load_troops_v1(data: Dictionary) -> void:
 	# In oude spellen was een troep alleen een aantal levenspunten van de 100. Elke troep
