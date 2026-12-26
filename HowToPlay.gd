@@ -129,6 +129,7 @@ func _fill() -> void:
 	box = _add_section("Closing off territory")
 	_add_text(box, "You do not have to take every tile yourself. Close off a part of the map that nobody owns, and all of it becomes yours at once, with its buildings. Water, the edge of the map and the fight club help to close it off.")
 	_add_text(box, "It only works if no other gang owns a tile in that part. If they do, take their tiles or cut them off first. Rival gangs can close off territory too.")
+	_add_text(box, "A single tile can also fall to you. Every tile has 8 tiles around it, counting the corners. If nobody owns a tile and one gang has %d or more of the tiles around it, that gang gets it. This can set off a chain, because each new tile counts for the next one." % MapController.SURROUND_MIN)
 
 	box = _add_section("Territory that is cut off")
 	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then, unless another gang has it closed off. In that case it goes to them.")
