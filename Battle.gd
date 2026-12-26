@@ -52,6 +52,7 @@ const MOST_NAMES := 5
 const MAX_CAGE_SCALE := 1.8    # een duel in de fight club staat groot in beeld
 
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 4.0]
+const PACE := 0.85             # zo snel loopt een gevecht op 1x, de andere snelheden gaan mee
 const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
 # aan het verloop, en schiet niemand in één keer ergens doorheen.
@@ -130,7 +131,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	var in_cage := place == Building.FIGHT_CLUB
 	_build_arena(place)
 	if not skipped:
-		Engine.time_scale = speed   # animaties en vliegende voorwerpen gaan zo mee
+		Engine.time_scale = speed * PACE   # animaties en vliegende voorwerpen gaan zo mee
 
 	_unit_scale = _fitting_scale(maxi(attackers.size(), defenders.size()))
 	if in_cage:
@@ -467,7 +468,7 @@ func _make_sound_button() -> Button:
 
 func _set_speed(value: float) -> void:
 	speed = value
-	Engine.time_scale = value
+	Engine.time_scale = value * PACE
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0   # de kaart loopt altijd op gewone snelheid

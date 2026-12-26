@@ -53,7 +53,7 @@ func start_replay(from: BattleRecording) -> void:
 		next[attacks] += 1
 		_fighters.append(_spawn_unit(member, attacker_gang if attacks else defender_gang, from.place_at(0, i)))
 	_show_frame()
-	Engine.time_scale = speed
+	Engine.time_scale = speed * PACE
 	_start_sound()
 
 static func _gang_from(data: Dictionary) -> Gang:
