@@ -37,7 +37,7 @@ const AI_CUT_OFF_WORTH := 0.5   # zoveel is elke tegel waard die een vijand door
 const AI_CUT_OFF_MAX := 4.0     # ...tot dit maximum
 const RECRUIT_PRICE := 40       # een nieuwe troep kost dit bedrag...
 const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al heeft
-const NEW_LAND_TURNS := 2       # veroverd gebied is nieuw in de beurt zelf en in de volgende beurt van de eigenaar
+const NEW_LAND_TURNS := 1       # veroverd gebied is alleen nieuw in de beurt zelf, daarna loop je er gewoon door
 const MAX_DETOUR := 4   # zoveel stappen mag het van de ene kant van een neutraal gebouw naar de andere zijn
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 # De namen en kleuren in spellen van voor de gangtypes. Nieuwe spellen gebruiken GangType.
@@ -476,7 +476,7 @@ func _load_game(data: Dictionary) -> void:
 		map_node.building = n.get("building", "")
 		map_node.is_bridge = n.get("bridge", false)
 		map_node.progress = int(n.get("progress", 0))
-		map_node.new_land = int(n.get("new_land", 0))
+		map_node.new_land = mini(int(n.get("new_land", 0)), NEW_LAND_TURNS)   # in oudere spellen bleef gebied langer nieuw
 		# Spellen van voor de upgrades hebben de volgende twee nog niet
 		map_node.level = int(n.get("level", 1))
 		for m in n.get("patients", []):
@@ -1130,6 +1130,14 @@ func _reachable(gang: Gang, from: Vector2i) -> Array[Vector2i]:
 ## Of deze plek van de bende is en niet pas veroverd
 func _is_settled(gang: Gang, pos: Vector2i) -> bool:
 	return nodes.has(pos) and nodes[pos].owner == gang and nodes[pos].new_land == 0
+
+## Of deze eigen plek twee tegels verderop ligt, maar alleen door pas veroverd gebied onbereikbaar is
+func _blocked_by_new_land(gang: Gang, from: Vector2i, to: Vector2i) -> bool:
+	if from == to or nodes[to].owner != gang or to in _reachable(gang, from):
+		return false
+	return DIRECTIONS.any(func(d):
+		var between: Vector2i = from + d
+		return nodes.has(between) and nodes[between].owner == gang and between - to in DIRECTIONS)
 
 # ---------- Afgesneden gebied ----------
 
@@ -1837,7 +1845,9 @@ func _update_info() -> void:
 		return
 	var node: MapNode = nodes[pos]
 	var text := _building_text(node)
-	if text == "":
+	if selected_pos != Vector2i(-1, -1) and _blocked_by_new_land(current_gang, selected_pos, pos):
+		text = "Too far this turn. You can't move 2 blocks from, through or to a block you captured this turn. Next turn you can."
+	elif text == "":
 		if node.is_bridge:
 			text = "One of the few ways across the water. "
 		if pos == selected_pos:
