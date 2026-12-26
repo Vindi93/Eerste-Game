@@ -10,6 +10,8 @@ const PUSH_SPEED := 200.0
 const KNOCK_BRAKE := 600.0      # zo snel stopt iemand weer na een duw
 const CIRCLE_SPEED := 2.5        # draaien om de vijand, per punt agility
 const BAR_WIDTH := 44.0
+const LOW_LEVEL := Color("33415f")
+const LEVEL_COLORS := {3: Color("ffe23d"), 5: Color("ff8a1f"), 7: Color("ec2b2b")}   # vanaf dit level
 const DON_SCALE := 1.4
 
 # Gedrag
@@ -148,6 +150,7 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	add_child(_flame)
 	move_child(_flame, 0)   # achter het figuurtje
 	name_label.draw.connect(_draw_star)
+	hp_bar.draw.connect(_draw_level)
 	_think_wait = randf() * THINK_TIME   # niet iedereen denkt in dezelfde frame na
 	attack_cooldown = randf() * 0.5      # anders slaat steeds dezelfde kant als eerste
 	_update_name()
@@ -827,9 +830,8 @@ func show_text(text: String, color: Color, font_size: int) -> void:
 
 func _update_name() -> void:
 	name_label.text = member.short_name
-	if member.level > 1:
-		name_label.text += " %d" % member.level
-	name_label.queue_redraw()   # de aura kan veranderd zijn terwijl de tekst gelijk blijft
+	name_label.queue_redraw()   # de aura of het level kan veranderd zijn
+	hp_bar.queue_redraw()
 
 ## Wie aanzien heeft, krijgt een ster vlak achter zijn naam
 func _draw_star() -> void:
@@ -838,6 +840,21 @@ func _draw_star() -> void:
 	var font_size := name_label.get_theme_font_size("font_size")
 	var width := name_label.get_theme_font("font").get_string_size(name_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	Figure.draw_star(name_label, Vector2((name_label.size.x + width) / 2 + 8, name_label.size.y / 2), 6, member.reputation_color)
+
+## Het level staat in een rondje links tegen de levensbalk
+func _draw_level() -> void:
+	var middle := Vector2(-7, hp_bar.size.y / 2)
+	var color := LOW_LEVEL
+	for from_level: int in LEVEL_COLORS:
+		if member.level >= from_level:
+			color = LEVEL_COLORS[from_level]
+	hp_bar.draw_circle(middle, 9.2, Color.BLACK, true, -1, true)
+	hp_bar.draw_circle(middle, 7.6, color, true, -1, true)
+	var font := name_label.get_theme_font("font")
+	var font_size := 12 if member.level < 10 else 10
+	var width := font.get_string_size(str(member.level), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	hp_bar.draw_string(font, middle + Vector2(-width / 2, font_size * 0.36), str(member.level), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+		Figure.INK if color.get_luminance() > 0.4 else Color.WHITE)
 
 ## Geeft terug hoeveel levenspunten het echt kostte
 func take_damage(amount: int) -> int:
