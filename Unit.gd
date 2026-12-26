@@ -37,6 +37,7 @@ const RAGE_CHANCE := [0.3, 0.55, 0.8]       # bij de eerste, tweede en elke volg
 const RAGE_DAMAGE := [0.15, 0.25, 0.35]     # zoveel harder slaan, per trap
 const RAGE_SPEED := [0.1, 0.2, 0.3]         # zoveel sneller slaan en lopen, per trap
 const RAGE_TIME := 6.0
+const RAGE_SHOWN := 1.0       # zo lang zijn de vlammen te zien, de rage zelf duurt langer
 const HEAD_HEIGHT := 70.0     # van de voeten tot net boven het hoofd
 const LAST_STAND_HEALTH := 0.25             # onder dit deel van zijn gezondheid is iemand in levensgevaar
 const LAST_STAND_CHANCE := 0.3              # hoogstens één keer per gevecht
@@ -977,7 +978,7 @@ func show_held(type: String) -> void:
 func show_rage(step_nr: int) -> void:
 	battle.note(BattleRecording.Event.RAGE, [number, step_nr])
 	if step_nr > 0:
-		_flame.burn(step_nr)
+		_flame.burn(step_nr, RAGE_SHOWN)
 		if not battle.skipped:
 			_flame.pop(step_nr, HEAD_HEIGHT * figure.scale.y)
 	else:
