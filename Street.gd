@@ -2,16 +2,26 @@ class_name Street
 extends Room
 
 ## Een gevecht op straat: een weg met geparkeerde auto's en aan weerskanten een voetpad met
-## lantaarnpalen, fietsen en vuilbakken. Net als in een gebouw staat alles in de weg en is het elke
-## keer anders. Er is geen deur: de aanvallers komen van links, van rechts en van onderaan.
+## lantaarnpalen en wat er zoal op straat staat. Net als in een gebouw staat alles in de weg. Er is
+## geen deur: de aanvallers komen van links, van rechts en van onderaan.
+##
+## Niets staat in vaste vakjes, anders lijkt het nep. Op willekeurige plekken komt een tafereel uit
+## SCENES: een fietsenrek, een hoop vuilniszakken, of een hele tijd niets.
 
 const SIDEWALK := 0.2          # deel van de vloer per voetpad
-const CAR_SPACE := 200.0       # ruimte per parkeerplaats, er moet altijd iemand tussendoor kunnen
 const CAR_CHANCE := 0.7
-const LAMP_SPACE := 250.0
-const TRASH_CHANCE := 0.7
-const BIKE_CHANCE := 0.8
-const EDGE := 50.0             # aan de randen staat niets, daar komen de aanvallers binnen
+const CAR_GAP := 50.0          # er moet altijd iemand tussen twee auto's door kunnen...
+const CAR_SPARE := 130.0       # ...en soms is er veel meer plaats
+const LAMP_SPACE := 270.0
+const POLE_BIKE_CHANCE := 0.4  # fiets tegen een lantaarnpaal
+const POLE_TRASH_CHANCE := 0.1
+const SCENE_SPACE := 200.0     # gemiddelde ruimte per tafereel
+const SCENE_GAP := 26.0        # zo ver blijven taferelen van elkaar
+const FACADE_CHANCE := 0.6     # aan de overkant staat iets vaak tegen de gevel
+const FACADE := 46.0           # zo ver boven de vloer is dat, in het scherm
+# Hoe vaak een tafereel voorkomt, zie _scene()
+const SCENES := {"rack": 3, "bikes": 4, "fallen_bike": 1, "trash": 2, "trash_can": 1, "crates": 1}
+const EDGE := 50.0             # aan de zijkanten staat niets, daar komen de aanvallers binnen
 const STANDING_SPACE := 66.0   # zoveel ruimte houden de verdedigers rond zich
 const SQUAD := 3               # vanaf zoveel mensen per kant komt er een kant bij...
 const MOST_GATES := 5          # ...tot zoveel
@@ -40,34 +50,106 @@ func _furnish(_layout: Dictionary) -> void:
 		_furnish_sidewalk(top)
 
 func _park_cars(top: bool) -> void:
-	var half: float = Furniture.SIZES.car.y / 2
-	var y := road.position.y + (half + 8) * _scale if top else road.end.y - (half + 4) * _scale
+	var size: Vector2 = Furniture.SIZES.car * _scale
+	var y := road.position.y + size.y / 2 + 8 * _scale if top else road.end.y - size.y / 2 - 4 * _scale
 	var from := floor_rect.position.x + EDGE * _scale
-	var width := floor_rect.size.x - EDGE * 2 * _scale
-	var count := maxi(1, int(width / (CAR_SPACE * _scale)))
-	var spare := width / count - CAR_SPACE * _scale
-	var always := randi() % count   # aan elke kant staat er minstens één
-	for i in range(count):
-		if i == always or randf() < CAR_CHANCE:
-			_put("car", Vector2(from + width * (i + 0.5) / count + randf_range(-0.5, 0.5) * maxf(0, spare), y))
+	var last := floor_rect.end.x - EDGE * _scale - size.x
+	var parked := 0
+	var x := from + CAR_SPARE * pow(randf(), 2) * _scale
+	while x <= last:
+		if randf() < CAR_CHANCE:
+			_put("car", Vector2(x + size.x / 2, y + randf_range(-3, 3) * _scale))
+			parked += 1
+		x += size.x + (CAR_GAP + CAR_SPARE * pow(randf(), 2)) * _scale
+	if parked == 0:   # aan elke kant staat er minstens één
+		_put("car", Vector2(randf_range(from, last) + size.x / 2, y))
 
-## Lantaarnpalen langs de stoeprand, met daartussen fietsen en vuilbakken tegen de gevel
 func _furnish_sidewalk(top: bool) -> void:
-	var curb := road.position.y - 14 * _scale if top else road.end.y + 20 * _scale
-	var far := floor_rect.position.y + 14 * _scale if top else floor_rect.end.y - 12 * _scale
+	_place_lamps(top)
+	var count := roundi(floor_rect.size.x / (SCENE_SPACE * _scale) * randf_range(0.7, 1.3))
+	for i in range(maxi(1, count)):
+		var scene := _scene()
+		for attempt in range(8):
+			if _put_scene(scene, _scene_place(top)):
+				break
+
+## Lantaarnpalen staan wel ongeveer even ver uit elkaar. Soms staat er een fiets tegenaan.
+func _place_lamps(top: bool) -> void:
+	var y := road.position.y - 14 * _scale if top else road.end.y + 20 * _scale
 	var from := floor_rect.position.x + EDGE * _scale
 	var width := floor_rect.size.x - EDGE * 2 * _scale
 	var count := maxi(1, roundi(width / (LAMP_SPACE * _scale)))
-	var slot := width / count
+	var shift := randf_range(0.2, 0.8)
 	for i in range(count):
-		var lamp := Vector2(from + slot * (i + (0.25 if top else 0.75)), curb)
+		var lamp := Vector2(from + width / count * (i + shift + randf_range(-0.08, 0.08)), y)
 		_put("lamp_post", lamp)
-		if randf() < TRASH_CHANCE:
-			_put("trash_can", lamp + Vector2([-28, 28].pick_random() * _scale, 0))
-		if randf() < BIKE_CHANCE:
-			_put("bike", Vector2(from + slot * (i + randf_range(0.2, 0.4)), far))
-		if randf() < TRASH_CHANCE:
-			_put("trash_can", Vector2(from + slot * (i + randf_range(0.7, 0.9)), far))
+		if randf() < POLE_BIKE_CHANCE:
+			# Het stuur leunt tegen de paal
+			var side: float = [-1.0, 1.0].pick_random()
+			_put("bike", lamp + Vector2(-13 * side, randf_range(3, 6)) * _scale).face(side)
+		elif randf() < POLE_TRASH_CHANCE:
+			_put("trash_can", lamp + Vector2([-24, 24].pick_random() + randf_range(-4, 4), randf_range(-3, 3)) * _scale)
+
+func _scene_place(top: bool) -> Vector2:
+	var x := randf_range(floor_rect.position.x, floor_rect.end.x)
+	if not top:
+		return Vector2(x, randf_range(road.end.y + 50 * _scale, floor_rect.end.y - 12 * _scale))
+	if randf() < FACADE_CHANCE:
+		return Vector2(x, floor_rect.position.y - FACADE)
+	return Vector2(x, randf_range(floor_rect.position.y + 10 * _scale, road.position.y - 36 * _scale))
+
+## Een tafereel als lijst van [meubel, plek ten opzichte van het midden]
+func _scene() -> Array:
+	var bag: Array[String] = []
+	for kind in SCENES:
+		for i in range(SCENES[kind]):
+			bag.append(kind)
+	match bag.pick_random():
+		"rack":
+			var rack := [["bike_rack", Vector2.ZERO]]
+			if randf() < 0.35:   # er kon er nog een naast
+				rack.append(["bike", Vector2([-104, 104].pick_random(), randf_range(-3, 6))])
+			return rack
+		"bikes":
+			var bikes := []
+			for i in range([1, 1, 2, 3].pick_random()):
+				bikes.append(["bike", Vector2(i * randf_range(16, 30), i * randf_range(4, 8))])
+			return bikes
+		"fallen_bike":
+			return [["bike_down", Vector2.ZERO]]
+		"trash":
+			return _trash_heap()
+		"crates":
+			return [["crates", Vector2.ZERO], ["trash_bags", Vector2(randf_range(38, 46), randf_range(-3, 6))]].slice(0, randi_range(1, 2))
+	return [["trash_can", Vector2.ZERO]]
+
+## Een paar vuilbakken bij elkaar, met zakken ernaast
+func _trash_heap() -> Array:
+	var heap := []
+	var x := 0.0
+	for i in range(randi_range(2, 4)):
+		var kind: String = "trash_can" if i < 2 or randf() < 0.4 else "trash_bags"
+		x += Furniture.SIZES[kind].x / 2
+		heap.append([kind, Vector2(x, randf_range(-6, 6))])
+		x += Furniture.SIZES[kind].x / 2 + randf_range(-1, 5)
+	heap.shuffle()
+	return heap
+
+## Zet een tafereel neer, als het daar past
+func _put_scene(scene: Array, place: Vector2) -> bool:
+	var space := Rect2()
+	for piece in scene:
+		var size: Vector2 = Furniture.SIZES[piece[0]] * _scale
+		var taken := Rect2(place + piece[1] * _scale - size / 2, size)
+		space = space.merge(taken) if space.has_area() else taken
+	if space.position.x < floor_rect.position.x + EDGE * _scale or space.end.x > floor_rect.end.x - EDGE * _scale:
+		return false
+	var around := space.grow(SCENE_GAP * _scale)
+	if furniture.any(func(other): return other.footprint.intersects(around)):
+		return false
+	for piece in scene:
+		_put(piece[0], place + piece[1] * _scale)
+	return true
 
 # ---------- Beginplekken ----------
 

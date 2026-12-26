@@ -22,6 +22,7 @@ const SIZES := {
 	"vault": Vector2(240, 28), "roulette": Vector2(110, 42), "card_table": Vector2(92, 36), "slot_machines": Vector2(112, 22),
 	"cocktail_bar": Vector2(104, 24),
 	"car": Vector2(150, 38), "bike": Vector2(58, 10), "lamp_post": Vector2(12, 8), "trash_can": Vector2(24, 14),
+	"bike_rack": Vector2(136, 18), "bike_down": Vector2(64, 18), "trash_bags": Vector2(40, 16),
 }
 # Meubels die iemand in hun geheel kan oppakken, en als welk voorwerp uit Prop
 const LOOSE := {
@@ -53,7 +54,10 @@ const STOCK := {
 const PICTURES := "res://gritty/furniture/"
 const PICTURE_SCALE := 1 / 2.6
 const PICTURE_WIDTHS := [220, 320]
-const COLORED := ["sofa", "beanbag", "car", "bike", "container", "container_stack"]
+const COLORED := ["sofa", "beanbag", "car", "bike", "bike_down", "bike_rack", "container", "container_stack"]
+const MIRRORED := ["car", "bike", "bike_down", "bike_rack"]   # staan de ene of de andere kant op
+# Hoe vol een fietsenrek is, per kleur: 1 = fiets, < = andersom, . = leeg
+const RACKS := ["1.1<", ".11.", "1<1.", "11<1"]
 const TINTS: Array[Color] = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")]
 const WOOD := Color("8a5a3a")
 const LIGHT_WOOD := Color("d8b88c")
@@ -123,6 +127,10 @@ func _load_picture() -> void:
 	var by := Vector2(stretch, 1) * PICTURE_SCALE
 	_picture_corner = Vector2(_corners[picture][0], _corners[picture][1]) * by
 	_picture_size = _picture.get_size() * by
+
+## Zet een auto of fiets met de neus naar links (-1) of naar rechts (1)
+func face(side: float) -> void:
+	_facing = side
 
 ## Iemand pakt dit voorwerp eraf
 func take(kind: String, x: float) -> void:
@@ -334,7 +342,18 @@ func _draw() -> void:
 					_pen.draw_line(foot + Vector2(-10, y), foot + Vector2(10, y), color.darkened(0.3), 2)
 				_oval(foot - Vector2(0, 28), Vector2(10, 5), color.lightened(0.2))
 		"car": _draw_car(b)
-		"bike": _draw_bike(b)
+		"bike": _draw_bike(Vector2(mid.x, b.end.y))
+		"bike_down":
+			_draw_bike(mid + Vector2(0, 7), Transform2D(Vector2(0.98, 0.1), Vector2(-0.5, 0.55), Vector2.ZERO))
+		"bike_rack": _draw_bike_rack(b)
+		"trash_bags":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			for bag in [[Vector2(-8, 1), 11.0, DARK], [Vector2(10, 3), 10.0, Color("454c5c")], [Vector2(-1, 7), 9.0, DARK]]:
+				var foot: Vector2 = mid + bag[0]
+				var size: float = bag[1]
+				_rect(Rect2(foot.x - 3, foot.y - size * 1.8, 6, 5), bag[2])
+				_oval(foot - Vector2(0, size * 0.75), Vector2(size, size * 0.75), bag[2])
+				_pen.draw_line(foot + Vector2(-size * 0.5, -size * 0.6), foot + Vector2(-size * 0.3, -size * 1.1), Color(1, 1, 1, 0.4), 2)
 		"lamp_post":
 			_oval(mid, Vector2(9, 5), DARK)
 			_rect(Rect2(mid.x - 2.5, mid.y - 122, 5, 122), STEEL)
@@ -412,7 +431,7 @@ func _draw() -> void:
 	_pen.flush(self)
 
 func _draw_picture() -> void:
-	var flip := _facing if type in ["car", "bike"] else 1.0
+	var flip := _facing if type in MIRRORED else 1.0
 	draw_set_transform(_base.get_center(), 0, Vector2(flip, 1))
 	draw_texture_rect(_picture, Rect2(_picture_corner, _picture_size), false)
 	for item in stock:   # rechtop op het blad
@@ -457,9 +476,10 @@ func _draw_car(b: Rect2) -> void:
 		_pen.draw_circle(Vector2(x, ground - 7), 5, Prop.METAL)
 	_pen.draw_set_transform(Vector2.ZERO)
 
-func _draw_bike(b: Rect2) -> void:
-	var ground := b.end.y
-	_pen.draw_set_transform(Vector2(b.get_center().x, 0), 0, Vector2(_facing, 1))
+## Een fiets met de wielen op deze plek. Met lean ligt of hangt hij schuin.
+func _draw_bike(place: Vector2, lean := Transform2D.IDENTITY, side := 1.0, color := _tint) -> void:
+	var ground := 0.0
+	_pen.draw_set_transform_matrix(Transform2D(0, Vector2(_facing, 1), 0, Vector2(place.x, place.y)) * lean * Transform2D(0, Vector2(side, 1), 0, Vector2.ZERO))
 	for x in [-18, 18]:
 		_pen.draw_arc(Vector2(x, ground - 12), 11, 0, TAU, 24, Figure.INK, 4.5)
 		_pen.draw_arc(Vector2(x, ground - 12), 11, 0, TAU, 24, STEEL, 1.5)
@@ -470,10 +490,25 @@ func _draw_bike(b: Rect2) -> void:
 	var steer := Vector2(12, ground - 33)
 	for pass_nr in range(2):   # eerst de rand, dan de kleur
 		for line in [[back, pedals], [back, saddle], [saddle, pedals], [saddle, steer], [pedals, steer], [front, steer + Vector2(-1, -6)]]:
-			_pen.draw_line(line[0], line[1], Figure.INK if pass_nr == 0 else _tint.lightened(0.15), 5.5 if pass_nr == 0 else 2.5)
+			_pen.draw_line(line[0], line[1], Figure.INK if pass_nr == 0 else color.lightened(0.15), 5.5 if pass_nr == 0 else 2.5)
 	_pen.draw_line(saddle + Vector2(-6, -4), saddle + Vector2(5, -4), Figure.INK, 5)
 	_pen.draw_line(steer + Vector2(-2, -7), steer + Vector2(8, -9), Figure.INK, 4)
 	_pen.draw_set_transform(Vector2.ZERO)
+
+## Een rek met een paar fietsen erin, soms half leeg
+func _draw_bike_rack(b: Rect2) -> void:
+	var mid := b.get_center()
+	var variant := TINTS.find(_tint)
+	_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+	for i in range(4):
+		var x := mid.x + _facing * (i * 26 - 39)
+		var spot: String = RACKS[variant][i]
+		if spot != ".":
+			_draw_bike(Vector2(x, mid.y + 3 + i % 2 * 3), Transform2D.IDENTITY, -1.0 if spot == "<" else 1.0, TINTS[(variant + i * 3) % TINTS.size()])
+		for pass_nr in range(2):   # beugel: eerst de rand, dan de kleur
+			for line in [[Vector2(-5, 8), Vector2(-5, -10)], [Vector2(-5, -10), Vector2(5, -10)], [Vector2(5, -10), Vector2(5, 8)]]:
+				_pen.draw_line(Vector2(x, mid.y) + line[0], Vector2(x, mid.y) + line[1], Figure.INK if pass_nr == 0 else Prop.METAL, 5.0 if pass_nr == 0 else 2.0)
+	_rect(Rect2(b.position.x + 2, mid.y + 7, b.size.x - 4, 3), Prop.METAL)
 
 ## Een kraan die op rails staat en een container optilt
 func _draw_crane(b: Rect2) -> void:
