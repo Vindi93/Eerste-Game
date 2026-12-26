@@ -72,8 +72,6 @@ const HIT_TIME := 0.3
 const DODGE_TIME := 0.35
 const FALL_TIME := 0.4
 const BURST_TIME := 0.22
-const KNOCKOUT_TIME := 0.5
-const KNOCKOUT_WORDS := ["BAM!", "POW!", "WHAM!"]
 const GRITTY_HITS := ["punch", "hook", "kick"]   # klappen zonder slagwapen
 const WALK_FRAMES := 6
 
@@ -113,7 +111,6 @@ var _hit_time := INF
 var _dodge_time := INF
 var _fall_time := INF
 var _cheering := false
-var _word := ""
 var _burst := Node2D.new()
 
 var _walk: float
@@ -164,7 +161,6 @@ func dodge() -> void:
 func fall() -> void:
 	_hit_time = 0.0
 	_fall_time = 0.0
-	_word = KNOCKOUT_WORDS.pick_random()
 
 ## Waar het midden van iemand die gevallen is op de grond ligt, vanaf de voeten
 func fallen_middle() -> Vector2:
@@ -1345,23 +1341,17 @@ func _torso_tear(center: Vector2, skin: Color) -> void:
 
 # ---------- Klappen ----------
 
-## Gele ster bij een klap. Alleen bij een knock-out is hij groot en staat er een woord in.
+## Kleine gele ster waar een klap aankomt.
 ## Hij heeft een eigen laag, zodat hij boven de andere figuurtjes komt.
 func _draw_burst() -> void:
-	var knockout := _fall_time < KNOCKOUT_TIME
-	if not knockout and _hit_time >= BURST_TIME:
+	if _hit_time >= BURST_TIME:
 		return
-	var grow := minf(1, (_fall_time if knockout else _hit_time) / 0.07)
-	_burst.draw_set_transform(Vector2(_facing * 6, 2), -0.12, Vector2.ONE * grow * (1.15 if knockout else 0.42))
+	_burst.draw_set_transform(Vector2(_facing * 6, 2), -0.12, Vector2.ONE * minf(1, _hit_time / 0.07) * 0.42)
 	var points := PackedVector2Array()
 	for i in range(18):
 		points.append(Vector2.from_angle(TAU * i / 18) * (14.0 if i % 2 else 23.0) * Vector2(1.25, 1))
 	_burst.draw_polyline(points + points.slice(0, 2), INK, 4, true)
 	_burst.draw_colored_polygon(points, Color("e8d9b0") if _gritty else Color("fff04a"))
-	if knockout:
-		var font := ThemeDB.fallback_font
-		_burst.draw_string(font, Vector2(-25, 5), _word, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, INK)
-		_burst.draw_string(font, Vector2(-25.6, 4.4), _word, HORIZONTAL_ALIGNMENT_CENTER, 50, 14, Color("a8160e") if _gritty else Color("e2392e"))
 
 # ---------- Mafia ----------
 
