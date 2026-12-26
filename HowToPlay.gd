@@ -392,10 +392,12 @@ func _make_figure(values: Dictionary, color := PLAYER_COLOR, type := "") -> Cont
 	portrait.add_child(figure)
 	return portrait
 
-## Een voorbeeldpersonage met de vlammen van rage
+## Een voorbeeldpersonage met de vlammen van rage, helemaal in beeld omdat ze rond de voeten zitten
 func _make_raging_figure() -> Control:
 	var portrait := _make_figure({"weapon": "bat"})
 	var figure: Figure = portrait.get_child(-1)
+	figure.scale = Vector2.ONE * 0.85
+	figure.position.y = TILE - 8 - Figure.FEET * figure.scale.y
 	var flame := RageFlame.new()
 	flame.show_behind_parent = true
 	figure.add_child(flame)
