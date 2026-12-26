@@ -39,6 +39,7 @@ const AI_CUT_OFF_MAX := 4.0     # ...tot dit maximum
 const AI_ENCLOSE_WORTH := 0.5   # zoveel is elke tegel waard die de computer met een zet insluit...
 const AI_ENCLOSE_BUILDING := 3.0   # ...en dit komt erbij voor elk gebouw daartussen...
 const AI_ENCLOSE_MAX := 6.0     # ...tot dit maximum
+const SURROUND_MIN := 5         # een vakje van niemand met zoveel van de 8 buren van één bende wordt van die bende
 const RECRUIT_PRICE := 40       # een nieuwe troep kost dit bedrag...
 const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al heeft
 const NEW_LAND_TURNS := 1       # veroverd gebied is alleen nieuw in de beurt zelf, daarna loop je er gewoon door
@@ -1229,12 +1230,12 @@ func _cut_off(gang: Gang, changes := {}) -> Array[MapNode]:
 func _lost_without(gang: Gang, node: MapNode, amount: int) -> Array[MapNode]:
 	return _cut_off(gang, {node.position: node.troop_count - amount})
 
-## Past de regels voor ingesloten en afgesneden gebied toe. Aanroepen na alles waardoor een tegel
+## Past de regels voor ingesloten, omringd en afgesneden gebied toe. Aanroepen na alles waardoor een tegel
 ## van eigenaar verandert of troepen ergens weggaan.
 func _settle_territory() -> void:
-	_claim_enclosed()   # eerst, want dit kan een los stuk weer met de rest verbinden
+	_claim_territory()   # eerst, want dit kan een los stuk weer met de rest verbinden
 	_drop_cut_off()
-	_claim_enclosed()   # wat een ander net kwijtraakte, kan ingesloten liggen
+	_claim_territory()   # wat een ander net kwijtraakte, kan ingesloten of omringd zijn
 
 ## Gebied dat is afgesneden en waar niemand meer staat, is van niemand meer
 func _drop_cut_off() -> void:
@@ -1255,7 +1256,12 @@ func _drop_cut_off() -> void:
 		else:
 			_show_news({lost[0].position: "%s\ncut off!" % gang.gang_name}, "")
 
-# ---------- Ingesloten gebied ----------
+# ---------- Ingesloten en omringd gebied ----------
+
+## De ene regel kan de andere weer mogelijk maken, dus doorgaan tot er niets meer verandert
+func _claim_territory() -> void:
+	while _claim_enclosed() or _claim_surrounded():
+		pass
 
 ## Het stuk zonder eigenaar rond deze plek, als dat maar aan één bende grenst. Water, de rand van
 ## de kaart en neutraal terrein sluiten ook af. Leeg als het stuk nog open ligt voor een ander.
@@ -1282,8 +1288,10 @@ func _enclosed_area(start: Vector2i, taken := Vector2i(-1, -1)) -> Array[MapNode
 				return []
 	return area if around != null else []
 
-## Een stuk zonder eigenaar dat helemaal door één bende is ingesloten, wordt van die bende
-func _claim_enclosed() -> void:
+## Een stuk zonder eigenaar dat helemaal door één bende is ingesloten, wordt van die bende.
+## Geeft terug of er iets is ingenomen.
+func _claim_enclosed() -> bool:
+	var claimed := false
 	var seen := {}
 	for start in nodes:
 		if seen.has(start) or nodes[start].owner != null or not _can_enter(start):
@@ -1292,17 +1300,66 @@ func _claim_enclosed() -> void:
 		var area := _enclosed_area(start)
 		if area.is_empty():
 			continue
-		var gang := _neighbor_gang(area)
-		var middle := Vector2.ZERO
 		for node in area:
 			seen[node.position] = true
-			middle += Vector2(node.position) / area.size()
-			_change_owner(node, gang)
-		print(gang.gang_name, " encloses ", area.size(), " tiles")
+		_claim_area(_neighbor_gang(area), area, "enclosed")
+		claimed = true
+	return claimed
+
+## Vakjes van niemand waarvan de meeste van de 8 buren van één bende zijn, worden van die bende.
+## Geeft terug of er iets is ingenomen.
+func _claim_surrounded() -> bool:
+	var claimed := false
+	# Wie aan de beurt is, gaat voor als twee bendes hetzelfde stuk kunnen krijgen
+	for i in range(gangs.size()):
+		var gang := gangs[(current_gang_index + i) % gangs.size()]
+		var area := _surrounded_area(gang, nodes.keys())
+		if not area.is_empty():
+			_claim_area(gang, area, "surrounded")
+			claimed = true
+	return claimed
+
+## Alle vakjes die deze bende krijgt doordat ze omringd zijn, te beginnen bij deze plekken. Elk
+## nieuw vakje telt weer mee voor zijn buren. Met taken kijk je vooruit: alsof de bende die tegel al heeft.
+func _surrounded_area(gang: Gang, places: Array, taken := Vector2i(-1, -1)) -> Array[MapNode]:
+	var area: Array[MapNode] = []
+	var gained := {taken: true}
+	var todo := places.duplicate()
+	while not todo.is_empty():
+		var pos: Vector2i = todo.pop_back()
+		if gained.has(pos) or not _can_enter(pos) or nodes[pos].owner != null:
+			continue
+		var around := _around(pos)
+		if around.filter(func(p): return gained.has(p) or nodes[p].owner == gang).size() >= SURROUND_MIN:
+			gained[pos] = true
+			area.append(nodes[pos])
+			todo.append_array(around)
+	return area
+
+## De hoogstens 8 vakjes rond deze plek, ook schuin. Water telt niet mee.
+func _around(pos: Vector2i) -> Array[Vector2i]:
+	var around: Array[Vector2i] = []
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			var side := pos + Vector2i(x, y)
+			if side != pos and nodes.has(side):
+				around.append(side)
+	return around
+
+## Geeft dit stuk in één keer aan de bende. how is hoe ze het kreeg, voor het nieuws op de kaart.
+func _claim_area(gang: Gang, area: Array[MapNode], how: String) -> void:
+	var middle := Vector2.ZERO
+	for node in area:
+		middle += Vector2(node.position) / area.size()
+		_change_owner(node, gang)
+	print(gang.gang_name, " gets ", area.size(), " tiles, ", how)
+	if how == "enclosed":
 		event_log.area_enclosed(gang, _blocks_text(area))
-		var center: MapNode = area.reduce(func(a, b):
-			return b if Vector2(b.position).distance_to(middle) < Vector2(a.position).distance_to(middle) else a)
-		_show_news({center.position: "+%s\nenclosed!" % _blocks_text(area).replace(", including: ", "\n")}, "coins" if gang.is_player else "")
+	else:
+		event_log.area_surrounded(gang, _blocks_text(area))
+	var center: MapNode = area.reduce(func(a, b):
+		return b if Vector2(b.position).distance_to(middle) < Vector2(a.position).distance_to(middle) else a)
+	_show_news({center.position: "+%s\n%s!" % [_blocks_text(area).replace(", including: ", "\n"), how]}, "coins" if gang.is_player else "")
 
 ## De bende die aan dit ingesloten stuk grenst
 func _neighbor_gang(area: Array[MapNode]) -> Gang:
@@ -1313,17 +1370,20 @@ func _neighbor_gang(area: Array[MapNode]) -> Gang:
 				return nodes[side].owner
 	return null
 
-## Hoeveel het de computer waard is wat deze bende insluit door deze tegel in te nemen
+## Hoeveel het de computer waard is wat deze bende insluit of omringt door deze tegel in te nemen
 func _enclose_worth(to: Vector2i) -> float:
-	var worth := 0.0
 	var counted := {}
+	for node in _surrounded_area(current_gang, _around(to), to):
+		counted[node.position] = true
 	for d in DIRECTIONS:
 		var side: Vector2i = to + d
 		if counted.has(side) or not _can_enter(side) or nodes[side].owner != null:
 			continue
 		for node in _enclosed_area(side, to):
 			counted[node.position] = true
-			worth += AI_ENCLOSE_WORTH + (AI_ENCLOSE_BUILDING if node.building != "" else 0.0)
+	var worth := 0.0
+	for pos in counted:
+		worth += AI_ENCLOSE_WORTH + (AI_ENCLOSE_BUILDING if nodes[pos].building != "" else 0.0)
 	return minf(worth, AI_ENCLOSE_MAX)
 
 ## Bijvoorbeeld "3 blocks, including the Gym"
