@@ -239,7 +239,7 @@ func _fill() -> void:
 	_add_point(box, "%d XP for beating a level 1 Runner, for whoever lands the final blow. Enemies with a higher level or rank give more." % rookie.xp_reward())
 	_add_text(box, "The numbers matter. All XP is divided by how far you outnumber the enemy: in a 3 against 1 everyone gets a third, in a 5 against 1 a fifth, but never less than a %dth. Whoever is outnumbered gets more, up to %d times as much." % [roundi(1 / GangMember.MIN_ODDS), roundi(GangMember.MAX_ODDS)])
 	_add_text(box, "Level 2 takes %d XP, and each next level takes %d more than the one before. The highest level is %d." % [rookie.xp_for_next_level(), GangMember.XP_PER_LEVEL, GangMember.MAX_LEVEL])
-	_add_text(box, "In battle, the circle next to the health bar shows someone's level. It turns yellow at level %d, orange at %d and red at %d." % Unit.LEVEL_COLORS.keys())
+	_add_text(box, "In battle, the number next to the health bar is someone's level. It turns yellow at level %d, orange at %d and red at %d." % Unit.LEVEL_COLORS.keys())
 	_add_text(box, "Every level adds some health and 1 point of strength, speed, defense or agility, most often in what that person is already good at.")
 
 	box = _add_section("Ranks")

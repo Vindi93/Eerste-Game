@@ -10,8 +10,8 @@ const PUSH_SPEED := 200.0
 const KNOCK_BRAKE := 600.0      # zo snel stopt iemand weer na een duw
 const CIRCLE_SPEED := 2.5        # draaien om de vijand, per punt agility
 const BAR_WIDTH := 44.0
-const LOW_LEVEL := Color("33415f")
-const LEVEL_COLORS := {3: Color("ffe23d"), 5: Color("ff8a1f"), 7: Color("ec2b2b")}   # vanaf dit level
+const LOW_LEVEL := Color.WHITE
+const LEVEL_COLORS := {3: Color("ffe23d"), 5: Color("ff8a1f"), 7: Color("ff4a3d")}   # vanaf dit level
 const DON_SCALE := 1.4
 
 # Gedrag
@@ -847,20 +847,18 @@ func _draw_star() -> void:
 	var width := name_label.get_theme_font("font").get_string_size(name_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	Figure.draw_star(name_label, Vector2((name_label.size.x + width) / 2 + 8, name_label.size.y / 2), 6, member.reputation_color)
 
-## Het level staat in een rondje links tegen de levensbalk
+## Het level staat als gekleurd cijfer links van de levensbalk
 func _draw_level() -> void:
-	var middle := Vector2(-7, hp_bar.size.y / 2)
 	var color := LOW_LEVEL
 	for from_level: int in LEVEL_COLORS:
 		if member.level >= from_level:
 			color = LEVEL_COLORS[from_level]
-	hp_bar.draw_circle(middle, 9.2, Color.BLACK, true, -1, true)
-	hp_bar.draw_circle(middle, 7.6, color, true, -1, true)
 	var font := name_label.get_theme_font("font")
-	var font_size := 12 if member.level < 10 else 10
-	var width := font.get_string_size(str(member.level), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	hp_bar.draw_string(font, middle + Vector2(-width / 2, font_size * 0.36), str(member.level), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
-		Figure.INK if color.get_luminance() > 0.4 else Color.WHITE)
+	var text := str(member.level)
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var place := Vector2(-width - 4, hp_bar.size.y / 2 + 5.8)   # eindigt vlak voor de balk
+	hp_bar.draw_string_outline(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color.BLACK)
+	hp_bar.draw_string(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
 
 ## Geeft terug hoeveel levenspunten het echt kostte
 func take_damage(amount: int) -> int:
