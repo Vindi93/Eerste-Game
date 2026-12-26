@@ -199,7 +199,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. Every step in reputation adds a golden ring at their feet.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
 	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
-	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
+	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded, in a hospital bed or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
 
 	var rookie := GangMember.new()
 	var talker := GangMember.new()

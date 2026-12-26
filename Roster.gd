@@ -8,21 +8,22 @@ extends ListScreen
 ## "" = nog niet, "full" = geen plek vrij, "ready" = kan nu.
 ## options(member) geeft {"note": tekst, "buttons": [[tekst, actie, kan het nu], ...]}.
 
-enum Tab { ALL, CAPOS, SOLDIERS, RUNNERS, TURNCOATS, ARMED, UNARMED, WOUNDED, READY }
+enum Tab { ALL, CAPOS, SOLDIERS, RUNNERS, TURNCOATS, ARMED, UNARMED, WOUNDED, IN_HOSPITAL, READY }
 const TAB_NAMES := {
 	Tab.ALL: "All", Tab.CAPOS: "Capos", Tab.SOLDIERS: "Soldiers", Tab.RUNNERS: "Runners",
 	Tab.TURNCOATS: "Turncoats",
-	Tab.ARMED: "Armed", Tab.UNARMED: "Unarmed", Tab.WOUNDED: "Wounded", Tab.READY: "Ready to upgrade",
+	Tab.ARMED: "Armed", Tab.UNARMED: "Unarmed", Tab.WOUNDED: "Wounded", Tab.IN_HOSPITAL: "In hospital", Tab.READY: "Ready to upgrade",
 }
 const TAB_ROWS := [
 	[Tab.ALL, Tab.CAPOS, Tab.SOLDIERS, Tab.RUNNERS, Tab.TURNCOATS],
-	[Tab.ARMED, Tab.UNARMED, Tab.WOUNDED, Tab.READY],
+	[Tab.ARMED, Tab.UNARMED, Tab.WOUNDED, Tab.IN_HOSPITAL, Tab.READY],
 ]
 const EMPTY_TEXTS := {
 	Tab.ALL: "Nobody is here.", Tab.CAPOS: "No Capos here.", Tab.SOLDIERS: "No Soldiers here.",
 	Tab.RUNNERS: "No Runners here.", Tab.TURNCOATS: "Nobody here came over from another gang.",
 	Tab.ARMED: "Nobody has a weapon yet.", Tab.UNARMED: "Everyone has a weapon.",
-	Tab.WOUNDED: "Nobody is wounded.", Tab.READY: "Nobody can be promoted right now.",
+	Tab.WOUNDED: "Nobody is wounded.", Tab.IN_HOSPITAL: "Nobody is in a hospital bed.",
+	Tab.READY: "Nobody can be promoted right now.",
 }
 
 # Naam, waarde, en vanaf en tot welke waarde die opvallend goed of zwak is
@@ -43,11 +44,12 @@ const GRAY := Color(0.7, 0.7, 0.75)
 
 const PORTRAIT := Vector2(56, 88)
 # In deze tabs staan de knoppen er meteen bij, omdat je daar komt om iets te doen
-const ACTION_TABS := [Tab.UNARMED, Tab.WOUNDED, Tab.READY]
+const ACTION_TABS := [Tab.UNARMED, Tab.WOUNDED, Tab.IN_HOSPITAL, Tab.READY]
 
 var tab := Tab.ALL
 var members: Array[GangMember] = []
 var gang: Gang
+var in_bed: Array[GangMember]   # wie van hen in een ziekenhuisbed herstelt
 var hints: Dictionary   # tab -> uitleg boven de lijst
 var warning: String     # staat bij alle troepen en bij de Capo's, "" = geen
 var on_promote: Callable
@@ -57,10 +59,11 @@ var _tab_buttons := {}  # tab -> knop
 
 static func create(title: String, group: Array[GangMember], group_gang: Gang, screen: Vector2, on_close: Callable,
 		promotion_status: Callable, promote: Callable, member_options: Callable, tab_hints := {}, warning_text := "",
-		start_tab := Tab.ALL) -> Roster:
+		start_tab := Tab.ALL, healing: Array[GangMember] = []) -> Roster:
 	var roster := Roster.new("%s (%d)" % [title, group.size()], group_gang.color, screen, on_close)
 	roster.members = group
 	roster.gang = group_gang
+	roster.in_bed = healing
 	roster.on_promote = promote
 	roster.options = member_options
 	roster.hints = tab_hints
@@ -126,9 +129,10 @@ func _members_in(type: Tab) -> Array[GangMember]:
 			Tab.ARMED: return m.weapon != ""
 			Tab.UNARMED: return m.weapon == ""
 			Tab.WOUNDED: return m.is_wounded
+			Tab.IN_HOSPITAL: return m in in_bed
 			Tab.READY: return _statuses[m] == "ready"
 		return true)
-	if type == Tab.WOUNDED:   # wie er het slechtst aan toe is, staat bovenaan
+	if type in [Tab.WOUNDED, Tab.IN_HOSPITAL]:   # wie er het slechtst aan toe is, staat bovenaan
 		found.sort_custom(func(a, b): return a.health_ratio() < b.health_ratio())
 	return found
 
@@ -146,7 +150,7 @@ func _style_tab(button: Button, selected: bool, gold: bool) -> void:
 		style.border_color = Color.WHITE if selected else Color(0.32, 0.32, 0.4)
 		style.set_border_width_all(3 if selected else 1)
 		style.set_corner_radius_all(10)
-		style.set_content_margin_all(4)
+		style.set_content_margin_all(2)   # smal, want vijf tabs passen net naast elkaar
 		button.add_theme_stylebox_override(state, style)
 	button.focus_mode = Control.FOCUS_NONE
 	for state in ["font_color", "font_hover_color", "font_pressed_color"]:

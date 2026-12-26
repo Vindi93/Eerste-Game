@@ -746,7 +746,15 @@ func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	var warning := "" if _members_of(current_gang).any(func(m): return m.is_heir) \
 		else "You have no Capo. If your Don falls now, you lose."
 	_open_list(Roster.create(title, members, current_gang, get_viewport_rect().size, _hide_menu,
-		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab))
+		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab, _in_bed(current_gang)))
+
+## Iedereen uit deze bende die in een ziekenhuisbed herstelt
+func _in_bed(gang: Gang) -> Array[GangMember]:
+	var found: Array[GangMember] = []
+	for node: MapNode in nodes.values():
+		if node.owner == gang and node.building == Building.HOSPITAL:
+			found.append_array(node.in_bed())
+	return found
 
 ## Wat je kunt doen voor de troepen in een tab van het scherm met troepen
 func _roster_hints() -> Dictionary:
@@ -786,6 +794,8 @@ func _member_options(member: GangMember) -> Dictionary:
 	if member in node.patients:
 		return {"note": "In the hospital, back when fully healed", "buttons": []}
 	var note := ""
+	if node.building == Building.HOSPITAL and member in node.in_bed():
+		note = "Stands at the hospital and uses a bed, but can still move and fight"
 	var buttons := []
 	if not Weapon.better_than(member.weapon).is_empty():
 		buttons.append(["Buy weapon" if member.weapon == "" else "Better weapon", _show_weapons.bind(member), true])
