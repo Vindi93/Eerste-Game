@@ -298,8 +298,8 @@ func _spawn_in_room() -> void:
 	var in_bed: Array[GangMember] = _patients.slice(0, beds.size())
 	for i in range(in_bed.size()):
 		var bed := beds[i].footprint.get_center()
-		# Een klein stukje naar voren, anders kan hij achter het bed getekend worden
 		var is_weak := in_bed[i].health_ratio() < PATIENT_FIGHTS_FROM
+		# Een klein stukje naar voren, anders kan hij achter het bed getekend worden
 		_spawn_unit(in_bed[i], defender_gang, bed - to_middle + Vector2(0, 1)).lie_in_bed(room.nearest_free(bed), is_weak, randf_range(0.1, SURPRISE_TIME))
 	# De Don zit het verst van de ingang, en komt als aanvaller als laatste binnen
 	var defenders := _defenders.filter(func(m): return m not in in_bed)
