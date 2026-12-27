@@ -627,6 +627,7 @@ func _load_game(data: Dictionary) -> void:
 	_move_blocking_fight_club()
 	if int(data.version) < 5:
 		_add_missing_heirs()
+	_add_missing_faces()
 	randomize()
 
 	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
@@ -678,6 +679,17 @@ func _add_missing_dons() -> void:
 					home = node
 		if home.owner == gang and home.troop_count > 0:
 			home.add_troops([GangMember.create_don(_used_names(gang), GangDesign.of(gang.type).dons()[0])] as Array[GangMember])
+
+## Spellen van voor de extra mugshots: iedereen krijgt een eigen gezicht dat past bij hoe hij er al uitzag
+func _add_missing_faces() -> void:
+	for gang in gangs:
+		if not GangType.INFO.has(gang.type):
+			continue
+		var used := _used_faces(gang)
+		for m in _members_of(gang):
+			if m.face == 0 and m.character == "":
+				m.set_face(gang.type, GangDesign.of(gang.type).pick_face(m.is_woman, used, GrittyLook.number_of(m, gang.type)))
+				used.append(m.face)
 
 func _add_missing_heirs() -> void:
 	# In oudere spellen kon iedereen de Don opvolgen. Een bende zonder opvolger krijgt er een:
@@ -2444,18 +2456,20 @@ func _regenerate(gang: Gang) -> void:
 			node.regenerate(REGEN_MIN + extra, REGEN_MAX + extra)
 
 func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
-	# Nieuwe personages, zoveel mogelijk met een voornaam die de bende nog niet heeft
+	# Nieuwe personages, zoveel mogelijk met een voornaam en een gezicht die de bende nog niet heeft
 	var used := _used_names(gang)
+	var faces := _used_faces(gang)
 	var members := _members_of(gang)
 	var women := members.filter(func(m): return m.is_woman).size()
 	var recruits: Array[GangMember] = []
 	for i in range(amount):
-		var recruit := GangMember.recruit(used, GangMember.next_is_woman(members.size() + i, women))
+		var recruit := GangMember.recruit(used, GangMember.next_is_woman(members.size() + i, women), gang.type, faces)
 		if recruit.is_woman:
 			women += 1
 		gang.shape_member(recruit)
 		home_rules.shape_recruit(gang, recruit)
 		used.append(recruit.first_name)
+		faces.append(recruit.face)
 		recruits.append(recruit)
 	return recruits
 
@@ -2463,6 +2477,13 @@ func _used_names(gang: Gang) -> Array[String]:
 	var used: Array[String] = []
 	for m in _members_of(gang):
 		used.append(m.first_name)
+	return used
+
+func _used_faces(gang: Gang) -> Array[int]:
+	var used: Array[int] = []
+	for m in _members_of(gang):
+		if m.face_gang == gang.type and m.character == "":
+			used.append(m.face)
 	return used
 
 func _members_of(gang: Gang) -> Array[GangMember]:
