@@ -43,7 +43,7 @@ const INFO := {
 		"factors": {"start_troops": 1.2, "recruit_cost": 0.75},
 	},
 	SKINHEADS: {
-		"name": "Skinheads", "club": "Steel Toes Crew", "color": Color("6cb644"),
+		"name": "Skins", "club": "Steel Toes Crew", "color": Color("6cb644"),
 		"motto": "Hard hitters who can take a beating, but bad at business.",
 		"stats": {"strength": 2, "max_health": 10, "speed": -1},
 		"factors": {"income": 0.9},
