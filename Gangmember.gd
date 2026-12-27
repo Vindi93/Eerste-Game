@@ -4,6 +4,7 @@ extends Resource
 ## Eén personage uit een bende, met een eigen naam, uiterlijk en waarden.
 ## Een personage staat altijd op precies één tegel. Sterft het, dan is het voorgoed weg.
 
+# Voor wie niet bij een gang hoort. De gangs hebben eigen namen, zie GangDesign.
 const MEN_NAMES := [
 	"Vito", "Rico", "Sal", "Enzo", "Dante", "Marco", "Nico", "Tony", "Luca", "Bruno",
 	"Carlo", "Gino", "Franco", "Aldo", "Milo", "Otto", "Boris", "Ivan", "Dimitri", "Viktor",
@@ -103,6 +104,8 @@ const MAX_DODGE := 0.5
 @export var character: String = ""   # welke Don van de gang dit is, zie GangDesign.dons. Leeg = een gewoon lid, ook als hij later Don wordt
 @export var weapon: String = ""   # zie Weapon, leeg = blote vuisten
 @export var look: Dictionary = {}
+@export var face: int = 0         # nummer van de mugshot, zie GangDesign. 0 = volgens de tekening voor gevechten
+@export var face_gang: String = ""   # de gang van dat gezicht: wie overloopt, houdt zijn eigen gezicht
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
 @export var turned_from: String = ""   # type van de bende waar het uit overliep (zie GangType), leeg = nooit overgelopen
 @export var boost: Dictionary = {}    # wat de thuisbasis meegeeft voor het volgende gevecht: "courage" en "bull", zie HomeBase.EFFECTS
@@ -118,7 +121,7 @@ var first_name: String:
 	get: return name.get_slice(" ", 0)
 
 var is_woman: bool:
-	get: return first_name in WOMEN_NAMES
+	get: return first_name in WOMEN_NAMES or GangDesign.is_womans_name(first_name)
 
 var is_turncoat: bool:
 	get: return turned_from != ""
@@ -128,12 +131,18 @@ var is_turncoat: bool:
 static func next_is_woman(members: int, women: int) -> bool:
 	return (women + 1) * MEMBERS_PER_WOMAN <= members + 1 and randi() % MEMBERS_PER_WOMAN == 0
 
-## Maakt een nieuw, gezond personage. Voornamen uit used_names worden vermeden zolang dat kan.
-static func recruit(used_names: Array[String] = [], woman := false) -> GangMember:
+## Maakt een nieuw, gezond personage met een naam en gezicht die bij gang_type passen, leeg = van geen gang.
+## Voornamen uit used_names en gezichten uit used_faces worden vermeden zolang dat kan.
+static func recruit(used_names: Array[String] = [], woman := false, gang_type := "", used_faces: Array[int] = []) -> GangMember:
 	var m := GangMember.new()
-	var names := WOMEN_NAMES if woman else MEN_NAMES
+	var design := GangDesign.of(gang_type) if GangType.INFO.has(gang_type) else null
+	var names: Array = WOMEN_NAMES if woman else MEN_NAMES
+	var last_names: Array = LAST_NAMES
+	if design:
+		names = design.names("women" if woman else "men")
+		last_names = design.names("last")
 	var free := names.filter(func(n): return n not in used_names)
-	m.name = (names if free.is_empty() else free).pick_random() + " " + LAST_NAMES.pick_random()
+	m.name = (names if free.is_empty() else free).pick_random() + " " + last_names.pick_random()
 
 	# De meesten zitten rond het gemiddelde, uitschieters zijn zeldzaam
 	m.max_health = roundi(randfn(100, 8))
@@ -159,7 +168,14 @@ static func recruit(used_names: Array[String] = [], woman := false) -> GangMembe
 		m.look.beard = 0
 	elif m.look.hair in LONG_HAIR:
 		m.look.beard = FULL_BEARD
+	if design:
+		m.set_face(gang_type, design.pick_face(woman, used_faces))
 	return m
+
+func set_face(gang_type: String, number: int) -> void:
+	face_gang = gang_type
+	face = number
+	look.skin = GrittyLook.skin_of(gang_type, GangDesign.of(gang_type).figure_of(number))
 
 func _roll_character() -> void:
 	agility = clampi(roundi(randfn(10, 2)), 4, 16)
@@ -191,7 +207,7 @@ func dodge_chance() -> float:
 ## Maakt de baas waarmee een bende begint. option komt uit GangDesign.dons.
 static func create_don(used_names: Array[String] = [], option := {}) -> GangMember:
 	var don := recruit(used_names)
-	don.character = option.get("id", OLD_DON)
+	don.character = option.get("id", OLD_DON)   # het gezicht komt hieruit, niet uit face
 	if option.get("name", "") != "":
 		don.name = option.name
 	don.start_as(Rank.DON)
@@ -436,6 +452,8 @@ func to_save_data() -> Dictionary:
 		"weapon": weapon,
 		"turned_from": turned_from,
 		"look": look,
+		"face": face,
+		"face_gang": face_gang,
 		"character": character,
 		"moved": has_moved,
 	}
@@ -473,6 +491,8 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	m.turned_from = data.get("turned_from", "")   # wie eerder overliep, is niet meer te herkennen
 	for key in data.look:
 		m.look[key] = int(data.look[key])
+	m.face = int(data.get("face", 0))   # wie er nog geen heeft, krijgt er een in Mapcontroller._add_missing_faces
+	m.face_gang = data.get("face_gang", "")
 	m.has_moved = data.moved
 	return m
 

@@ -386,7 +386,7 @@ func defenders_of(node: MapNode) -> Array[GangMember]:
 func hire_guards(node: MapNode) -> Array[GangMember]:
 	var guards: Array[GangMember] = []
 	for i in range(int(HomeBase.total(node, "guards")) if node.is_home else 0):
-		var guard := GangMember.recruit()
+		var guard := GangMember.recruit([] as Array[String], false, node.owner.type)
 		guard.weapon = GUARD_WEAPON
 		guards.append(guard)
 	return guards

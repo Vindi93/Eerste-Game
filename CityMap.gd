@@ -184,7 +184,10 @@ func _draw_emblem(pos: Vector2i) -> void:
 	BuildingIcon.draw(self, GangType.icon(block.home), place.get_center(), size * 0.68, Color.WHITE, color)
 
 func _face_of(block: Dictionary) -> String:
-	return block.face if block.face != "" else GangDesign.of(block.gang).dons()[0].id if block.crown else str(1 + block.look % 7)
+	if block.face != "":
+		return block.face
+	var design := GangDesign.of(block.gang)
+	return design.dons()[0].id if block.crown else str(1 + block.look % design.face_count())
 
 ## De groep op deze plek: het gezicht van de leider met het aantal troepen eronder
 func _draw_group(pos: Vector2i, back: Color, edge := Color.WHITE) -> void:

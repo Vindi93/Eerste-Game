@@ -1,0 +1,6 @@
+{
+"men": ["Kenji", "Hiro", "Takeshi", "Ryu", "Akira", "Daichi", "Daisuke", "Goro", "Haruto", "Hideo", "Hiroshi", "Isamu", "Jiro", "Kaito", "Katsuo", "Kazuo", "Ken", "Kenta", "Kiyoshi", "Koji", "Makoto", "Masaru", "Masato", "Minoru", "Nobu", "Osamu", "Raiden", "Ren", "Ryota", "Saburo", "Satoshi", "Shingo", "Shin", "Shiro", "Sora", "Susumu", "Tadashi", "Taiga", "Takumi", "Taro", "Tetsuo", "Toshiro", "Yamato", "Yasuo", "Yoshiro", "Yuto", "Eiji", "Fumio", "Genji", "Jun"],
+"women": ["Yuki", "Akemi", "Ayame", "Emiko", "Hana", "Haruka", "Kaori", "Kiyomi", "Michiko", "Naomi", "Reiko", "Sakura"],
+"last": ["Tanaka", "Mori", "Sato", "Suzuki", "Takahashi", "Watanabe", "Ito", "Yamamoto", "Nakamura", "Kobayashi", "Kato", "Yoshida", "Yamada", "Sasaki", "Matsumoto", "Inoue", "Kimura", "Hayashi", "Shimizu", "Saito", "Ishikawa", "Ogawa", "Okada", "Hasegawa", "Fujita", "Kondo", "Endo", "Aoki", "Sakamoto", "Arai", "Kuroda", "Takeda", "Oda", "Hattori", "Ueda", "Shimada"],
+"faces": [1, 6, 3, 4, 5, 1, 6, 3, 1, 4, 5, 1, 6, 3, 7, 7, 7]
+}

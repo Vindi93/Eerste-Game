@@ -1,0 +1,6 @@
+{
+"men": ["Rico", "Manny", "Tony", "Diego", "Rafael", "Omar", "Orlando", "Lazaro", "Yandel", "Yoel", "Osvaldo", "Reinaldo", "Rolando", "Raul", "Ernesto", "Fidel", "Gilberto", "Humberto", "Joaquin", "Julio", "Leandro", "Marcelo", "Mauricio", "Nelson", "Noel", "Papo", "Ruben", "Santiago", "Tito", "Ulises", "Wilfredo", "Yuniel", "Alexis", "Dariel", "Danilo", "Dwight", "Jamal", "Tyrone", "Malik", "Andre", "Darnell", "Marcus", "Trey", "Terrell", "Chico", "Kiko", "Chuy", "Nestor", "Ozzie", "Fabian"],
+"women": ["Lola", "Coco", "Marisol", "Yamila", "Yolanda", "Destiny", "Gloria", "Jasmine", "Mercedes", "Odalys", "Paloma", "Tiana"],
+"last": ["Alvarez", "Batista", "Bello", "Cabrera", "Calderon", "Cardona", "Castellanos", "Cordero", "De la Cruz", "Diaz", "Duarte", "Escalona", "Estevez", "Fuentes", "Machado", "Marrero", "Montana", "Morales", "Nieves", "Ocampo", "Padron", "Pagan", "Perez", "Pinero", "Quintero", "Rivera", "Roque", "Santana", "Santos", "Suarez", "Valdez", "Varona", "Vega", "Sterling", "Jackson", "Washington"],
+"faces": [1, 4, 3, 2, 6, 1, 5, 4, 6, 2, 3, 5, 1, 4, 7, 7, 7]
+}

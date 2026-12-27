@@ -11,9 +11,14 @@ const ROUND_STEPS := 40
 const ROUND_ZOOM := 1.6      # zoveel dichterbij zie je een gezicht uit de gevechtstekening in een ronde foto
 const GANG_TINT := 0.35      # zoveel krijgt de muur de kleur van de bende
 
-## Wiens foto dit is: de id van een Don of het nummer van een lid, zie GangDesign
+## Wiens foto dit is: de id van een Don of het nummer van een gezicht, zie GangDesign. Voor wie uit een
+## andere gang kwam staat die ervoor, zoals "yakuza/12".
 static func key_of(member: GangMember, gang_type: String) -> String:
-	return member.character if member.character != "" else str(GrittyLook.number_of(member, gang_type))
+	if member.character != "":
+		return member.character
+	if member.face == 0:
+		return str(GrittyLook.number_of(member, gang_type))
+	return str(member.face) if member.face_gang == gang_type else "%s/%d" % [member.face_gang, member.face]
 
 ## Een foto die target helemaal vult. Heeft target een andere verhouding dan MUG_SIZE, dan valt er iets af.
 static func draw(canvas: CanvasItem, gang_type: String, key: String, target: Rect2, color: Color) -> void:
@@ -45,6 +50,9 @@ static func _draw_wall(canvas: CanvasItem, target: Rect2, shape: PackedVector2Ar
 
 ## Het gezicht, afgesneden langs deze vorm
 static func _draw_face(canvas: CanvasItem, gang_type: String, key: String, target: Rect2, shape: PackedVector2Array, zoom := 1.0) -> void:
+	if key.contains("/"):
+		gang_type = key.get_slice("/", 0)
+		key = key.get_slice("/", 1)
 	var design := GangDesign.of(gang_type)
 	var picture := design.picture("mug_%s.webp" % key)
 	var source: Rect2   # het deel van het plaatje dat precies in target past
@@ -55,7 +63,7 @@ static func _draw_face(canvas: CanvasItem, gang_type: String, key: String, targe
 		var scale := picture.get_size() / GangDesign.MUG_SIZE
 		source = Rect2(Vector2((GangDesign.MUG_SIZE.x - target.size.x / by) / 2, 0) * scale, target.size / by * scale)
 	else:
-		var figure: int = int(key) if key.is_valid_int() else int(design.don(key).figure)
+		var figure: int = design.figure_of(int(key)) if key.is_valid_int() else int(design.don(key).figure)
 		var look := GrittyLook.pick(gang_type, figure)
 		picture = look.picture()
 		used = look.place_in_picture()

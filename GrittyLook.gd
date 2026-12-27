@@ -3,7 +3,8 @@ extends RefCounted
 
 ## Tekent een personage in de ruwe nachtstijl. Elke gang heeft één plaatje met acht verschillende
 ## leden in alle houdingen, in res://gritty/gangs. Een Don is meestal nummer 0 (zie GangDesign.dons) en
-## de vrouw nummer 7, de anderen krijgen iemand met ongeveer dezelfde huidskleur. Figure bepaalt welke houding er te zien is.
+## de vrouw nummer 7, de anderen krijgen iemand die op hun mugshot lijkt, of met ongeveer dezelfde
+## huidskleur. Figure bepaalt welke houding er te zien is.
 ##
 ## De houdingen staan in het json-bestand naast het plaatje, met per houding: de plek in het plaatje
 ## (x, y, breedte, hoogte), de verschuiving vanaf de voeten, de hand met de richting van het
@@ -60,6 +61,10 @@ static func _atlas_of(type: String) -> Dictionary:
 		_atlases[type] = load(FOLDER + type + ".json").data
 	return _atlases[type]
 
+## De huidskleur van een tekening, zoals in GangMember.look
+static func skin_of(gang_type: String, number: int) -> int:
+	return int(_atlas_of(_known(gang_type)).skins[number])
+
 ## Welke tekening van deze gang bij dit personage hoort
 static func number_of(member: GangMember, gang_type: String) -> int:
 	var type := gang_type if gang_type == Police.TYPE else _known(gang_type)
@@ -68,6 +73,8 @@ static func number_of(member: GangMember, gang_type: String) -> int:
 		return clampi(member.rank - 1, 0, skins.size() - 1)
 	if member.character != "":
 		return GangDesign.of(type).don(member.character).figure
+	if member.face > 0 and member.face_gang == type:
+		return GangDesign.of(type).figure_of(member.face)
 	if member.is_woman:
 		return WOMAN
 	var skin: int = member.look.get("skin", 0)

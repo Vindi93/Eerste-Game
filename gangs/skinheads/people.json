@@ -1,0 +1,6 @@
+{
+"men": ["Gaz", "Baz", "Daz", "Kev", "Trev", "Nev", "Lee", "Dean", "Darren", "Gavin", "Wayne", "Barry", "Terry", "Kenny", "Carl", "Craig", "Shane", "Stu", "Mick", "Nobby", "Reg", "Ron", "Roy", "Sid", "Spud", "Vince", "Vic", "Ged", "Des", "Dex", "Errol", "Winston", "Leroy", "Clive", "Derek", "Desmond", "Neville", "Norman", "Rob", "Ross", "Russ", "Scott", "Shaun", "Steve", "Ste", "Tone", "Warren", "Wes", "Duane", "Karl"],
+"women": ["Tina", "Sharon", "Tracey", "Donna", "Mandy", "Shaz", "Debs", "Maxine", "Janine", "Paula", "Trish", "Lorraine"],
+"last": ["Hobbs", "Briggs", "Stubbs", "Cobb", "Grimes", "Hardcastle", "Boothroyd", "Sykes", "Tanner", "Cooper", "Mason", "Smith", "Fletcher", "Baker", "Higgs", "Pratt", "Bolton", "Barker", "Skinner", "Platt", "Ramsden", "Openshaw", "Ackroyd", "Bates", "Crabtree", "Dobson", "Entwistle", "Hargreaves", "Ingham", "Kershaw", "Metcalfe", "Naylor", "Oldham", "Rigby", "Shaw", "Thackeray"],
+"faces": [1, 4, 3, 2, 1, 5, 6, 4, 1, 5, 3, 4, 2, 6, 7, 7, 7]
+}
