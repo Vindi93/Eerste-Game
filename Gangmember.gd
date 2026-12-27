@@ -105,11 +105,14 @@ const MAX_DODGE := 0.5
 @export var look: Dictionary = {}
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
 @export var turned_from: String = ""   # type van de bende waar het uit overliep (zie GangType), leeg = nooit overgelopen
+@export var boost: Dictionary = {}    # wat de thuisbasis meegeeft voor het volgende gevecht: "courage" en "bull", zie HomeBase.EFFECTS
 @export var training: int = 0     # beurten in de gym sinds de laatste verbetering
 @export var trained: int = 0      # verbeteringen die in de gym zijn gehaald
 @export var cred: int = 0
 @export var fear: int = 0
 @export var lore_entries: Array[String] = []
+
+var is_hired := false   # een ingehuurde bewaker, die hoort niet bij de bende, zie HomeRules.hire_guards
 
 var first_name: String:
 	get: return name.get_slice(" ", 0)
@@ -427,6 +430,7 @@ func to_save_data() -> Dictionary:
 		"aura": aura,
 		"charisma": charisma,
 		"perks": perks,
+		"boost": boost,
 		"training": training,
 		"trained": trained,
 		"weapon": weapon,
@@ -462,6 +466,7 @@ static func from_save_data(data: Dictionary) -> GangMember:
 			m._roll_charisma()   # spellen van voor charisma
 	else:
 		m._add_missing_character()
+	m.boost = data.get("boost", {})
 	m.training = int(data.get("training", 0))
 	m.trained = int(data.get("trained", 0))
 	m.weapon = data.get("weapon", "")

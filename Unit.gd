@@ -105,6 +105,7 @@ var _circle := 1.0 if randf() < 0.5 else -1.0   # kant op waar het om de vijand 
 var _fall_back_left := 0.0
 var _has_fallen_back := false
 var _has_shouted := false
+var _has_hit := false             # de eerste klap van een lid uit de arena is harder, zie HomeBase.EFFECTS
 var _revenge_left := 0.0          # zo lang slaat iemand nog harder om een gevallen vriend
 var _rage := 0                    # trap van de rage, 0 = geen
 var _rage_left := 0.0
@@ -319,6 +320,8 @@ func _think() -> void:
 			if score < best_score:
 				best_score = score
 				best = u
+	if battle.perk(gang, "dazzled") > 0:
+		_aura = 0
 	_set_target(best)
 	if _is_careful():
 		_judge_danger()
@@ -679,18 +682,26 @@ func _attack_pause() -> float:
 
 ## Kracht van een klap, met het voorwerp in de hand of anders het eigen wapen
 func _power() -> int:
-	return member.strength + Prop.INFO[_held.type].strength if _is_swinging() else member.hit_strength
+	if _is_swinging():
+		return member.strength + Prop.INFO[_held.type].strength
+	return member.hit_strength + (int(battle.perk(gang, "steel_toes")) if member.weapon == "" else 0)
 
 func _is_swinging() -> bool:
 	return _held != null and not _will_throw
 
 func _roll_damage(enemy: Unit, power: int) -> int:
 	var hit := power * randf_range(1.7, 2.7) * _damage_dealt(enemy)
-	return maxi(1, roundi(hit / (1.0 + enemy.member.defense * 0.05) * enemy._damage_taken()))
+	return maxi(1, roundi(hit / (1.0 + enemy._defense() * 0.05) * enemy._damage_taken()))
+
+## Tatoeages tellen mee, die krijgt iemand voor zijn kills
+func _defense() -> int:
+	return member.defense + mini(int(battle.perk(gang, "tattoo")), member.kills / HomeBase.KILLS_PER_TATTOO)
 
 ## Hoeveel harder of zachter deze eenheid nu slaat
 func _damage_dealt(enemy: Unit) -> float:
-	var factor := 1.0
+	var factor: float = 1.0 + battle.perk(gang, "harder") + battle.boost(member, "courage")
+	if not _has_hit:
+		factor *= 1.0 + battle.boost(member, "bull")
 	if member.has_perk(Perk.LONE_WOLF):
 		if _alone:
 			factor *= Perk.LONE_WOLF_DAMAGE
@@ -705,7 +716,7 @@ func _damage_dealt(enemy: Unit) -> float:
 	if member.has_perk(Perk.OPPORTUNIST) and (_is_distracted(enemy) or enemy.member.health_ratio() < 0.5):
 		factor *= Perk.OPPORTUNIST_DAMAGE
 	# Wraak en rage tellen niet bij elkaar op, alleen de sterkste geldt
-	factor *= 1.0 + maxf(GangType.revenge(gang.type) if _revenge_left > 0 else 0.0, _rage_bonus(RAGE_DAMAGE))
+	factor *= 1.0 + maxf(battle.revenge(gang) if _revenge_left > 0 else 0.0, _rage_bonus(RAGE_DAMAGE))
 	if battle.is_holding(gang):
 		factor *= clampf(1.0 + (member.loyalty - 10) * LOYALTY_DAMAGE, 0.7, 1.4)
 	return factor
@@ -713,6 +724,8 @@ func _damage_dealt(enemy: Unit) -> float:
 ## Welk deel van een klap nu bij deze eenheid aankomt
 func _damage_taken() -> float:
 	var factor := battle.damage_factor(gang)
+	if member.is_don:
+		factor *= 1.0 - battle.perk(gang, "don_cover")
 	if member.has_perk(Perk.RECKLESS):
 		factor *= Perk.RECKLESS_TAKEN
 	if member.has_perk(Perk.DIE_HARD) and member.health_ratio() < Perk.DIE_HARD_HEALTH:
@@ -754,6 +767,7 @@ func _wear_out_held(enemy: Unit) -> void:
 
 func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 	var damage := _roll_damage(enemy, power)
+	_has_hit = true
 	enemy.bleed(from, damage)
 	battle.count_damage(member, enemy.member, enemy.take_damage(damage))
 	if enemy.is_alive:
@@ -899,7 +913,7 @@ func take_damage(amount: int) -> int:
 func seek_revenge(fallen: Unit) -> void:
 	if not inside or in_bed or _distance_to(fallen) > REVENGE_RANGE * scale.x:
 		return
-	_revenge_left = GangType.REVENGE_TIME
+	_revenge_left = battle.revenge_time(gang)
 	show_revenge(true)
 	shout("You will pay for %s!" % fallen.member.first_name)
 
@@ -908,7 +922,7 @@ func _wants_to_fall_back() -> bool:
 
 ## Of een klap mist. In bed kan niemand opzij.
 func dodges() -> bool:
-	return not in_bed and randf() < member.dodge_chance()
+	return not in_bed and randf() < member.dodge_chance() + battle.perk(gang, "luck")
 
 func dodge(from: Vector2) -> void:
 	show_dodge()

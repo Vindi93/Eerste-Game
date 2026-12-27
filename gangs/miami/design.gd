@@ -6,15 +6,18 @@ extends GangDesign
 func base_name() -> String:
 	return "beach hotel"
 
+func growth() -> String:
+	return HomeBase.CREDIT
+
 func parts() -> Array[Dictionary]:
 	return [
-		{"id": "wall", "name": "Wall and gate", "cost": 200, "cover": 0.07},
-		{"id": "flamingo", "name": "Giant flamingo", "cost": 120, "cover": 0.05},
-		{"id": "cars", "name": "Exotic cars", "cost": 150, "recruit_discount": 0.1},
-		{"id": "pool", "name": "Pool", "cost": 180, "heal": 10},
-		{"id": "marina", "name": "Marina", "cost": 350, "income": 80},
-		{"id": "penthouse", "name": "Penthouse", "cost": 350, "recruit_turns": 4},
-		{"id": "club", "name": "Club Neon", "cost": 500, "income": 110},
+		{"id": "club", "name": "Club Neon", "cost": 500, "income": 70, "per_star": 15},
+		{"id": "marina", "name": "Boat workshop", "cost": 350, "shipment": 360},
+		{"id": "penthouse", "name": "Penthouse", "cost": 350, "poach": 0.3},
+		{"id": "cars", "name": "Exotic cars", "cost": 200, "loyalty_gifts": 0.5},
+		{"id": "pool", "name": "Pool", "cost": 150, "pool": 2},
+		{"id": "flamingo", "name": "Giant flamingo", "cost": 100, "dazzle": 1},
+		{"id": "wall", "name": "Wall and gate", "cost": 200, "guards": 3},
 	]
 
 func dons() -> Array[Dictionary]:

@@ -9,12 +9,16 @@ func dons() -> Array[Dictionary]:
 func base_name() -> String:
 	return "boot works"
 
+func growth() -> String:
+	return HomeBase.WINS
+
 func parts() -> Array[Dictionary]:
 	return [
-		{"id": "flats", "name": "Tower block", "cost": 350, "recruit_turns": 4},
-		{"id": "foundry", "name": "Steel foundry", "cost": 300, "weapon_discount": 0.15},
-		{"id": "line", "name": "Boot factory line", "cost": 600, "income": 110},
-		{"id": "stage", "name": "Ska stage", "cost": 300, "income": 50},
-		{"id": "ring", "name": "Boxing ring", "cost": 250, "train": 2},
-		{"id": "wall", "name": "Steel wall", "cost": 250, "cover": 0.12},
+		{"id": "line", "name": "Boot factory line", "cost": 600, "workers": 14},
+		{"id": "foundry", "name": "Steel foundry", "cost": 300, "steel_toes": 2},
+		{"id": "flats", "name": "Tower block", "cost": 350, "tough": 10},
+		{"id": "stage", "name": "Ska stage", "cost": 250, "party": 15},
+		{"id": "ring", "name": "Boxing ring", "cost": 200, "sparring": 15},
+		{"id": "wall", "name": "Steel wall", "cost": 200, "cover": 0.12},
+		{"id": "tattoo", "name": "Tattoo parlour", "cost": 150, "tattoo": 3},
 	]

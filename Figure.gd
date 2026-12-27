@@ -363,7 +363,7 @@ func _pose() -> String:
 
 ## Of een klap met dit wapen of voorwerp een zwaai is
 func _swings() -> bool:
-	return held != "" or _member.weapon in ["bat", "machete"]
+	return held != "" or _member.weapon in ["bat", "machete", Weapon.KATANA]
 
 ## Sommige gangs hebben hun eigen slagwapen
 func _weapon_drawing() -> String:
@@ -492,6 +492,8 @@ func _draw_weapon() -> void:
 	match _member.weapon:
 		"knife":
 			_draw_blade(15, 4)
+		Weapon.KATANA:
+			_draw_katana()
 		"machete" when _is_yakuza():
 			_draw_katana()
 		"machete":

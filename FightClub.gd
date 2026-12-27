@@ -121,7 +121,7 @@ func stakeable(gang: Gang, leaders: bool) -> Array[MapNode]:
 	return found
 
 func _worth(node: MapNode) -> int:
-	return node.income() + MapController.AI_EXTRA_WORTH.get(node.building, 0) + node.level
+	return map._income_at(node, node.owner) + MapController.AI_EXTRA_WORTH.get(node.building, 0) + node.level
 
 ## De bedragen die beide bendes kunnen betalen
 func amounts(deal: Deal) -> Array:
