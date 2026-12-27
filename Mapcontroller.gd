@@ -38,6 +38,7 @@ const AI_ARMY_CHANCE_OUTNUMBERED := 0.7   # hetzelfde als een andere bende meer 
 const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van een thuisbasis is een bedreiging
 const AI_HOME_SAFETY := 1.2      # zoveel keer de kracht van die vijanden houdt de computer daar als hun bende sterker is...
 const AI_HOME_SAFETY_STRONGER := 0.5   # ...en zoveel als hij zelf de sterkste is, want dan moet hij durven aanvallen
+const AI_MAX_HOLD := 0.75        # maar hoogstens dit deel blijft daarvoor thuis, anders komt er geen beweging meer in het spel
 const AI_SORTIE_RATIO := 1.5     # zoveel sterker wil hij zijn voor hij vanuit een thuisbasis aanvalt wie voor de deur staat
 # Wat een upgrade de computer per beurt waard is, naast het extra geld dat het gebouw opbrengt
 const AI_EXTRA_WORTH := {Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
@@ -87,7 +88,8 @@ var amount_label: Label
 var loss_label: Label        # waarschuwing dat je met deze aanval gebied kunt kwijtraken
 var confirm_button: Button
 var _pending_move = {}
-var _villa_guards := {}      # thuisbasis -> zoveel troepen houdt de computer daar deze beurt
+var _villa_guards := {}      # thuisbasis -> zoveel troepen houdt de computer daar deze beurt minstens...
+var _villa_max_guards := {}  # ...en zoveel hoogstens als er vijanden voor de deur staan
 var end_turn_button: Button
 var turn_label: Label         # wie er aan de beurt is, op de plek van de menuknop
 var info_card: InfoCard
@@ -2645,9 +2647,11 @@ func _do_ai_turn() -> void:
 	if game_over:
 		return
 	_villa_guards.clear()
+	_villa_max_guards.clear()
 	for node: MapNode in nodes.values():
 		if node.owner == current_gang and node.building == Building.VILLA:
 			_villa_guards[node.position] = maxi(home_rules.guards_needed(node), ceili(node.troop_count * AI_VILLA_GUARDS))
+			_villa_max_guards[node.position] = ceili(node.troop_count * AI_MAX_HOLD)
 	for i in range(_ai_moves(current_gang)):
 		var move := _ai_pick_move(current_gang)
 		if move.is_empty():
@@ -2669,7 +2673,7 @@ func _ai_moves(gang: Gang) -> int:
 	return mini(AI_MAX_MOVES, AI_MOVES + _members_of(gang).size() / AI_TROOPS_PER_MOVE)
 
 ## Kiest de beste zet: gebouwen veroveren, in de gym trainen en vijanden aanvallen als dat kansrijk is.
-## Staan er vijanden bij een thuisbasis, dan blijven daar genoeg leden om ze tegen te houden.
+## Staan er vijanden bij een thuisbasis, dan blijven daar genoeg leden om ze tegen te houden, tot AI_MAX_HOLD.
 ## Geeft een lege Dictionary als blijven staan beter is.
 func _ai_pick_move(gang: Gang) -> Dictionary:
 	var goals: Array[Vector2i] = []       # gebouwen om naartoe te gaan
@@ -2708,7 +2712,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			# Een deel bewaakt de thuisbasis, ook als er in één beurt meer groepen vertrekken
 			can_leave = clampi(node.troop_count - _villa_guards.get(from, 0), 0, movable.size())
 			near = _enemies_near(node)
-			var spare := _can_spare(node, movable, _defense_needed(near))
+			var spare := maxi(_can_spare(node, movable, _defense_needed(near)), node.troop_count - _villa_max_guards.get(from, 0))
 			group = movable.slice(0, mini(mini(can_leave, spare), maxi(1, movable.size() / 2)))
 		elif node.building != "" and movable.size() == node.troop_count:
 			group = movable.slice(0, -1)   # er blijft iemand achter om het gebouw te bewaken
