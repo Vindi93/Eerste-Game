@@ -281,6 +281,10 @@ func next_point(from: Vector2, goal: Vector2) -> Vector2:
 
 # ---------- Beginplekken ----------
 
+## Alle plekken waar je kunt staan en komen
+func free_spots() -> Array[Vector2]:
+	return _spots
+
 ## Willekeurige plek op de vloer, niet vlak bij de ingang
 func random_spot() -> Vector2:
 	var best: Vector2 = _spots.pick_random()
@@ -333,10 +337,14 @@ func _spread_out(count: int) -> Array[Vector2]:
 
 ## Plekken los bij elkaar rond een punt. Bij taken staat al iemand.
 func _around(middle: Vector2, count: int, taken: Array[Vector2] = []) -> Array[Vector2]:
-	var order: Array = _spots.map(func(spot): return [spot.distance_to(middle) + randf() * 60 * _scale, spot])
+	return pick_around(_spots, middle, count, _scale, taken)
+
+## Hetzelfde, maar alleen uit deze plekken. Dat moeten er minstens zoveel zijn als count.
+static func pick_around(spots: Array[Vector2], middle: Vector2, count: int, unit_scale: float, taken: Array[Vector2] = []) -> Array[Vector2]:
+	var order: Array = spots.map(func(spot): return [spot.distance_to(middle) + randf() * 60 * unit_scale, spot])
 	order.sort_custom(func(a, b): return a[0] < b[0])
 	var places: Array[Vector2] = []
-	var space := STANDING_SPACE * _scale
+	var space := STANDING_SPACE * unit_scale
 	while places.size() < count:
 		for entry in order:
 			if places.size() == count:

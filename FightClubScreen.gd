@@ -26,19 +26,9 @@ func _init(fight_club: FightClub, new_deal: FightClub.Deal, own_gang: Gang, scre
 	if deal.opponent == null:
 		_show_closed()
 		return
-	_fight_button = make_button("", func():
+	_fight_button = add_main_button("", func():
 		deal.teams[player] = picked
-		decided.emit(true), true, Figure.INK)
-	for state in ["normal", "hover", "pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Figure.GOLD.darkened(0.15) if state == "pressed" else Figure.GOLD
-		style.set_corner_radius_all(14)
-		_fight_button.add_theme_stylebox_override(state, style)
-	for state in ["font_hover_color", "font_pressed_color"]:
-		_fight_button.add_theme_color_override(state, Figure.INK)
-	_fight_button.custom_minimum_size.y = 100
-	_fight_button.add_theme_font_size_override("font_size", 28)
-	scroll.add_sibling(_fight_button)
+		decided.emit(true))
 	if _is_challenged():
 		close_button.text = "Refuse (your Don loses %d aura)" % FightClub.REFUSE_AURA
 	else:
@@ -241,21 +231,5 @@ func _fit_size() -> void:
 	deal.leaders = deal.leaders and _leaders_possible()
 	club.fix_stake(deal)
 
-## Knoppen waarvan er één gekozen is. Elke keuze is [tekst, gekozen, kan het, actie, eventueel een kleur].
 func _add_choices(box: Control, choices: Array, columns: int) -> void:
-	var grid := GridContainer.new()
-	grid.columns = columns
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	box.add_child(grid)
-	for choice in choices:
-		var button := make_button(choice[0], choice[3], choice[2])
-		var tint: Color = choice[4] if choice.size() > 4 else player.color
-		for state in ["normal", "hover", "pressed"]:
-			var style := StyleBoxFlat.new()
-			style.bg_color = tint.darkened(0.35) if choice[1] else Color(0.24, 0.24, 0.3)
-			style.border_color = Color.WHITE if choice[1] else Color(0.36, 0.36, 0.44)
-			style.set_border_width_all(3 if choice[1] else 1)
-			style.set_corner_radius_all(10)
-			button.add_theme_stylebox_override(state, style)
-		grid.add_child(button)
+	box.add_child(make_choices(choices, columns, player.color))
