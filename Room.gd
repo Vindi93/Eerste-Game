@@ -6,7 +6,9 @@ extends RefCounted
 ## de vloer, dus waar iemands voeten staan. Vechten ze buiten, dan is dat een Outside.
 ##
 ## Een nieuw soort gebouw inrichten: zet in LAYOUTS wat er achterin staat ("back") en welke
-## groepjes meubels er in de zaak kunnen staan ("groups"). Maten zijn in de schaal van de
+## groepjes meubels er in de zaak kunnen staan ("groups"). Met "center" staat er iets in het midden
+## met wat ruimte eromheen, en met "straight" staat het stuk achterin precies in het midden.
+## Met "widest" wordt dat stuk op een breed scherm niet verder uitgerekt. Maten zijn in de schaal van de
 ## figuurtjes, die ongeveer 44 breed en 64 hoog zijn.
 
 const SLOT := Vector2(168, 142)   # ruimte per groepje, inclusief gangpad
@@ -18,6 +20,8 @@ const EMPTY_CHANCE := 0.12     # kans dat een plek leeg blijft
 # Een grote groep past niet in één keer door de deur
 const CROWD := 5               # tot zoveel mensen komen ze vlot na elkaar binnen
 const CROWD_DELAY := 1.0       # seconden extra, keer hoeveel de wortel van de groep groter is
+const CENTER_LIFT := 70.0      # zoveel staat dat stuk naar achteren, dan is er vooraan plaats om te vechten
+const CENTER_GAP := 18.0       # zoveel ruimte is er rond het stuk in het midden
 const PAIR_CHANCE := 0.4       # zo vaak gaan er twee tegelijk door de deur
 const STANDING_SPACE := 66.0   # zoveel ruimte houdt een groepje dat staat te wachten rond zich
 # Hoe groot de groepjes zijn die in een zaak rondhangen, als [van, tot]. Elke regel komt even vaak voor.
@@ -32,10 +36,43 @@ const LONG_TABLE_SET := [["table", Vector2.ZERO], ["stool", Vector2(-24, -30)], 
 	["stool", Vector2(-24, 32)], ["stool", Vector2(24, 32)]]
 const LOUNGE := [["sofa", Vector2(0, -20)], ["coffee_table", Vector2(0, 20)]]
 const PLANTS := [["plant", Vector2.ZERO]]
+const HIGH_TABLE_SET := [["high_table", Vector2.ZERO], ["stool", Vector2(-32, 6)], ["stool", Vector2(32, 6)]]
 
 const LAYOUTS := {
 	Building.VILLA: {"back": "dining_table", "seats": "chair_back", "groups": [
 		LOUNGE, [["piano", Vector2.ZERO], ["stool", Vector2(0, 38)]], TABLE_SET, PLANTS, [["pool_table", Vector2.ZERO]]]},
+	HomeArena.MAFIA: {"back": "dining_table", "seats": "chair_back", "center": "rose_fountain", "groups": [
+		[["rose_bed", Vector2.ZERO]], [["citrus_pot", Vector2(-40, 0)], ["citrus_pot", Vector2(40, 0)]], TABLE_SET,
+		[["wine_casks", Vector2.ZERO]], [["rose_bed", Vector2(-14, 0)], ["citrus_pot", Vector2(56, 0)]], [["car", Vector2.ZERO]], TABLE_SET]},
+	HomeArena.YAKUZA: {"back": "taiko_stage", "widest": 360, "center": "koi_pond", "groups": [
+		[["sword_rack", Vector2.ZERO]], [["training_dummy", Vector2(-38, -12)], ["training_dummy", Vector2(34, 14)]],
+		[["tea_table", Vector2.ZERO]], [["cherry_tree", Vector2.ZERO]],
+		[["folding_screen", Vector2(0, -14)], ["paper_lantern", Vector2(-44, 22)]], [["tea_table", Vector2.ZERO]],
+		[["paper_lantern", Vector2(-48, 0)], ["training_dummy", Vector2(16, 4)]]]},
+	HomeArena.BIKERS: {"back": "workbench", "widest": 360, "groups": [
+		[["bike_lift", Vector2.ZERO]], [["chopper", Vector2(-10, -24)], ["chopper", Vector2(12, 26)]],
+		[["tyre_stack", Vector2(-34, 8)], ["tyre_stack", Vector2(24, -8)]], [["engine_hoist", Vector2.ZERO]],
+		[["pool_table", Vector2.ZERO]], [["chopper", Vector2.ZERO]], LOUNGE, [["barrels", Vector2(-30, 0)], ["tyre_stack", Vector2(30, 6)]]]},
+	HomeArena.SKINHEADS: {"back": "ska_stage", "widest": 360, "straight": true, "open_center": true, "groups": [
+		[["amp_stack", Vector2.ZERO]], HIGH_TABLE_SET, [["crowd_fence", Vector2.ZERO]], [["merch_stand", Vector2.ZERO]],
+		[["cocktail_bar", Vector2.ZERO], ["stool", Vector2(-28, 28)], ["stool", Vector2(28, 28)]], HIGH_TABLE_SET,
+		[["crates", Vector2(-24, 0)], ["crates", Vector2(20, 10)]], [["crowd_fence", Vector2.ZERO]]]},
+	HomeArena.MIAMI: {"back": "neon_bar", "widest": 360, "seats": "stool", "center": "flamingo", "groups": [
+		[["lounger", Vector2.ZERO]], [["palm", Vector2(-30, 0)]], [["speedboat", Vector2.ZERO]], LOUNGE,
+		[["lounger", Vector2(0, 0)]], [["speaker", Vector2(-34, 0)], ["palm", Vector2(34, 6)]], [["sports_car", Vector2.ZERO]]]},
+	HomeArena.IRISH: {"back": "still_row", "widest": 360, "groups": [
+		[["cask_stack", Vector2.ZERO]], [["mash_tub", Vector2.ZERO]], [["bottling_line", Vector2.ZERO]],
+		[["whiskey_barrel", Vector2(-34, 6)], ["whiskey_barrel", Vector2(18, -10)]], [["grain_sacks", Vector2.ZERO]],
+		[["copper_still", Vector2.ZERO]], [["whiskey_barrel", Vector2.ZERO], ["stool", Vector2(-36, 6)], ["stool", Vector2(36, 6)]],
+		[["crates", Vector2(-24, 0)], ["crates", Vector2(20, 10)]]]},
+	HomeArena.HOOLIGANS: {"back": "goal", "widest": 360, "straight": true, "open_center": true, "groups": [
+		[["crowd_fence", Vector2.ZERO]], [["dugout", Vector2.ZERO]], [["corner_flag", Vector2(-30, 0)], ["fire_barrel", Vector2(24, 0)]],
+		[["ale_stand", Vector2(-14, 0)], ["trash_can", Vector2(52, 6)]], [["crowd_fence", Vector2(0, 0)]], [["tyre_stack", Vector2(-20, 0)], ["corner_flag", Vector2(34, 8)]]]},
+	HomeArena.CARTELS: {"back": "cantina", "widest": 360, "seats": "stool", "center": "tiled_fountain", "groups": [
+		[["fiesta_table", Vector2.ZERO], ["stool", Vector2(-34, 32)], ["stool", Vector2(0, 32)], ["stool", Vector2(34, 32)]],
+		[["cactus", Vector2(-36, 0)], ["agave_pot", Vector2(30, 10)]], [["car", Vector2.ZERO]],
+		[["agave_pot", Vector2.ZERO]], [["citrus_pot", Vector2(-36, 0)], ["whiskey_barrel", Vector2(26, 4)]],
+		[["fiesta_table", Vector2.ZERO], ["stool", Vector2(-34, 32)], ["stool", Vector2(34, 32)]], [["cactus", Vector2.ZERO]]]},
 	Building.GYM: {"back": "dumbbells", "groups": [
 		[["bench_press", Vector2.ZERO]], [["treadmill", Vector2(-28, 0)], ["treadmill", Vector2(28, 0)]],
 		[["punching_bag", Vector2.ZERO]], [["bench_press", Vector2.ZERO]], [["weight_stack", Vector2(-24, 0)], ["weight_stack", Vector2(24, 0)]]]},
@@ -51,8 +88,7 @@ const LAYOUTS := {
 		[["shelf", Vector2.ZERO]], [["shelf", Vector2.ZERO]], [["freezer", Vector2.ZERO]], [["shelf", Vector2.ZERO]],
 		[["crates", Vector2(-24, 0)], ["crates", Vector2(20, 10)]]]},
 	Building.NIGHTCLUB: {"back": "dj_booth", "open_center": true, "groups": [
-		[["high_table", Vector2.ZERO], ["stool", Vector2(-32, 6)], ["stool", Vector2(32, 6)]], LOUNGE,
-		[["speaker", Vector2.ZERO]], [["high_table", Vector2.ZERO], ["stool", Vector2(-32, 6)], ["stool", Vector2(32, 6)]]]},
+		HIGH_TABLE_SET, LOUNGE, [["speaker", Vector2.ZERO]], HIGH_TABLE_SET]},
 	Building.HARBOR: {"back": "crane", "groups": [
 		[["container", Vector2.ZERO]], [["crates", Vector2(-34, 6)], ["crates", Vector2(12, -8)], ["barrels", Vector2(46, 14)]],
 		[["container_stack", Vector2.ZERO]], [["forklift", Vector2(-14, 0)], ["crates", Vector2(44, 8)]], [["container", Vector2.ZERO]],
@@ -124,6 +160,10 @@ func _furnish(layout: Dictionary, beds: int) -> void:
 	var bed_slots := range(columns * rows)   # hier moet een bed komen
 	bed_slots.shuffle()
 	bed_slots.resize(mini(beds, bed_slots.size()))
+	var center := Rect2()
+	if layout.has("center"):
+		var place := area.get_center() - Vector2(0, minf(CENTER_LIFT * _scale, area.size.y * 0.2))
+		center = _put(layout.center, place).footprint.grow(CENTER_GAP * _scale)
 	var next := randi()
 	for y in range(rows):
 		for x in range(columns):
@@ -132,6 +172,8 @@ func _furnish(layout: Dictionary, beds: int) -> void:
 			if not needs_bed and (randf() < EMPTY_CHANCE or (layout.has("open_center") and _is_center(x, columns) and _is_center(y, rows))):
 				continue
 			var middle := area.position + slot * Vector2(x + 0.5, y + 0.5)
+			if center.intersects(Rect2(middle - SLOT * _scale / 2, SLOT * _scale)):
+				continue
 			middle += Vector2(randf_range(-spare.x, spare.x), randf_range(-spare.y, spare.y))
 			var group: Array = groups[next % groups.size()]
 			if needs_bed and group not in bed_groups:
@@ -145,9 +187,10 @@ func _is_center(index: int, count: int) -> bool:
 
 ## Achterin staat iets breeds waar je omheen kunt, zoals de bar met krukken ervoor
 func _furnish_back(layout: Dictionary) -> void:
-	var width := maxf(200, floor_rect.size.x / _scale * 0.52)
+	var width := clampf(floor_rect.size.x / _scale * 0.52, 200, layout.get("widest", INF))
 	var middle := Vector2(floor_rect.get_center().x, floor_rect.position.y + 52 * _scale)
-	middle.x += randf_range(-0.1, 0.1) * floor_rect.size.x
+	if not layout.has("straight"):
+		middle.x += randf_range(-0.1, 0.1) * floor_rect.size.x
 	_put(layout.back, middle, width)
 	if layout.has("seats"):
 		var seats := int(width / 46)

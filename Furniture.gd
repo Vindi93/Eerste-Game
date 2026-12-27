@@ -32,6 +32,15 @@ const SIZES := {
 	"rebar": Vector2(60, 24), "bricks": Vector2(50, 24), "mixer": Vector2(50, 22), "barrier": Vector2(78, 12),
 	"wheelbarrow": Vector2(52, 16), "toilet": Vector2(36, 26), "digger": Vector2(150, 46), "shaft": Vector2(124, 54),
 	"site_hut": Vector2(120, 34), "site_light": Vector2(26, 14),
+	"rose_fountain": Vector2(132, 42), "rose_bed": Vector2(92, 26), "citrus_pot": Vector2(32, 16), "wine_casks": Vector2(96, 20), "taiko_stage": Vector2(240, 32),
+	"koi_pond": Vector2(142, 80), "sword_rack": Vector2(106, 14), "cherry_tree": Vector2(78, 32), "training_dummy": Vector2(42, 14), "tea_table": Vector2(124, 30),
+	"folding_screen": Vector2(124, 12), "paper_lantern": Vector2(24, 14), "workbench": Vector2(240, 30), "bike_lift": Vector2(118, 22), "chopper": Vector2(108, 16),
+	"tyre_stack": Vector2(50, 18), "engine_hoist": Vector2(102, 18), "ska_stage": Vector2(240, 34), "amp_stack": Vector2(54, 22), "crowd_fence": Vector2(106, 12),
+	"merch_stand": Vector2(72, 24), "neon_bar": Vector2(240, 28), "flamingo": Vector2(112, 30), "lounger": Vector2(110, 20), "palm": Vector2(26, 14),
+	"speedboat": Vector2(146, 28), "sports_car": Vector2(150, 34), "still_row": Vector2(240, 28), "copper_still": Vector2(98, 24), "mash_tub": Vector2(112, 28),
+	"cask_stack": Vector2(120, 22), "grain_sacks": Vector2(104, 22), "bottling_line": Vector2(118, 14), "whiskey_barrel": Vector2(40, 16), "goal": Vector2(240, 16),
+	"dugout": Vector2(120, 22), "ale_stand": Vector2(88, 22), "corner_flag": Vector2(12, 8), "fire_barrel": Vector2(34, 14), "cantina": Vector2(240, 28),
+	"tiled_fountain": Vector2(126, 40), "cactus": Vector2(34, 14), "agave_pot": Vector2(42, 20), "fiesta_table": Vector2(112, 28),
 }
 # Hier staat niemand omheen maar bovenop: zo hoog is het midden, of zo diep als het een kuil is. Een
 # vlonder is overal even hoog, de rest loopt schuin af naar de rand.
@@ -39,7 +48,7 @@ const TERRAIN := {"mound": 25.0, "small_mound": 16.0, "grass_hill": 23.0, "pit":
 # Meubels die iemand in hun geheel kan oppakken, en als welk voorwerp uit Prop
 const LOOSE := {
 	"stool": "stool", "chair_left": "chair", "chair_right": "chair", "chair_back": "chair", "plant": "plant",
-	"trash_can": "trash_can",
+	"trash_can": "trash_can", "corner_flag": "corner_flag",
 }
 # Losse voorwerpen die op een meubel staan. kinds = om de beurt welke, every = ruimte per stuk,
 # height = hoe hoog het blad is. Het meubel blijft staan als ze weg zijn.
@@ -64,15 +73,27 @@ const STOCK := {
 	"bricks": {"kinds": ["brick"], "every": 24.0, "height": 31.0},
 	"rebar": {"kinds": ["iron_bar"], "every": 30.0, "height": 14.0},
 	"wheelbarrow": {"kinds": ["shovel"], "every": 50.0, "height": 24.0},
+	"sword_rack": {"kinds": ["bokken"], "every": 50.0, "height": 6.0},
+	"tea_table": {"kinds": ["sake"], "every": 124.0, "height": 16.0},
+	"workbench": {"kinds": ["wrench"], "every": 100.0, "height": 44.0},
+	"ska_stage": {"kinds": ["mic_stand"], "every": 120.0, "height": 22.0},
+	"neon_bar": {"kinds": ["glass", "bottle"], "every": 30.0, "height": 38.0},
+	"bottling_line": {"kinds": ["bottle"], "every": 20.0, "height": 28.0},
+	"whiskey_barrel": {"kinds": ["jug"], "every": 40.0, "height": 53.0},
+	"ale_stand": {"kinds": ["bottle", "can"], "every": 22.0, "height": 33.0},
+	"cantina": {"kinds": ["glass", "bottle", "clay_pot"], "every": 34.0, "height": 38.0},
+	"fiesta_table": {"kinds": ["bottle"], "every": 56.0, "height": 22.0},
 }
 # De tekeningen voor Style.GRITTY staan in res://gritty/furniture. Van sommige meubels zijn er
 # verschillende kleuren (naam met een nummer) of breedtes (naam met de breedte).
 const PICTURES := "res://gritty/furniture/"
 const PICTURE_SCALE := 1 / 2.6
 const PICTURE_WIDTHS := [220, 320]
-const COLORED := ["sofa", "beanbag", "car", "bike", "bike_down", "bike_rack", "container", "container_stack"]
+const COLORED := ["sofa", "beanbag", "car", "bike", "bike_down", "bike_rack", "container", "container_stack", "chopper"]
+const LIGHTS := ["lamp_post", "site_light", "paper_lantern", "fire_barrel"]   # hier ligt licht op de grond omheen
 const MIRRORED := ["car", "bike", "bike_down", "bike_rack", "bush", "log", "slide", "seesaw", "pond", "rocks", "rubble", "beams",
-	"mixer", "wheelbarrow", "digger", "tree", "young_tree"]   # staan de ene of de andere kant op
+	"mixer", "wheelbarrow", "digger", "tree", "young_tree",
+	"cherry_tree", "chopper", "engine_hoist", "lounger", "palm", "sports_car", "copper_still", "corner_flag", "cactus"]   # staan de ene of de andere kant op
 # Hoe vol een fietsenrek is, per kleur: 1 = fiets, < = andersom, . = leeg
 const RACKS := ["1.1<", ".11.", "1<1.", "11<1"]
 const TINTS: Array[Color] = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")]
@@ -400,6 +421,14 @@ func _draw() -> void:
 			_draw_park_piece(b)
 		"rocks", "rubble", "pipes", "beams", "rebar", "bricks", "mixer", "barrier", "wheelbarrow", "toilet", "digger", "shaft", "site_hut", "site_light":
 			_draw_site_piece(b)
+		"rose_fountain", "rose_bed", "citrus_pot", "wine_casks", "tiled_fountain", "cactus", "agave_pot", "fiesta_table", "cantina":
+			_draw_patio_piece(b)
+		"taiko_stage", "koi_pond", "sword_rack", "cherry_tree", "training_dummy", "tea_table", "folding_screen", "paper_lantern":
+			_draw_dojo_piece(b)
+		"workbench", "bike_lift", "chopper", "tyre_stack", "engine_hoist", "still_row", "copper_still", "mash_tub", "cask_stack", "grain_sacks", "bottling_line", "whiskey_barrel":
+			_draw_workshop_piece(b)
+		"ska_stage", "amp_stack", "crowd_fence", "merch_stand", "neon_bar", "flamingo", "lounger", "palm", "speedboat", "sports_car", "goal", "dugout", "ale_stand", "corner_flag", "fire_barrel":
+			_draw_show_piece(b)
 		"forklift":
 			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
 			_rect(Rect2(b.end.x - 20, b.end.y - 5, 22, 4), STEEL)   # vorken
@@ -802,6 +831,368 @@ func _draw_site_piece(b: Rect2) -> void:
 			for x in [-19, 3]:
 				_rect(Rect2(mid.x + x, mid.y - 116, 16, 14), DARK)
 				_pen.draw_rect(Rect2(mid.x + x + 2, mid.y - 113, 12, 9), Color("fff3c0"))
+
+## De binnenplaats van de maffia en de patio van de kartels
+func _draw_patio_piece(b: Rect2) -> void:
+	var mid := b.get_center()
+	var leaf := Color("4f8f55")
+	match type:
+		"rose_fountain", "tiled_fountain":
+			var stone := Color("d8c4a0") if type == "rose_fountain" else Color("f0e4cc")
+			_oval(mid, b.size / 2, stone.darkened(0.2))
+			_pen.draw_rect(Rect2(b.position.x, mid.y - 24, b.size.x, 24), stone.darkened(0.2))
+			if type == "tiled_fountain":
+				for i in range(9):
+					_shape([Vector2(b.position.x + 10 + i * 13, mid.y - 8), Vector2(b.position.x + 16 + i * 13, mid.y), Vector2(b.position.x + 10 + i * 13, mid.y + 8), Vector2(b.position.x + 4 + i * 13, mid.y)], GOODS[1 + i % 2])
+			_oval(mid - Vector2(0, 24), b.size / 2, stone)
+			_oval(mid - Vector2(0, 24), b.size / 2 - Vector2(8, 6), Color("6fb3cf"))
+			_rect(Rect2(mid.x - 5, mid.y - 66, 10, 42), stone)
+			_oval(mid - Vector2(0, 66), Vector2(26, 8), stone)
+			_oval(mid - Vector2(0, 67), Vector2(20, 5), Color("6fb3cf"))
+			if type == "rose_fountain":
+				_oval(mid - Vector2(0, 84), Vector2(11, 10), Color("3d2a58"))
+				_pen.draw_circle(mid - Vector2(0, 84), 4, Color("8d5fd3"))
+		"rose_bed":
+			for i in range(9):
+				_oval(Vector2(b.position.x + 8 + i * 9.5, b.position.y - 6 - i % 3 * 7), Vector2(9, 8), leaf)
+			for i in range(8):
+				_oval(Vector2(b.position.x + 10 + i * 10.5, b.position.y - 8 - (i * 2) % 3 * 7), Vector2(5, 5), Color("8d5fd3"))
+			_rect(Rect2(b.position.x, b.end.y - 26, b.size.x, 26), Color("d8c4a0"))
+		"citrus_pot":
+			_rect(Rect2(mid.x - 2, mid.y - 62, 4, 44), WOOD)
+			for spot in [Vector2(-10, -62), Vector2(10, -62), Vector2(0, -76)]:
+				_oval(mid + spot, Vector2(14, 13), leaf)
+			for spot in [Vector2(-12, -60), Vector2(8, -56), Vector2(2, -78), Vector2(14, -68)]:
+				_pen.draw_circle(mid + spot, 3, Color("f2c23a"))
+			_block(Rect2(mid.x - 12, mid.y - 6, 24, 14), 22, 22, Color("5a4430"), Color("c9774f"))
+		"wine_casks":
+			_draw_casks(b, 2, 23)
+		"cactus":
+			var green := Color("5f9a4a")
+			for arm in [Rect2(-22, -50, 9, 26), Rect2(13, -62, 9, 28)]:
+				_rect(Rect2(mid + arm.position, arm.size), green)
+			for y in [-34, -44]:
+				_rect(Rect2(mid.x if y == -44 else mid.x - 18, mid.y + y, 18, 9), green)
+			_rect(Rect2(mid.x - 7, mid.y - 84, 14, 88), green)
+			_oval(mid - Vector2(0, 88), Vector2(5, 4), Color("f0609e"))
+		"agave_pot":
+			for angle in [-2.7, -2.2, -1.8, -1.35, -0.95, -0.45]:
+				var tip := mid + Vector2(cos(angle) * 36, -28 + sin(angle) * 36)
+				_shape([mid + Vector2(-5, -22), tip, mid + Vector2(5, -22)], Color("6fae9a"))
+			_block(Rect2(mid.x - 19, mid.y - 8, 38, 16), 22, 22, Color("5a4430"), Color("e8843a"))
+		"fiesta_table":
+			_legs(b, 18)
+			_block(b, 22, 7, Color("f0609e"), Color("7a4a32"))
+			for i in range(6):
+				_pen.draw_rect(Rect2(b.position.x + 2 + i * 19, b.position.y - 21, 9, b.size.y - 1), Color("f2c23a") if i % 2 else Color("4f86c6"))
+			for x in [-36, 0, 36]:
+				_oval(Vector2(mid.x + x, mid.y - 22), Vector2(9, 5), Color.WHITE)
+		"cantina":
+			for x in [b.position.x, b.end.x - 9]:
+				_rect(Rect2(x, b.end.y - 118, 9, 118), WOOD)
+			_block(b.grow_individual(-9, 0, -9, 0), 38, 38, LIGHT_WOOD, WOOD)
+			for i in range(int(b.size.x / 24)):
+				_pen.draw_circle(Vector2(b.position.x + 22 + i * 24, b.end.y - 20), 5, GOODS[i % 3])
+			var strips := int(b.size.x / 16)
+			for i in range(strips):
+				_rect(Rect2(b.position.x - 4 + i * (b.size.x + 8) / strips, b.end.y - 144, (b.size.x + 8) / strips - 1, 30 + i % 3 * 4), Color("e3c15a") if i % 2 else Color("cfa845"))
+
+## De dojo van de yakuza
+func _draw_dojo_piece(b: Rect2) -> void:
+	var mid := b.get_center()
+	var dark_wood := Color("4a3024")
+	var red := Color("a3343a")
+	match type:
+		"taiko_stage":
+			_block(b, 18, 18, Color("8a5a3a"), dark_wood)
+			for side in [-1, 1]:
+				_rect(Rect2(mid.x + side * 40 - 4, mid.y - 44, 8, 26), dark_wood)
+				var stand := Vector2(mid.x + side * (b.size.x / 2 - 20), mid.y - 18)
+				_rect(Rect2(stand - Vector2(2, 30), Vector2(4, 30)), DARK)
+				_oval(stand - Vector2(0, 36), Vector2(4, 7), Color("ffd070"))
+			_oval(mid - Vector2(0, 66), Vector2(46, 46), red)
+			_oval(mid - Vector2(0, 66), Vector2(36, 36), Color("f0e4cc"))
+			for i in range(3):
+				_pen.draw_arc(mid - Vector2(0, 66) + Vector2.from_angle(i * TAU / 3) * 11, 11, i * TAU / 3 - 1.6, i * TAU / 3 + 1.2, 14, Figure.INK, 5)
+		"koi_pond":
+			_oval(mid, b.size / 2, Color("8d8a96"))
+			for i in range(18):
+				_oval(mid + Vector2.from_angle(i * TAU / 18) * (b.size / 2 - Vector2(8, 6)), Vector2(10, 7), Color("a3a0ad").darkened(i % 3 * 0.08))
+			_oval(mid, b.size / 2 - Vector2(17, 13), Color("4a8ea8"))
+			for i in range(5):
+				var place := mid + Vector2.from_angle(i * 1.26) * Vector2(30, 13)
+				_oval(place, Vector2(9, 4), [Color("e8843a"), Color.WHITE, Color("d8453e")][i % 3])
+				_pen.draw_circle(place + Vector2(5, -1), 1.2, Figure.INK)
+			for spot in [Vector2(-40, 8), Vector2(38, -10)]:
+				_oval(mid + spot, Vector2(8, 4), Color("5f9a4a"))
+		"sword_rack":
+			for x in [b.position.x + 10, b.end.x - 16]:
+				_rect(Rect2(x, b.end.y - 74, 6, 74), dark_wood)
+			_rect(Rect2(b.position.x, b.end.y - 6, b.size.x, 6), dark_wood)
+			for i in range(4):
+				var y := b.end.y - 66 + i * 14
+				_rect(Rect2(b.position.x, y, 34, 3), Color("d8c8a0"))
+				_rect(Rect2(b.position.x + 36, y, b.size.x - 36, 3.5), red if i % 2 else DARK)
+		"cherry_tree":
+			_block(b, 18, 18, Color("5a4430"), red)
+			_rect(Rect2(mid.x - 5, mid.y - 74, 10, 62), dark_wood)
+			for spot in [Vector2(-34, -84), Vector2(34, -88), Vector2(-14, -104), Vector2(16, -110), Vector2(0, -84)]:
+				_oval(mid + spot, Vector2(25, 20), Color("f0a0b8"))
+			for i in range(14):
+				_pen.draw_circle(mid + Vector2(fmod(i * 37.0, 100) - 50, -76 - fmod(i * 23.0, 44)), 2.5, Color("ffd6e2") if i % 2 else Color("d8708e"))
+		"training_dummy":
+			_rect(Rect2(b.position.x, mid.y - 2, b.size.x, 7), dark_wood)
+			_rect(Rect2(mid.x - 4, mid.y - 80, 8, 80), WOOD)
+			_rect(Rect2(mid.x - 34, mid.y - 60, 68, 6), WOOD)
+			_oval(mid - Vector2(0, 48), Vector2(18, 23), Color("d8c08a"))
+			_oval(mid - Vector2(0, 80), Vector2(12, 13), Color("d8c08a"))
+			_rect(Rect2(mid.x - 12, mid.y - 85, 24, 5), Color("d8453e"))
+		"tea_table":
+			for side in [-1, 1]:
+				_oval(Vector2(mid.x + side * 50, mid.y - 2), Vector2(16, 9), red)
+			_block(b.grow_individual(-24, 0, -24, 0), 14, 14, Color("7a4a32"), Color("5c3626"))
+			for x in [-24, 24]:
+				_rect(Rect2(mid.x + x - 3, mid.y - 20, 6, 6), Color.WHITE)
+		"folding_screen":
+			for i in range(4):
+				_rect(Rect2(b.position.x + i * 31, b.end.y - 84 + i % 2 * 5, 31, 80), Color("f0d79a") if i % 2 else Color("e3c680"))
+			_pen.draw_polyline([Vector2(b.position.x + 10, b.end.y - 34), Vector2(mid.x - 16, b.end.y - 58), Vector2(mid.x + 18, b.end.y - 44), Vector2(b.end.x - 10, b.end.y - 66)], dark_wood, 4)
+			for i in range(10):
+				_pen.draw_circle(Vector2(b.position.x + 14 + i * 11, b.end.y - 50 + (i * 7) % 20 - 10), 3.5, Color("d8453e"))
+		"paper_lantern":
+			_rect(Rect2(mid.x - 13, mid.y - 56, 26, 50), Color("ffe0a0"))
+			_pen.draw_rect(Rect2(mid.x - 1, mid.y - 56, 2, 50), dark_wood)
+			for y in [-60, -40, -23, -8]:
+				_rect(Rect2(mid.x - 14, mid.y + y, 28, 3), dark_wood)
+
+## De garage van de bikers en de stokerij van de Ieren
+func _draw_workshop_piece(b: Rect2) -> void:
+	var mid := b.get_center()
+	var copper := Color("cf7a42")
+	match type:
+		"workbench":
+			_block(b, 44, 44, LIGHT_WOOD, WOOD)
+			for i in range(int(b.size.x / 56)):
+				_rect(Rect2(b.position.x + 10 + i * 56, b.end.y - 36, 42, 26), DARK)
+				_pen.draw_rect(Rect2(b.position.x + 25 + i * 56, b.end.y - 31, 12, 3), Prop.METAL)
+			_rect(Rect2(mid.x - b.size.x * 0.32 - 26, mid.y - 72, 52, 30), Color("d8453e"))
+			_oval(Vector2(mid.x + 10, mid.y - 50), Vector2(26, 15), STEEL)
+			for x in [0, 22]:
+				_oval(Vector2(mid.x + x, mid.y - 64), Vector2(9, 11), Prop.METAL)
+		"bike_lift":
+			_rect(Rect2(b.position.x, b.end.y - 6, b.size.x, 6), DARK)
+			for side: int in [-1, 1]:
+				_pen.draw_line(Vector2(mid.x - side * 36, b.end.y - 6), Vector2(mid.x + side * 24, b.end.y - 40), Figure.INK, 8)
+				_pen.draw_line(Vector2(mid.x - side * 36, b.end.y - 6), Vector2(mid.x + side * 24, b.end.y - 40), Prop.METAL, 5)
+			_rect(Rect2(b.position.x, b.end.y - 48, b.size.x, 8), Color("d8453e"))
+			_draw_chopper(Vector2(mid.x, b.end.y - 48), 0.75, Color("28b3c4"))
+		"chopper":
+			_draw_chopper(Vector2(mid.x, b.end.y), 1.0, _tint)
+		"tyre_stack":
+			for i in range(3):
+				_oval(mid - Vector2(0, 2 + i * 14), Vector2(25, 10), DARK)
+				_rect(Rect2(mid.x - 25, mid.y - 12 - i * 14, 50, 10), DARK)
+				_oval(mid - Vector2(0, 14 + i * 14), Vector2(25, 9), Color("4b5262"))
+			_oval(mid - Vector2(0, 42), Vector2(12, 4), Figure.INK)
+		"engine_hoist":
+			var yellow := Color("f2c23a")
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			_rect(Rect2(-50, b.end.y - 8, 100, 7), yellow)
+			_rect(Rect2(32, b.end.y - 118, 9, 112), yellow)
+			_shape([Vector2(40, b.end.y - 118), Vector2(38, b.end.y - 108), Vector2(-26, b.end.y - 94), Vector2(-28, b.end.y - 103)], yellow)
+			_pen.draw_line(Vector2(-24, b.end.y - 96), Vector2(-24, b.end.y - 64), Figure.INK, 4)
+			_rect(Rect2(-46, b.end.y - 64, 44, 34), STEEL)
+			for x in [-43, -29, -15]:
+				_rect(Rect2(x, b.end.y - 71, 10, 7), Prop.METAL)
+			_pen.draw_circle(Vector2(-24, b.end.y - 44), 9, DARK)
+			_pen.draw_set_transform(Vector2.ZERO)
+		"still_row":
+			var count := 3 if b.size.x > 265 else 2
+			for i in range(count):
+				_draw_still(Vector2(b.position.x + (i + 0.42) * b.size.x / count, b.end.y), copper)
+		"copper_still":
+			_draw_still(Vector2(mid.x - 6, b.end.y), copper)
+		"mash_tub":
+			_shape([Vector2(b.position.x, mid.y - 24), Vector2(b.end.x, mid.y - 24), Vector2(b.end.x - 8, b.end.y), Vector2(b.position.x + 8, b.end.y)], WOOD)
+			_pen.draw_rect(Rect2(b.position.x + 3, mid.y - 12, b.size.x - 6, 5), DARK)
+			_oval(mid - Vector2(0, 24), Vector2(b.size.x / 2, 15), WOOD)
+			_oval(mid - Vector2(0, 24), Vector2(b.size.x / 2 - 7, 11), Color("e3c15a"))
+			_pen.draw_line(mid + Vector2(14, -22), mid + Vector2(38, -66), Figure.INK, 7)
+			_pen.draw_line(mid + Vector2(14, -22), mid + Vector2(38, -66), LIGHT_WOOD, 4)
+		"cask_stack":
+			_draw_casks(b, 3, 19)
+		"grain_sacks":
+			for spot in [Vector2(-27, 0), Vector2(27, 0), Vector2(0, -28)]:
+				_oval(mid + spot - Vector2(0, 6), Vector2(27, 16), Color("d8bf90"))
+				_pen.draw_line(mid + spot + Vector2(-10, -13), mid + spot + Vector2(12, -12), Color("a88a5c"), 2.5)
+		"bottling_line":
+			_legs(b, 22)
+			_block(b, 28, 9, DARK, WOOD)
+			for i in range(8):
+				_pen.draw_circle(Vector2(b.position.x + 9 + i * 14, b.end.y - 23), 2.6, Prop.METAL)
+		"whiskey_barrel":
+			_shape([Vector2(mid.x - 15, mid.y - 46), Vector2(mid.x + 15, mid.y - 46), Vector2(mid.x + 20, mid.y - 20), Vector2(mid.x + 15, b.end.y), Vector2(mid.x - 15, b.end.y), Vector2(mid.x - 20, mid.y - 20)], WOOD)
+			for y in [-36, -8]:
+				_pen.draw_rect(Rect2(mid.x - 17, mid.y + y, 34, 5), DARK)
+			_oval(mid - Vector2(0, 46), Vector2(15, 6), LIGHT_WOOD)
+
+## Vaten op hun kant, met een laag erbovenop
+func _draw_casks(b: Rect2, count: int, radius: float) -> void:
+	var from := b.get_center().x - (count - 1) * radius
+	for i in range(count * 2 - 1):
+		var on_top := i >= count
+		var center := Vector2(from + (i - count + 0.5 if on_top else float(i)) * radius * 2, b.end.y - radius - (radius * 1.73 if on_top else 0.0))
+		_oval(center, Vector2.ONE * radius, WOOD)
+		_pen.draw_arc(center, radius * 0.76, 0, TAU, 20, Color("5c3626"), 2.5)
+		_pen.draw_circle(center, 2.5, Figure.GOLD)
+
+func _draw_still(foot: Vector2, copper: Color) -> void:
+	_rect(Rect2(foot - Vector2(34, 18), Vector2(68, 18)), Color("a35a45"))
+	_oval(foot - Vector2(0, 8), Vector2(10, 6), Color("f2913d"))
+	_shape([foot + Vector2(-33, -19), foot + Vector2(-37, -50), foot + Vector2(-26, -72), foot + Vector2(-8, -82), foot + Vector2(-5, -108), foot + Vector2(5, -108), foot + Vector2(8, -82), foot + Vector2(26, -72), foot + Vector2(37, -50), foot + Vector2(33, -19)], copper)
+	for width in [[9.0, Figure.INK], [6.0, copper]]:
+		_pen.draw_polyline([foot + Vector2(0, -108), foot + Vector2(7, -122), foot + Vector2(48, -92), foot + Vector2(50, -8)], width[1], width[0])
+	_oval(foot + Vector2(12, -44), Vector2(7, 7), Color.WHITE)
+
+func _draw_chopper(foot: Vector2, size: float, color: Color) -> void:
+	_pen.draw_set_transform(foot, 0, Vector2(_facing if type == "chopper" else 1.0, 1) * size)
+	for x in [-32, 36]:
+		_pen.draw_circle(Vector2(x, -14), 16, Figure.INK)
+		_pen.draw_circle(Vector2(x, -14), 9, Prop.METAL)
+		_pen.draw_circle(Vector2(x, -14), 6, DARK)
+	_pen.draw_polyline([Vector2(36, -14), Vector2(18, -48), Vector2(10, -60), Vector2(0, -58)], Figure.INK, 6)
+	_pen.draw_polyline([Vector2(36, -14), Vector2(18, -48), Vector2(10, -60), Vector2(0, -58)], Prop.METAL, 3)
+	_rect(Rect2(-18, -26, 32, 16), STEEL)
+	_rect(Rect2(-36, -34, 28, 6), DARK)
+	_shape([Vector2(-8, -32), Vector2(16, -44), Vector2(20, -36), Vector2(10, -28)], color)
+	_pen.draw_set_transform(Vector2.ZERO)
+
+## Het podium van de skins, het terras van Miami en het voetbalveld van de hooligans
+func _draw_show_piece(b: Rect2) -> void:
+	var mid := b.get_center()
+	var pink := Color("f07aa8")
+	var teal := Color("36b8b0")
+	var orange := Color("ee9a2b")
+	match type:
+		"ska_stage":
+			_block(b, 23, 23, WOOD, DARK)
+			var tile := b.size.x / roundf(b.size.x / 20)
+			for i in range(roundi(b.size.x / tile)):
+				_pen.draw_rect(Rect2(b.position.x + i * tile, b.end.y - 22 + i % 2 * 10, tile, 10), Color.WHITE)
+			var floor_at := Vector2(mid.x, mid.y - 20)
+			for side in [-1, 1]:
+				_rect(Rect2(floor_at.x + side * 40 - 14, floor_at.y - 20, 28, 18), Color("d8453e"))
+				_oval(floor_at + Vector2(side * 40, -20), Vector2(14, 6), Color.WHITE)
+				_rect(Rect2(floor_at.x + side * 57 - 1, floor_at.y - 52, 2, 52), DARK)
+				_oval(floor_at + Vector2(side * 57, -53), Vector2(19, 4), Figure.GOLD)
+			_oval(floor_at - Vector2(0, 22), Vector2(28, 28), Color("6cb644"))
+			_oval(floor_at - Vector2(0, 22), Vector2(20, 20), Color.WHITE)
+			_pen.draw_set_transform(floor_at + Vector2(-b.size.x * 0.4, -36), PI / 2 - 0.25, Vector2.ONE * 1.5)
+			Prop.draw_prop(_pen, "guitar")
+			_pen.draw_set_transform(Vector2.ZERO)
+		"amp_stack":
+			for y in [0, 50]:
+				_rect(Rect2(b.position.x, b.end.y - 50 - y, b.size.x, 50), DARK)
+				_oval(Vector2(mid.x, b.end.y - 25 - y), Vector2(18, 18), Color("4b5262"))
+				_oval(Vector2(mid.x, b.end.y - 25 - y), Vector2(6, 6), Color("6cb644"))
+		"crowd_fence":
+			for y in [-48, -12]:
+				_rect(Rect2(b.position.x, b.end.y + y, b.size.x, 4), Prop.METAL)
+			for i in range(9):
+				_rect(Rect2(b.position.x + i * (b.size.x - 4) / 8, b.end.y - 48, 3 if i % 8 else 4, 38 if i % 8 else 48), Prop.METAL)
+		"merch_stand":
+			_block(b, 38, 38, Color("4c5a48"), DARK)
+			for i in range(6):
+				_pen.draw_rect(Rect2(b.position.x + i * 12, b.end.y - 10, 6, 8), Color.WHITE)
+			_rect(Rect2(b.position.x + 8, b.end.y - 32, b.size.x - 16, 16), Color("6cb644"))
+			_rect(Rect2(mid.x + 8, mid.y - 60, 18, 22), Color.WHITE)
+			_rect(Rect2(mid.x - 24, mid.y - 56, 9, 18), Color("a3343a"))
+			_rect(Rect2(mid.x - 24, mid.y - 44, 18, 7), Color("a3343a"))
+		"neon_bar":
+			_block(b, 38, 38, Color("7a3a78"), Color("4a1f52"))
+			for i in range(2):
+				_pen.draw_line(Vector2(b.position.x + 6, b.end.y - 28 + i * 18), Vector2(b.end.x - 6, b.end.y - 28 + i * 18), [pink, Color("6fe0d6")][i], 4)
+		"flamingo":
+			_oval(mid, b.size / 2, teal.darkened(0.2))
+			_oval(mid - Vector2(0, 9), b.size / 2, teal)
+			_oval(mid - Vector2(0, 9), b.size / 2 - Vector2(10, 5), Color("f4e4e0"))
+			_rect(Rect2(mid.x - 4, mid.y - 54, 4, 46), pink)
+			_pen.draw_polyline([mid + Vector2(8, -54), mid + Vector2(18, -36), mid + Vector2(6, -28)], Figure.INK, 7)
+			_pen.draw_polyline([mid + Vector2(8, -54), mid + Vector2(18, -36), mid + Vector2(6, -28)], pink, 4)
+			var neck: Array[Vector2] = [mid + Vector2(-20, -64), mid + Vector2(-34, -78), mid + Vector2(-22, -94), mid + Vector2(-26, -112)]
+			_pen.draw_polyline(neck, Figure.INK, 14)
+			_oval(mid - Vector2(0, 62), Vector2(30, 16), pink)
+			_shape([mid + Vector2(18, -70), mid + Vector2(48, -66), mid + Vector2(24, -56)], Color("d85a8c"))
+			_pen.draw_polyline(neck, pink, 10)
+			_oval(mid + Vector2(-28, -114), Vector2(11, 9), pink)
+			_shape([mid + Vector2(-37, -117), mid + Vector2(-50, -108), mid + Vector2(-44, -101), mid + Vector2(-35, -109)], Color.WHITE)
+			_pen.draw_circle(mid + Vector2(-30, -116), 2, Figure.INK)
+		"lounger":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			_rect(Rect2(-28, b.end.y - 126, 4, 114), Color.WHITE)
+			for i in range(6):
+				_shape([Vector2(-26, b.end.y - 146), Vector2(-74 + i * 16, b.end.y - 108), Vector2(-58 + i * 16, b.end.y - 108)], pink if i % 2 else Color.WHITE)
+			for x in [-46, -8, 34]:
+				_rect(Rect2(x, b.end.y - 14, 4, 14), Color.WHITE)
+			_shape([Vector2(-54, b.end.y - 24), Vector2(18, b.end.y - 24), Vector2(52, b.end.y - 60), Vector2(42, b.end.y - 66), Vector2(12, b.end.y - 34), Vector2(-54, b.end.y - 34)], teal)
+			_pen.draw_set_transform(Vector2.ZERO)
+		"palm":
+			_pen.draw_set_transform(mid, 0, Vector2(_facing, 1))
+			_shape([Vector2(-7, 4), Vector2(2, -72), Vector2(8, -122), Vector2(15, -122), Vector2(11, -70), Vector2(8, 4)], WOOD)
+			for angle in [-2.9, -2.3, -1.6, -0.8, -0.2]:
+				var tip := Vector2(11 + cos(angle) * 58, -110 + sin(angle) * 26)
+				_shape([Vector2(11, -122), Vector2(11, -122).lerp(tip, 0.5) - Vector2(0, 18), tip, Vector2(11, -122).lerp(tip, 0.5) - Vector2(0, 4)], Color("4f8f55"))
+			for x in [7, 15]:
+				_oval(Vector2(x, -116), Vector2(4, 4), Color("6e4a2e"))
+			_pen.draw_set_transform(Vector2.ZERO)
+		"speedboat":
+			_rect(Rect2(b.position.x + 8, b.end.y - 14, b.size.x - 12, 4), STEEL)
+			for x in [-34, -12]:
+				_oval(Vector2(mid.x + x, b.end.y - 8), Vector2(9, 9), DARK)
+			_shape([Vector2(b.position.x + 4, b.end.y - 44), Vector2(mid.x + 28, b.end.y - 45), Vector2(b.end.x, b.end.y - 51), Vector2(b.end.x - 24, b.end.y - 22), Vector2(mid.x + 28, b.end.y - 14), Vector2(b.position.x + 12, b.end.y - 14)], Color.WHITE)
+			_shape([Vector2(b.position.x + 6, b.end.y - 36), Vector2(b.end.x - 9, b.end.y - 41), Vector2(b.end.x - 17, b.end.y - 31), Vector2(b.position.x + 8, b.end.y - 27)], pink)
+			_shape([Vector2(mid.x - 8, b.end.y - 45), Vector2(mid.x + 6, b.end.y - 61), Vector2(mid.x + 30, b.end.y - 46)], Color("3a6ea8"))
+			_rect(Rect2(b.position.x - 4, b.end.y - 49, 11, 25), DARK)
+		"sports_car":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			_shape([Vector2(-72, b.end.y - 12), Vector2(-74, b.end.y - 30), Vector2(-48, b.end.y - 35), Vector2(-22, b.end.y - 52), Vector2(13, b.end.y - 52), Vector2(34, b.end.y - 35), Vector2(70, b.end.y - 27), Vector2(74, b.end.y - 12)], Color("f2c23a"))
+			_shape([Vector2(-36, b.end.y - 35), Vector2(-18, b.end.y - 48), Vector2(11, b.end.y - 48), Vector2(26, b.end.y - 35)], Color("3a6ea8"))
+			_rect(Rect2(-76, b.end.y - 42, 20, 4), DARK)
+			for x in [-45, 47]:
+				_pen.draw_circle(Vector2(x, b.end.y - 11), 14, Figure.INK)
+				_pen.draw_circle(Vector2(x, b.end.y - 11), 8, Color.WHITE)
+			_pen.draw_set_transform(Vector2.ZERO)
+		"goal":
+			for i in range(int(b.size.x / 12)):
+				_pen.draw_line(Vector2(b.position.x + i * 12, b.end.y - 80), Vector2(lerpf(b.position.x + i * 12, mid.x, 0.12), b.end.y - 16), Color(1, 1, 1, 0.55), 1.5)
+			for i in range(6):
+				_pen.draw_line(Vector2(b.position.x + i * 2, b.end.y - 78 + i * 12), Vector2(b.end.x - i * 2, b.end.y - 78 + i * 12), Color(1, 1, 1, 0.55), 1.5)
+			for x in [b.position.x, b.end.x - 8]:
+				_rect(Rect2(x, b.end.y - 82, 8, 82), Color.WHITE)
+			_rect(Rect2(b.position.x, b.end.y - 86, b.size.x, 8), Color.WHITE)
+		"dugout":
+			_rect(Rect2(b.position.x + 4, b.end.y - 50, b.size.x - 8, 48), Color("35465a"))
+			for i in range(4):
+				_rect(Rect2(b.position.x + 12 + i * 25, b.end.y - 28, 19, 20), orange)
+			for x in [b.position.x, b.end.x - 5]:
+				_rect(Rect2(x, b.end.y - 52, 5, 52), Color.WHITE)
+			_rect(Rect2(b.position.x - 2, b.end.y - 62, b.size.x + 4, 13), orange)
+		"ale_stand":
+			_block(b, 33, 33, orange, Color("d2703a"))
+			_oval(Vector2(mid.x, b.end.y - 16), Vector2(10, 10), Color("f0e4cc"))
+			_rect(Rect2(mid.x - 5, b.end.y - 22, 8, 12), Color("e9b93a"))
+		"corner_flag":
+			_rect(Rect2(mid.x - 1.5, mid.y - 54, 3, 56), Color.WHITE)
+			_shape([Vector2(mid.x + 2, mid.y - 54), Vector2(mid.x + 28 * _facing, mid.y - 45), Vector2(mid.x + 2, mid.y - 36)], orange)
+		"fire_barrel":
+			_rect(Rect2(mid.x - 16, mid.y - 38, 32, 42), STEEL)
+			for y in [-28, -12]:
+				_pen.draw_rect(Rect2(mid.x - 16, mid.y + y, 32, 3), DARK)
+			_oval(mid - Vector2(0, 38), Vector2(16, 6), DARK)
+			_shape([mid + Vector2(-12, -38), mid + Vector2(-13, -56), mid + Vector2(-4, -50), mid + Vector2(1, -70), mid + Vector2(6, -52), mid + Vector2(13, -58), mid + Vector2(12, -38)], Color("f2913d"))
+			_shape([mid + Vector2(-5, -38), mid + Vector2(0, -52), mid + Vector2(6, -38)], Color("ffe58a"))
 
 # ---------- Vormen ----------
 

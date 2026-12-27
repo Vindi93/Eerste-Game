@@ -159,7 +159,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		while _unit_scale > 0.3 and Room.most_beds(area, _unit_scale) < patients.size():
 			_unit_scale -= 0.05   # iedere patiënt krijgt een bed
 		_enter_room(Room.new(place, area, _unit_scale, patients.size()))
-		_is_prepared = place == Building.VILLA
+		_is_prepared = HomeArena.is_home(place)
 		alarm = _is_prepared
 		_spawn_in_room()
 	if recording:
@@ -204,7 +204,7 @@ func _build_arena(place: String) -> void:
 
 	if _cover > 0:
 		_cover_label = _make_summary_label("%s protects %s: %d%% less damage" % [
-			"The home base" if place == Building.VILLA else "Their home base nearby", defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
+			"The home base" if HomeArena.is_home(place) else "Their home base nearby", defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
 		_cover_label.position = Vector2(20, 82)
 		_cover_label.size.x = screen.x - 40
 		_cover_label.z_index = 1
@@ -307,7 +307,7 @@ func _place_furniture() -> void:
 			_ground.move_child(piece, 0)
 			continue
 		add_child(piece)
-		if piece.type in ["lamp_post", "site_light"]:
+		if piece.type in Furniture.LIGHTS:
 			_ground.lamps.append(piece.footprint.get_center())
 
 ## Hoeveel hoger de grond hier is dan de gewone vloer, op het scherm. In een kuil is dat minder dan 0.
