@@ -17,8 +17,10 @@ const START_ATTEMPTS := 400
 const RANDOM_ATTEMPTS := 150    # na zoveel losse pogingen verbeteren we alleen nog de beste
 const GOOD_DISTANCE := 6        # verder uit elkaar dan dit hoeven bendes niet te beginnen
 const DISTANCE_WEIGHT := 2.0    # een stap meer afstand telt zwaarder dan een iets eerlijker gebied
-const ALWAYS_FIT := 5           # zoveel bendes passen in elke stad...
-const TILES_PER_GANG := 16      # ...en met meer moet het veld zoveel tegels per bende hebben
+const HOME_ROOM_WEIGHT := 6.0   # hoe zwaar het telt dat er rondom een thuisbasis land ligt en geen water
+const MIN_GAP := HomeBase.SIZE + 1   # er ligt altijd minstens één blok tussen twee thuisbasissen
+const ALWAYS_FIT := 2           # zoveel bendes passen in elke stad...
+const TILES_PER_GANG := 24      # ...en met meer moet het veld zoveel tegels per bende hebben
 
 var tiles: Dictionary = {}      # positie -> true als het een brug is, anders false
 var _size: Vector2i
@@ -116,8 +118,9 @@ func _is_connected() -> bool:
 # ---------- Lopen ----------
 
 ## Hoeveel stappen het vanaf elke tegel is naar de dichtstbijzijnde van deze plekken, om het water
-## heen. extra is wat een tegel meer kost dan één stap. Onbereikbare tegels ontbreken.
-static func distances(land: Dictionary, places: Array, extra := {}) -> Dictionary:
+## heen. extra is wat een tegel meer kost dan één stap. Onbereikbare tegels ontbreken. links zijn de
+## buren van tegels die er andere hebben dan de vier ernaast, zoals bij een thuisbasis.
+static func distances(land: Dictionary, places: Array, extra := {}, links := {}) -> Dictionary:
 	var steps := {}
 	var todo: Array[Vector2i] = []
 	for pos in places:
@@ -128,8 +131,7 @@ static func distances(land: Dictionary, places: Array, extra := {}) -> Dictionar
 		var pos := todo[next]
 		next += 1
 		var cost: int = steps[pos] + 1 + extra.get(pos, 0)
-		for side in SIDES:
-			var other: Vector2i = pos + side
+		for other: Vector2i in links[pos] if links.has(pos) else SIDES.map(func(side): return pos + side):
 			if land.has(other) and cost < steps.get(other, INF):
 				steps[other] = cost
 				todo.append(other)
@@ -137,43 +139,88 @@ static func distances(land: Dictionary, places: Array, extra := {}) -> Dictionar
 
 # ---------- Startplekken ----------
 
-## Startplekken die ver genoeg uit elkaar liggen en ongeveer evenveel stad om zich heen hebben
+## De blokken van een thuisbasis met deze linkerbovenhoek
+static func home_cells(corner: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for y in range(HomeBase.SIZE):
+		for x in range(HomeBase.SIZE):
+			cells.append(corner + Vector2i(x, y))
+	return cells
+
+## De blokken rondom een thuisbasis, ook als dat water is. Zonder corners alleen die er recht naast liggen.
+static func around_home(corner: Vector2i, corners := true) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for y in range(-1, HomeBase.SIZE + 1):
+		for x in range(-1, HomeBase.SIZE + 1):
+			var outside := int(x < 0 or x == HomeBase.SIZE) + int(y < 0 or y == HomeBase.SIZE)
+			if outside == 1 or (outside == 2 and corners):
+				cells.append(corner + Vector2i(x, y))
+	return cells
+
+## De linkerbovenhoeken van de thuisbasissen: ver genoeg uit elkaar en met ongeveer evenveel stad om
+## zich heen. Naast een thuisbasis ligt nooit een brug, en zo min mogelijk water. Leeg als het niet past.
 func pick_starts(count: int) -> Array[Vector2i]:
-	var candidates: Array = tiles.keys().filter(func(pos):
-		return not tiles[pos] and SIDES.filter(func(side): return tiles.has(pos + side)).size() >= 3)
+	var room := {}   # plek -> welk deel van de blokken eromheen land is
+	for corner: Vector2i in tiles:
+		if home_cells(corner).all(func(pos): return tiles.has(pos) and not tiles[pos]):
+			var around := around_home(corner)
+			if not around.any(func(pos): return tiles.get(pos, false)):
+				room[corner] = float(around.filter(func(pos): return tiles.has(pos)).size()) / around.size()
+	# Genoeg plekken om te vergelijken, met de ruimste voorop
+	var candidates: Array = room.keys()
 	candidates.shuffle()
-	candidates = candidates.slice(0, START_CANDIDATES)
+	candidates.sort_custom(func(a, b): return room[a] > room[b])
+	candidates = candidates.slice(0, maxi(START_CANDIDATES, room.size() / 2))
+	if candidates.size() < count:
+		return []
 	var steps := {}
-	for pos in candidates:
-		steps[pos] = distances(tiles, [pos])
+	for corner in candidates:
+		steps[corner] = distances(tiles, home_cells(corner))
 
 	var best: Array[Vector2i] = []
 	var best_score := -INF
 	for attempt in range(START_ATTEMPTS):
 		var starts: Array[Vector2i] = []
-		if attempt < RANDOM_ATTEMPTS:
-			candidates.shuffle()
-			starts.assign(candidates.slice(0, count))
+		if attempt < RANDOM_ATTEMPTS or best.is_empty():
+			starts = _random_starts(candidates, count)
+			if starts.is_empty():
+				continue
 		else:   # met veel bendes vind je door loten zelden iets goeds: verplaats er steeds één
 			starts.assign(best)
-			var other: Vector2i = candidates.pick_random()
-			if other in starts:
+			var moved := randi() % count
+			starts[moved] = candidates.pick_random()
+			if range(count).any(func(i): return i != moved and not _have_gap(starts[i], starts[moved])):
 				continue
-			starts[randi() % count] = other
 		var nearest := GOOD_DISTANCE
+		var space := 0.0
 		for i in range(count):
+			space += room[starts[i]] / count
 			for j in range(i):
-				nearest = mini(nearest, steps[starts[i]][starts[j]])
-				if maxi(absi(starts[i].x - starts[j].x), absi(starts[i].y - starts[j].y)) < 2:
-					nearest = 0
+				for pos in home_cells(starts[j]):
+					nearest = mini(nearest, steps[starts[i]].get(pos, 0))
 		# Meer dan dit kan de score niet worden, dus dan hoeven we het gebied niet te tellen
-		if nearest * DISTANCE_WEIGHT + GOOD_DISTANCE <= best_score:
+		var score := nearest * DISTANCE_WEIGHT + space * HOME_ROOM_WEIGHT
+		if score + GOOD_DISTANCE <= best_score:
 			continue
-		var score := nearest * DISTANCE_WEIGHT + _smallest_share(starts, steps) * GOOD_DISTANCE
+		score += _smallest_share(starts, steps) * GOOD_DISTANCE
 		if score > best_score:
 			best_score = score
 			best = starts
 	return best
+
+func _have_gap(a: Vector2i, b: Vector2i) -> bool:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y)) >= MIN_GAP
+
+## Willekeurige plekken die elkaar niet raken, of leeg als er zo te weinig passen
+func _random_starts(candidates: Array, count: int) -> Array[Vector2i]:
+	var starts: Array[Vector2i] = []
+	candidates.shuffle()
+	for corner: Vector2i in candidates:
+		if starts.all(func(other): return _have_gap(corner, other)):
+			starts.append(corner)
+			if starts.size() == count:
+				return starts
+	return []
 
 ## Het kleinste gebied dat een bende als eerste kan bereiken, als deel van een eerlijk gebied
 func _smallest_share(starts: Array[Vector2i], steps: Dictionary) -> float:
@@ -183,7 +230,7 @@ func _smallest_share(starts: Array[Vector2i], steps: Dictionary) -> float:
 		var closest: Array[int] = []
 		var least := 1000000
 		for i in range(starts.size()):
-			var distance: int = steps[starts[i]][pos]
+			var distance: int = steps[starts[i]].get(pos, least)
 			if distance < least:
 				least = distance
 				closest.clear()

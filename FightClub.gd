@@ -121,7 +121,7 @@ func stakeable(gang: Gang, leaders: bool) -> Array[MapNode]:
 	return found
 
 func _worth(node: MapNode) -> int:
-	return Building.income(node.building, node.level) + MapController.AI_EXTRA_WORTH.get(node.building, 0) + node.level
+	return node.income() + MapController.AI_EXTRA_WORTH.get(node.building, 0) + node.level
 
 ## De bedragen die beide bendes kunnen betalen
 func amounts(deal: Deal) -> Array:
@@ -154,7 +154,7 @@ func prize_text(deal: Deal, winner: Gang) -> String:
 			return "$%d" % deal.amount
 		Stake.BUILDING:
 			var node: MapNode = deal.buildings[loser]
-			return "%s %s, level %d" % ["your" if loser.is_player else "their", Building.title(node.building), node.level]
+			return "%s %s" % ["your" if loser.is_player else "their", node.heading()]
 	return "%s cannot attack %s for %d turns" % [
 		"you" if loser.is_player else loser.name_with_the, "you" if winner.is_player else winner.name_with_the, TRUCE_TURNS]
 

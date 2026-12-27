@@ -143,7 +143,7 @@ func _update_labels(_value: float) -> void:
 	height_label.text = "Height: " + str(int(height_slider.value))
 	ai_label.text = "AI gangs: " + str(int(ai_slider.value))
 	troops_label.text = "Starting troops: " + str(int(troops_slider.value))
-	villa_label.text = "New troops per villa each turn: " + str(int(villa_slider.value))
+	villa_label.text = "New troops per home base each turn: " + str(int(villa_slider.value))
 
 func _load_settings() -> void:
 	var config := ConfigFile.new()
