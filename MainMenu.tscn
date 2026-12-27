@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://cobhb0ks8b3ob" path="res://MainMenu.gd" id="1_i26rj"]
 [ext_resource type="Script" path="res://SoundPanel.gd" id="sound_panel"]
 [ext_resource type="Script" path="res://StyleButtons.gd" id="style_buttons"]
+[ext_resource type="Script" path="res://NamesPanel.gd" id="names_panel"]
 
 [node name="MainMenu" type="Control" unique_id=1347882999]
 layout_mode = 3
@@ -261,6 +262,12 @@ script = ExtResource("sound_panel")
 layout_mode = 2
 script = ExtResource("style_buttons")
 
+[node name="NamesButton" type="Button" parent="Settings"]
+custom_minimum_size = Vector2(0, 90)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "Names in fights"
+
 [node name="AutosaveButton" type="Button" parent="Settings"]
 custom_minimum_size = Vector2(0, 90)
 layout_mode = 2
@@ -279,6 +286,39 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 40
 text = "Back"
 
+[node name="Names" type="VBoxContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -200.0
+offset_right = 280.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 40
+alignment = 1
+
+[node name="Title" type="Label" parent="Names"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 56
+text = "Names in fights"
+horizontal_alignment = 1
+
+[node name="NamesPanel" type="VBoxContainer" parent="Names"]
+layout_mode = 2
+script = ExtResource("names_panel")
+
+[node name="BackButton" type="Button" parent="Names"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+theme_override_font_sizes/font_size = 40
+text = "Back"
+
 [connection signal="pressed" from="Main/NewGameButton" to="." method="_on_new_game_pressed"]
 [connection signal="pressed" from="Main/Play/LoadButton" to="." method="_on_load_pressed"]
 [connection signal="pressed" from="Main/Play/CustomFightButton" to="." method="_on_custom_fight_pressed"]
@@ -291,3 +331,5 @@ text = "Back"
 [connection signal="pressed" from="Settings/AutosaveButton" to="." method="_on_autosave_pressed"]
 [connection signal="pressed" from="Settings/BackButton" to="." method="_show_main"]
 [connection signal="pressed" from="Settings/CreditsButton" to="." method="_on_credits_pressed"]
+[connection signal="pressed" from="Settings/NamesButton" to="." method="_on_names_pressed"]
+[connection signal="pressed" from="Names/BackButton" to="." method="_on_settings_pressed"]

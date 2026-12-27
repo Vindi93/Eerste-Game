@@ -7,6 +7,7 @@ const MAP_SIZES := 2   # maak dit hoger om de bewaarde kaartgrootte één keer d
 @onready var load_panel: VBoxContainer = $Load
 @onready var new_game_panel: VBoxContainer = $NewGame
 @onready var settings_panel: VBoxContainer = $Settings
+@onready var names_panel: VBoxContainer = $Names
 @onready var save_list: VBoxContainer = $Load/Scroll/List
 
 @onready var autosave_button: Button = $Settings/AutosaveButton
@@ -75,7 +76,7 @@ func _dress_up() -> void:
 	create_tween().tween_property(main_panel, "modulate:a", 1.0, 0.4).set_delay(0.5)
 
 func _show_panel(panel: Control) -> void:
-	for p in [main_panel, new_game_panel, load_panel, settings_panel]:
+	for p in [main_panel, new_game_panel, load_panel, settings_panel, names_panel]:
 		p.visible = p == panel
 	backdrop.show()
 	backdrop.set_dimmed(panel != main_panel)
@@ -96,6 +97,9 @@ func _on_credits_pressed() -> void:
 	var screen := CreditsScreen.new(get_viewport_rect().size, func(): _show_panel(settings_panel))
 	screen.close_button.pressed.connect(screen.queue_free)
 	add_child(screen)
+
+func _on_names_pressed() -> void:
+	_show_panel(names_panel)
 
 func _on_how_to_play_pressed() -> void:
 	main_panel.hide()
