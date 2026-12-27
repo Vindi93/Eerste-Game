@@ -129,7 +129,7 @@ func _add_sizes() -> void:
 			["Leaders only", deal.leaders, possible, func():
 				deal.leaders = true
 				_changed(true)]], 2)
-		box.add_child(make_text("Leaders are Capos, Underbosses and Dons. They fight for high stakes: up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1]
+		box.add_child(make_text("Leaders are Capos, Underbosses and Dons. They fight for high stakes: up to $%d, or even a home base." % FightClub.LEADER_MONEY[-1]
 			if possible else "A fight between leaders needs a fit Capo or higher on both sides.", 20, GRAY))
 
 func _add_rules() -> void:
@@ -162,7 +162,7 @@ func _add_stakes() -> void:
 			for gang in [player, deal.opponent]:
 				box.add_child(make_text("You put up:" if gang == player else "They put up:", 22, GRAY))
 				_add_choices(box, club.stakeable(gang, deal.leaders).map(func(node):
-					return ["%s, level %d" % [Building.title(node.building), node.level], node == deal.buildings[gang], true, func():
+					return [node.heading(), node == deal.buildings[gang], true, func():
 						deal.buildings[gang] = node
 						_fill(false)]), 2)
 			box.add_child(make_text("Up to %d of the winning fighters move in to guard it." % FightClub.GUARDS, 20, GRAY))

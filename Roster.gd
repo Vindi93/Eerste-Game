@@ -42,7 +42,7 @@ const XP_COLOR := Color("ffd76a")
 const GYM_COLOR := Color("f7b267")
 const GRAY := Color(0.7, 0.7, 0.75)
 
-const PORTRAIT := Vector2(56, 88)
+const PORTRAIT := Vector2(70, 88)
 # In deze tabs staan de knoppen er meteen bij, omdat je daar komt om iets te doen
 const ACTION_TABS := [Tab.UNARMED, Tab.WOUNDED, Tab.IN_HOSPITAL, Tab.READY]
 
@@ -320,12 +320,16 @@ static func _make_portrait(member: GangMember, gang: Gang) -> Control:
 	portrait.custom_minimum_size = PORTRAIT
 	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Style.is_gritty():
+		portrait.draw.connect(func():
+			Mugshot.draw(portrait, gang.type, Mugshot.key_of(member, gang.type), Rect2(Vector2.ZERO, PORTRAIT), gang.color))
+		return portrait
 	# Lichte achtergrond, zodat de zwarte lijnen goed te zien zijn
 	var backdrop := Panel.new()
 	backdrop.size = PORTRAIT
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var backdrop_style := StyleBoxFlat.new()
-	backdrop_style.bg_color = Color("4b4a5c") if Style.is_gritty() else BattleGround.STREET
+	backdrop_style.bg_color = BattleGround.STREET
 	backdrop_style.set_corner_radius_all(8)
 	backdrop.add_theme_stylebox_override("panel", backdrop_style)
 	portrait.add_child(backdrop)

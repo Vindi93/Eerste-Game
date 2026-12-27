@@ -3,7 +3,7 @@ extends CityMap
 
 ## De speelmap als stad bij daglicht, schuin van bovenaf. De huizen, parken en bruggen komen uit
 ## res://gritty/map/day.webp en de speciale gebouwen uit res://gritty/map/buildings.webp. De
-## straten en het water tekenen we zelf. Bij de troepen staat iemand van de gang.
+## straten en het water tekenen we zelf, en de thuisbasissen komen van HomeArt.
 
 const PICTURE := "res://gritty/map/day.webp"
 const BUILDINGS_PICTURE := "res://gritty/map/buildings.webp"
@@ -55,12 +55,11 @@ func _draw() -> void:
 			draw_polyline(line, INK, tile_size * 0.17, true)
 			draw_polyline(line, color, tile_size * 0.12, true)
 			draw_polyline(line, Color.WHITE, tile_size * 0.03, true)
-	var places := _blocks.keys()
-	places.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))   # van achter naar voor
+	var places := _places()
 	var designs := _designs(places)
 	for pos in places:
 		_draw_picture(pos, designs.get(pos, 0))
-	for pos in _blocks:
+	for pos in places:
 		_draw_highlight(pos, _blocks[pos].highlight)
 	for pos in places:
 		_draw_token(pos, _blocks[pos])
@@ -89,14 +88,19 @@ func _draw_ground() -> void:
 	for pos: Vector2i in land:
 		var corner := Vector2(pos) * t
 		var park: bool = _is_park(_blocks[pos])
-		draw_rect(Rect2(corner, Vector2.ONE * t).grow(-0.09 * t), INK)
-		draw_rect(Rect2(corner, Vector2.ONE * t).grow(-0.115 * t), GRASS if park else PAVEMENT)
+		if _blocks[pos].part_of == NO_HOME:
+			draw_rect(_rect_of(pos).grow(-0.09 * t), INK)
+			draw_rect(_rect_of(pos).grow(-0.115 * t), GRASS if park else PAVEMENT)
 		for i in range(5):   # strepen op de weg
 			var along := (0.16 + i * 0.16) * t
-			if land.has(pos + Vector2i.RIGHT):
+			if _has_road(pos, pos + Vector2i.RIGHT):
 				draw_rect(Rect2(corner + Vector2(t * 0.99, along), Vector2(0.02, 0.08) * t), ROAD_LINE)
-			if land.has(pos + Vector2i.DOWN):
+			if _has_road(pos, pos + Vector2i.DOWN):
 				draw_rect(Rect2(corner + Vector2(along, t * 0.99), Vector2(0.08, 0.02) * t), ROAD_LINE)
+
+## Of er een straat loopt tussen deze twee blokken
+func _has_road(pos: Vector2i, other: Vector2i) -> bool:
+	return _blocks.has(other) and not _blocks[other].bridge and place_of(pos) != place_of(other)
 
 ## Welk ontwerp elk gebouw krijgt: positie -> nummer. Het toeval van de stad bepaalt waar een soort
 ## begint, daarna wisselen de ontwerpen elkaar af. Zo staan er nooit alleen dezelfde cafés, en
@@ -113,6 +117,11 @@ func _designs(places: Array) -> Dictionary:
 
 func _draw_picture(pos: Vector2i, design: int) -> void:
 	var block: Dictionary = _blocks[pos]
+	var amount := BUILDING_TINT if block.building != "" else HOUSE_TINT
+	var tint: Color = Color.WHITE.lerp(block.owner.lightened(0.35), amount) if block.owner.a > 0 else Color.WHITE
+	if block.building == Building.VILLA:
+		_draw_home(pos, tint)
+		return
 	var special: bool = block.building != "" and not block.bridge
 	var number := 0
 	if special:
@@ -127,15 +136,13 @@ func _draw_picture(pos: Vector2i, design: int) -> void:
 	var source := Rect2(Vector2(number % columns, number / columns) * CELL, CELL)
 	var by := tile_size / CELL_TILE
 	var target := Rect2((Vector2(pos) + Vector2(0.5, 0.5)) * tile_size - MIDDLE * by, CELL * by)
-	var amount := BUILDING_TINT if special else HOUSE_TINT
-	var tint: Color = Color.WHITE.lerp(block.owner.lightened(0.35), amount) if block.owner.a > 0 else Color.WHITE
 	draw_texture_rect_region(_buildings_picture if special else _picture, target, source, tint)
 
 func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
 	if highlight == Highlight.NONE:
 		return
 	var t := tile_size
-	var rect := Rect2(Vector2(pos) * t, Vector2.ONE * t)
+	var rect := _rect_of(pos)
 	var color: Color = Figure.GOLD if highlight == Highlight.SELECTED else Color.WHITE
 	if highlight == Highlight.NEIGHBOR:
 		_box(rect.grow(-t * 0.05), Color(Color.WHITE, 0.3), t * 0.1)
@@ -146,25 +153,18 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var t := tile_size
 	var center := (Vector2(pos) + Vector2(0.5, 0.5)) * t
 	var troops: bool = block.text != ""
-	if block.building != "":
+	if block.building == Building.VILLA:
+		_draw_emblem(pos)
+	elif block.building != "":
 		# In een hoek, zodat het gebouw zelf te zien blijft
 		_draw_sign(center + (Vector2(0.35, -0.35) if troops else Vector2(-0.33, 0.33)) * t, block)
-	if not troops:
-		return
-	var feet := center + Vector2(-0.2 if block.building != "" else -0.12, 0.4) * t
-	var height := t * (1.2 if block.crown else 0.95)
-	draw_set_transform(feet, 0, Vector2(1, 0.34))
-	draw_circle(Vector2.ZERO, t * 0.31, INK, true, -1, true)
-	draw_circle(Vector2.ZERO, t * 0.27, block.owner, true, -1, true)
-	_figure_of(block).draw_standing(self, feet, height)
-	if block.crown:
-		_draw_crown(feet - Vector2(0, height + t * 0.1), t * 0.15)
-	_draw_count(center + Vector2(0.2, 0.3) * t, block, t * 0.34, INK, block.owner)
+	if troops:
+		_draw_group(pos, INK, block.owner)
 
 func _draw_sign(center: Vector2, block: Dictionary) -> void:
 	var t := tile_size
-	var color: Color = block.owner.lerp(INK, 0.6) if block.home else SIGNS.get(block.building, Color.WHITE)
-	var size := t * (0.34 if block.home else 0.31)
+	var color: Color = SIGNS.get(block.building, Color.WHITE)
+	var size := t * 0.31
 	_box(Rect2(center - Vector2.ONE * size / 2, Vector2.ONE * size).grow(t * 0.03), INK, t * 0.13)
 	_box(Rect2(center - Vector2.ONE * size / 2, Vector2.ONE * size), color, t * 0.1, t * 0.03)
 	BuildingIcon.draw(self, block.building, center, size * 0.66, INK if color == Color.WHITE else Color.WHITE, color)

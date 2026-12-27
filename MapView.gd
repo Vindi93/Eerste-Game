@@ -74,6 +74,10 @@ static func _is_uncovered(land: Dictionary, block: float, origin: Vector2, cover
 func point_of(block: Vector2) -> Vector2:
 	return size / 2 + (block * _tile - _center) * zoom
 
+## Hoe breed een blok nu in het venster is
+func tile() -> float:
+	return _tile * zoom
+
 func _gui_input(event: InputEvent) -> void:
 	# Bij aanraken stuurt Godot ook een nagemaakte muisklik, die telt niet nog een keer mee
 	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
@@ -123,7 +127,7 @@ func _release(finger: int, canceled: bool) -> void:
 	if _is_tap and not canceled:
 		var pos := Vector2i(((_center + (_pressed_at - size / 2) / zoom) / _tile).floor())
 		if city_map.has_block(pos):
-			tapped.emit(pos)
+			tapped.emit(city_map.place_of(pos))
 		else:
 			tapped_water.emit()
 	_is_tap = false

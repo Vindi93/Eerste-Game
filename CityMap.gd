@@ -34,6 +34,10 @@ const ROOFS := [
 ]
 const TREES := [Vector2(0.3, 0.34), Vector2(0.68, 0.3), Vector2(0.5, 0.7)]
 
+const PARK_EVERY := 7               # zoveel van de blokken met gewone huizen is een park: één op de zoveel
+const FACE_RADIUS := 0.32           # het gezicht van de leider van een groep, als deel van een blok
+const NO_HOME := Vector2i(-1, -1)
+
 const DEFAULTS := {
 	"building": "",             # zie Building, leeg = gewone huizen
 	"level": 1,                 # level van het gebouw, vanaf 2 staan er zoveel stippen bij
@@ -42,7 +46,11 @@ const DEFAULTS := {
 	"owner": Color.TRANSPARENT, # kleur van de eigenaar, doorzichtig = van niemand
 	"gang": "",                 # het type van die bende, voor de stijlen met personages
 	"text": "",                 # aantal troepen
-	"home": false,              # de villa van de eigenaar zelf, waar nieuwe troepen aankomen
+	"wide": false,              # een thuisbasis van HomeBase.SIZE blokken breed en hoog, zie make_home
+	"part_of": NO_HOME,         # dit blok hoort bij de thuisbasis op die plek, en tekent zelf niets
+	"home": "",                 # het type van de bende van wie deze thuisbasis van oorsprong is
+	"parts": [],                # de onderdelen die er al staan, zie HomeArt
+	"face": "",                 # het gezicht van de leider van de groep, zie Mugshot. Leeg = iemand van de gang
 	"crown": false,             # hier staat de Don
 	"health": 1.0,              # gemiddelde gezondheid, onder de 1 komt er een balkje
 	"highlight": Highlight.NONE,
@@ -60,6 +68,7 @@ var _font := FontVariation.new()
 func _init(columns: int, rows: int, block_size: float, tiles := []) -> void:
 	tile_size = block_size
 	size = Vector2(columns, rows) * block_size
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # anders gaan de kleine gezichten korrelen
 	_font.base_font = ThemeDB.fallback_font
 	_font.variation_embolden = 0.7
 	for x in range(columns):
@@ -73,6 +82,19 @@ func change(pos: Vector2i, values: Dictionary) -> void:
 	if updated != _blocks[pos]:
 		_blocks[pos] = updated
 		queue_redraw()
+		if updated.wide:
+			for cell in CityPlan.home_cells(pos).slice(1):
+				_blocks[cell].merge({"owner": updated.owner, "gang": updated.gang}, true)
+
+## Maakt van dit blok en de blokken rechts en eronder één grote thuisbasis
+func make_home(pos: Vector2i) -> void:
+	for cell in CityPlan.home_cells(pos).slice(1):
+		_blocks[cell].part_of = pos
+	change(pos, {"wide": true})
+
+## De plek waar dit blok bij hoort: het blok zelf, of de linkerbovenhoek van een thuisbasis
+func place_of(pos: Vector2i) -> Vector2i:
+	return pos if _blocks[pos].part_of == NO_HOME else _blocks[pos].part_of
 
 func has_block(pos: Vector2i) -> bool:
 	return _blocks.has(pos)
@@ -99,12 +121,14 @@ func _draw() -> void:
 			_draw_bridge(pos, _blocks[pos])
 		else:
 			_draw_block(pos, _blocks[pos])
+	for pos in _homes():
+		_draw_home(pos)
 	for color in borders:
 		for line in borders[color]:
 			draw_polyline(line, color.lerp(INK, 0.38), tile_size * 0.09, true)
 	for pos in _blocks:
 		_draw_highlight(pos, _blocks[pos].highlight)
-	for pos in _blocks:
+	for pos in _places():
 		_draw_token(pos, _blocks[pos])
 
 ## De blokken van elke bende: kleur -> posities. Een brug hoort niet bij het vlak van een bende,
@@ -117,15 +141,63 @@ func _areas() -> Dictionary:
 	return areas
 
 func _is_park(block: Dictionary) -> bool:
-	return block.look % 7 == 0
+	return block.look % PARK_EVERY == 0
+
+## Alle plekken van achter naar voor. Een grote thuisbasis telt als één plek, en komt voor de huizen
+## naast haar voorste rij.
+func _places() -> Array:
+	var places := _blocks.keys().filter(func(pos): return _blocks[pos].part_of == NO_HOME)
+	var row := func(pos): return pos.y + int(_blocks[pos].wide) * (HomeBase.SIZE - 1)
+	places.sort_custom(func(a, b): return row.call(a) < row.call(b) or (row.call(a) == row.call(b) and a.x < b.x))
+	return places
+
+func _homes() -> Array:
+	return _places().filter(func(pos): return _blocks[pos].building == Building.VILLA)
+
+## Het stuk van de kaart dat deze plek inneemt
+func _rect_of(pos: Vector2i) -> Rect2:
+	return Rect2(Vector2(pos) * tile_size, Vector2.ONE * tile_size * (HomeBase.SIZE if _blocks[pos].wide else 1))
+
+func _draw_home(pos: Vector2i, tint := Color.WHITE) -> void:
+	HomeArt.draw(self, _blocks[pos].home, _blocks[pos].parts, _rect_of(pos), tint)
+
+## Het teken van de bende die hier begon, in de kleur van wie de basis nu heeft
+func _draw_emblem(pos: Vector2i) -> void:
+	var block: Dictionary = _blocks[pos]
+	var size := tile_size * (0.5 if block.wide else 0.32)
+	var place := Rect2(_rect_of(pos).position - Vector2.ONE * tile_size * 0.04, Vector2.ONE * size)
+	if not block.wide:
+		place.position.x += tile_size - size   # links staat het gezicht van de leider
+	var color: Color = block.owner.lerp(INK, 0.25) if block.owner.a > 0 else QUAY
+	_box(place, color, size * 0.25, size * 0.08, INK)
+	BuildingIcon.draw(self, GangType.icon(block.home), place.get_center(), size * 0.68, Color.WHITE, color)
+
+func _face_of(block: Dictionary) -> String:
+	return block.face if block.face != "" else GangDesign.of(block.gang).dons()[0].id if block.crown else str(1 + block.look % 7)
+
+## De groep op deze plek: het gezicht van de leider met het aantal troepen eronder
+func _draw_group(pos: Vector2i, back: Color, edge := Color.WHITE) -> void:
+	var block: Dictionary = _blocks[pos]
+	var t := tile_size
+	var center := _rect_of(pos).get_center() - Vector2(0, t * 0.08)
+	var radius := t * FACE_RADIUS
+	if block.wide:
+		center.y += t * 0.55
+		radius *= 1.25
+	elif block.building != "":
+		center.x -= t * 0.18
+		radius *= 0.85
+	draw_leader(self, block.gang, _face_of(block), center, radius, block.owner, block.crown)
+	_draw_count(center + Vector2(0, radius * 1.15), block, t * (0.32 if block.wide else 0.28), back, edge)
+
+static func draw_leader(canvas: CanvasItem, gang_type: String, face: String, center: Vector2, radius: float, color: Color, crown: bool) -> void:
+	Mugshot.draw_round(canvas, gang_type, face, center, radius, color)
+	if crown:
+		_draw_crown(canvas, center - Vector2(0, radius * 1.3), radius * 0.5)
 
 ## Of deze brug van links naar rechts loopt
 func _is_across(pos: Vector2i) -> bool:
 	return _blocks.has(pos + Vector2i.LEFT) and _blocks.has(pos + Vector2i.RIGHT)
-
-## Wie er bij de troepen op dit blok te zien is
-func _figure_of(block: Dictionary) -> GrittyLook:
-	return GrittyLook.pick(block.gang, GrittyLook.DON if block.crown else 1 + block.look % 7)
 
 func _box(rect: Rect2, color: Color, radius: float, line := 0.0, line_color := Color.WHITE) -> void:
 	var style := StyleBoxFlat.new()
@@ -182,7 +254,7 @@ func _draw_block(pos: Vector2i, block: Dictionary) -> void:
 	var owned: bool = block.owner.a > 0
 	var park: bool = _is_park(block)
 	_box(rect, block.owner.lerp(Color.WHITE, 0.36) if owned else PARK if park else BLOCK, tile_size * 0.14)
-	if block.building != "" or block.text != "":
+	if block.building != "" or block.text != "" or block.part_of != NO_HOME:
 		return   # hier komt een gebouw of een aantal te staan
 	# De daken hebben bijna dezelfde kleur als het blok
 	var color: Color = block.owner.lerp(Color.WHITE, 0.25) if owned else TREE if park else ROOF
@@ -194,7 +266,7 @@ func _draw_block(pos: Vector2i, block: Dictionary) -> void:
 			draw_rect(Rect2(rect.position + rect.size * Vector2(roof[0], roof[1]), rect.size * Vector2(roof[2], roof[3])), color)
 
 func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
-	var rect := Rect2(Vector2(pos) * tile_size, Vector2.ONE * tile_size)
+	var rect := _rect_of(pos)
 	match highlight:
 		Highlight.SELECTED:
 			_box(rect.grow(tile_size * 0.05), Color.TRANSPARENT, tile_size * 0.22, tile_size * 0.12, INK)
@@ -207,32 +279,32 @@ func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
 func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var center := (Vector2(pos) + Vector2(0.5, 0.5)) * tile_size
 	var dark: Color = block.owner.lerp(INK, 0.6)
-	if block.building != "":
-		var radius: float = tile_size * (0.42 if block.home else 0.36)
-		var back: Color = dark if block.home else Color.WHITE
-		var place := center - Vector2(0, tile_size * 0.1 if block.text != "" else 0.0)
-		draw_circle(place, radius, back, true, -1, true)
-		var icon_color := Color.WHITE if block.home else RED_CROSS if block.building == Building.HOSPITAL else INK
+	if block.building == Building.VILLA:
+		_draw_emblem(pos)
+	elif block.building != "":
+		var radius: float = tile_size * 0.36
+		var place := center + (Vector2(0.24, -0.22) * tile_size if block.text != "" else Vector2.ZERO)
 		if block.text != "":
-			place.y -= tile_size * 0.06
-		BuildingIcon.draw(self, block.building, place, tile_size * (0.48 if block.home else 0.44), icon_color, back)
+			radius *= 0.72
+		draw_circle(place, radius, Color.WHITE, true, -1, true)
+		var icon_color := RED_CROSS if block.building == Building.HOSPITAL else INK
+		BuildingIcon.draw(self, block.building, place, radius * 1.22, icon_color, Color.WHITE)
 		if block.level > 1:
 			for i in range(block.level):
 				var dot := place + Vector2.from_angle(0.45 * (i - (block.level - 1) / 2.0)) * radius
 				draw_circle(dot, tile_size * 0.09, INK, true, -1, true)
 				draw_circle(dot, tile_size * 0.06, Figure.GOLD, true, -1, true)
 	if block.text != "":
-		_draw_count(center + Vector2(0, tile_size * 0.29 if block.building != "" else 0.0),
-			block, tile_size * (0.36 if block.building != "" else 0.42), dark)
-	if block.crown:
-		_draw_crown(center - Vector2(0, tile_size * 0.48), tile_size * 0.17)
+		_draw_group(pos, dark)
+	elif block.crown:   # de Don ligt hier alleen in het ziekenhuis
+		_draw_crown(self, center - Vector2(0, tile_size * 0.48), tile_size * 0.17)
 
-func _draw_crown(center: Vector2, radius: float) -> void:
+static func _draw_crown(canvas: CanvasItem, center: Vector2, radius: float) -> void:
 	var crown := Transform2D(0, center) * MapController.crown_points(radius)
 	var line := crown.duplicate()
 	line.append_array([crown[0], crown[1]])
-	draw_polyline(line, INK, radius * 0.53, true)
-	draw_colored_polygon(crown, Figure.GOLD)
+	canvas.draw_polyline(line, INK, radius * 0.53, true)
+	canvas.draw_colored_polygon(crown, Figure.GOLD)
 
 ## Een rijtje gouden stippen voor het level, vanaf level 2
 func _draw_level(center: Vector2, level: int) -> void:

@@ -10,7 +10,7 @@ extends RefCounted
 ##
 ## Een lijst met drie waarden geldt voor level 1, 2 en 3.
 
-const VILLA := "villa"
+const VILLA := "villa"             # een thuisbasis, met eigen regels in HomeBase
 const GYM := "gym"
 const HOSPITAL := "hospital"
 const YOUTH_CENTER := "youth_center"
@@ -24,7 +24,6 @@ const CASINO := "casino"
 
 const MAX_LEVEL := 3
 const MAX_TRAINED := 8               # zoveel verbeteringen kan één personage in de gym halen
-const VILLA_COVER := [0.15, 0.22, 0.30]   # zoveel minder schade voor wie de villa verdedigt
 const GYM_SPOTS := [4, 5, 6]         # zoveel personages kunnen tegelijk trainen
 const TRAINING_TURNS := [3, 2, 1]    # beurten training voor één verbetering
 const HOSPITAL_BEDS := [4, 7, 10]    # zoveel personages worden tegelijk verzorgd
@@ -40,7 +39,7 @@ const RECRUIT_TURNS := [3, 2, 1]     # het jeugdhuis levert om de zoveel beurten
 
 # costs = de prijs van level 2 en van level 3
 const INFO := {
-	VILLA: {"name": "Villa", "income": [50, 120, 240], "costs": [400, 900]},   # staat alleen op de startplekken
+	VILLA: {"name": "Home base"},   # staat alleen op de startplekken
 	GYM: {"name": "Gym", "tiles_per": 40, "costs": [100, 200]},
 	HOSPITAL: {"name": "Hospital", "tiles_per": 40, "costs": [100, 200]},
 	YOUTH_CENTER: {"name": "Youth center", "tiles_per": 40, "costs": [120, 250]},
@@ -76,9 +75,6 @@ static func upgrade_cost(type: String, level: int, gang: Gang) -> int:
 
 static func description(type: String, level: int, gang: Gang = null) -> String:
 	match type:
-		VILLA:
-			return "Earns its owner $%d per turn. Defenders take %d%% less damage." % [
-				income(type, level, gang), roundi(at_level(VILLA_COVER, level) * 100)]
 		GYM:
 			return "Up to %d people here train. They gain a stat point %s." % [
 				at_level(GYM_SPOTS, level), _every(at_level(TRAINING_TURNS, level))]
@@ -116,9 +112,9 @@ static func casino_night(level: int, gang: Gang) -> Array:
 static func landmarks() -> Array:
 	return in_city().filter(func(type): return INFO[type].has("spot"))
 
-## De gebouwen die nu in een stad kunnen staan
+## De gebouwen die nu in een stad kunnen staan, naast de thuisbasissen
 static func in_city() -> Array:
-	return INFO.keys().filter(func(type): return type != FIGHT_CLUB or FIGHT_CLUB_OPEN)
+	return INFO.keys().filter(func(type): return type != VILLA and (type != FIGHT_CLUB or FIGHT_CLUB_OPEN))
 
 static func _every(turns: int) -> String:
 	return "every turn" if turns == 1 else "every %d turns" % turns
