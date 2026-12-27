@@ -8,13 +8,13 @@ extends RefCounted
 ## In die map staat:
 ## design.gd        past de functies hieronder aan. Alles wat er niet in staat, blijft zoals hier.
 ## mug_<naam>.webp  een mugshot van MUG_SIZE, met een doorzichtige achtergrond. De naam is het
-##                  nummer van het gezicht of de id van een Don. Gezicht 1 tot en met 7 zijn de leden
-##                  in res://gritty/gangs, daarna komen de extra gezichten uit people.json.
-##                  Zonder bestand komt het gezicht uit de tekening voor de gevechten.
+##                  nummer van het gezicht of de id van een Don. Gezicht 1 tot en met 7 horen bij de
+##                  lichamen in res://gritty/gangs, daarna komen de extra gezichten uit people.json.
+##                  Bij elk gezicht hoort ook een hoofd voor in een gevecht, zie "heads" in GrittyLook.
 ## people.json      "men", "women" en "last" zijn de namen voor nieuwe leden. Een voornaam is één woord en
 ##                  staat in geen enkele gang bij allebei, want aan de naam zie je of iemand een vrouw is.
-##                  "faces" zijn de extra gezichten vanaf nummer 8: bij elk staat welk lid uit
-##                  res://gritty/gangs er het meest op lijkt, voor in een gevecht. Nieuwe achteraan toevoegen.
+##                  "faces" zijn de extra gezichten vanaf nummer 8: bij elk staat welk
+##                  lichaam uit res://gritty/gangs het in een gevecht heeft. Nieuwe achteraan toevoegen.
 ## base.webp en base.json  de tekeningen van de thuisbasis, zie HomeArt.
 ## buildings.webp en buildings.json  hoe een café, haven of ander gebouw eruitziet als deze gang het
 ##                  op een bouwplot zet, zie BuildingArt.
@@ -37,7 +37,7 @@ var _people := {}
 ## {"id": "tommy", "name": "Tommy Byrne", "figure": 0, "story": "Never raises his voice."}
 ## id = staat in opgeslagen spellen, dus niet meer veranderen. Een getal kan niet.
 ## name = voornaam en achternaam, leeg = een willekeurige naam
-## figure = welke tekening in res://gritty/gangs hij in een gevecht heeft
+## figure = welk lichaam in res://gritty/gangs hij in een gevecht heeft
 ## story = korte zin voor in het scherm met gangs (hoeft niet)
 func dons() -> Array[Dictionary]:
 	return [{"id": "don", "name": "", "figure": GrittyLook.DON}]
@@ -99,12 +99,12 @@ static func is_womans_name(first_name: String) -> bool:
 func face_count() -> int:
 	return GrittyLook.WOMAN + _people_data().faces.size()
 
-## Welke tekening uit res://gritty/gangs bij dit gezicht hoort
+## Welk lichaam uit res://gritty/gangs bij dit gezicht hoort
 func figure_of(face: int) -> int:
 	return face if face <= GrittyLook.WOMAN else int(_people_data().faces[face - GrittyLook.WOMAN - 1])
 
 ## Een gezicht voor een nieuw lid, een dat zo min mogelijk in used voorkomt. Is er een figure
-## opgegeven, dan liefst een gezicht dat bij die tekening hoort.
+## opgegeven, dan liefst een gezicht dat bij dat lichaam hoort.
 func pick_face(woman: bool, used: Array[int], figure := 0) -> int:
 	var faces := range(1, face_count() + 1).filter(func(face): return (figure_of(face) == GrittyLook.WOMAN) == woman)
 	var least: int = faces.map(func(face): return used.count(face)).min()

@@ -8,7 +8,6 @@ extends RefCounted
 const WALL := Color("d9d6cc")
 const LINES := Color("a7a294")
 const ROUND_STEPS := 40
-const ROUND_ZOOM := 1.6      # zoveel dichterbij zie je een gezicht uit de gevechtstekening in een ronde foto
 const GANG_TINT := 0.35      # zoveel krijgt de muur de kleur van de bende
 
 ## Wiens foto dit is: de id van een Don of het nummer van een gezicht, zie GangDesign. Voor wie uit een
@@ -35,7 +34,7 @@ static func draw_round(canvas: CanvasItem, gang_type: String, key: String, cente
 		circle.append(center + Vector2.from_angle(TAU * i / ROUND_STEPS) * radius)
 	var target := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2)
 	_draw_wall(canvas, target, circle, color)
-	_draw_face(canvas, gang_type, key, target, circle, ROUND_ZOOM)
+	_draw_face(canvas, gang_type, key, target, circle)
 	circle.append_array([circle[0], circle[1]])
 	canvas.draw_polyline(circle, CityMap.INK, radius * 0.07, true)
 
@@ -49,25 +48,21 @@ static func _draw_wall(canvas: CanvasItem, target: Rect2, shape: PackedVector2Ar
 			canvas.draw_polyline(line, LINES.lerp(color, GANG_TINT), maxf(1, target.size.x * 0.02))
 
 ## Het gezicht, afgesneden langs deze vorm
-static func _draw_face(canvas: CanvasItem, gang_type: String, key: String, target: Rect2, shape: PackedVector2Array, zoom := 1.0) -> void:
+static func _draw_face(canvas: CanvasItem, gang_type: String, key: String, target: Rect2, shape: PackedVector2Array) -> void:
 	if key.contains("/"):
 		gang_type = key.get_slice("/", 0)
 		key = key.get_slice("/", 1)
+	if not GangType.INFO.has(gang_type):   # een bende uit een oud spel
+		gang_type = GangType.INFO.keys()[0]
 	var design := GangDesign.of(gang_type)
+	if not key.is_valid_int():
+		key = design.don(key).id   # die Don bestaat misschien niet meer
 	var picture := design.picture("mug_%s.webp" % key)
-	var source: Rect2   # het deel van het plaatje dat precies in target past
-	var used: Rect2     # het deel van het plaatje dat bij deze persoon hoort
-	if picture:
-		var by := maxf(target.size.x / GangDesign.MUG_SIZE.x, target.size.y / GangDesign.MUG_SIZE.y)
-		used = Rect2(Vector2.ZERO, picture.get_size())
-		var scale := picture.get_size() / GangDesign.MUG_SIZE
-		source = Rect2(Vector2((GangDesign.MUG_SIZE.x - target.size.x / by) / 2, 0) * scale, target.size / by * scale)
-	else:
-		var figure: int = design.figure_of(int(key)) if key.is_valid_int() else int(design.don(key).figure)
-		var look := GrittyLook.pick(gang_type, figure)
-		picture = look.picture()
-		used = look.place_in_picture()
-		source = look.face(target.size, zoom)
+	var by := maxf(target.size.x / GangDesign.MUG_SIZE.x, target.size.y / GangDesign.MUG_SIZE.y)
+	var scale := picture.get_size() / GangDesign.MUG_SIZE
+	var used := Rect2(Vector2.ZERO, picture.get_size())
+	# Het deel van het plaatje dat precies in target past
+	var source := Rect2(Vector2((GangDesign.MUG_SIZE.x - target.size.x / by) / 2, 0) * scale, target.size / by * scale)
 	var to_picture := Transform2D(0, source.size / target.size, 0, source.position) * Transform2D(0, -target.position)
 	var visible := Rect2(to_picture.affine_inverse() * used)
 	var frame := PackedVector2Array([visible.position, Vector2(visible.end.x, visible.position.y), visible.end, Vector2(visible.position.x, visible.end.y)])

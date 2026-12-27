@@ -2,13 +2,17 @@ class_name GrittyLook
 extends RefCounted
 
 ## Tekent een personage in de ruwe nachtstijl. Elke gang heeft één plaatje met acht verschillende
-## leden in alle houdingen, in res://gritty/gangs. Een Don is meestal nummer 0 (zie GangDesign.dons) en
-## de vrouw nummer 7, de anderen krijgen iemand die op hun mugshot lijkt, of met ongeveer dezelfde
-## huidskleur. Figure bepaalt welke houding er te zien is.
+## lichamen in alle houdingen, in res://gritty/gangs. Een Don is meestal nummer 0 (zie GangDesign.dons) en
+## de vrouw nummer 7, de anderen krijgen een lichaam met ongeveer dezelfde huidskleur. Een Don is
+## compleet getekend, op de andere lichamen komt het hoofd dat bij hun mugshot hoort. Figure bepaalt
+## welke houding er te zien is.
 ##
-## De houdingen staan in het json-bestand naast het plaatje, met per houding: de plek in het plaatje
-## (x, y, breedte, hoogte), de verschuiving vanaf de voeten, de hand met de richting van het
-## wapen, en het hoofd met zijn kanteling. Alles in pixels, het personage kijkt naar rechts.
+## De houdingen staan in het json-bestand naast het plaatje, onder "looks", met per houding: de plek in
+## het plaatje (x, y, breedte, hoogte), de verschuiving vanaf de voeten, de hand met de richting van het
+## wapen, en het gezicht met zijn kanteling. Bij een lichaam zonder hoofd komen daar bij: het midden van het
+## hoofd, hoever het gedraaid is, welke stand van het hoofd erbij hoort, en soms wat er voor het
+## gezicht langs komt, zoals een arm. Onder "heads" staat per mugshot elke stand van het hoofd.
+## Alles in pixels, het personage kijkt naar rechts.
 
 const FOLDER := "res://gritty/gangs/"
 const SCALE := 0.385         # van pixels in het plaatje naar de maten van Figure
@@ -17,7 +21,6 @@ const DON := 0
 const WOMAN := 7
 const MEN := [1, 2, 3, 4, 5, 6]
 const FIST := 6.0            # zoveel van de vuist komt voor het wapen langs
-const FACE_HEIGHT := 78.0    # zoveel van het personage staat er op een pasfoto
 const LYING := ["fallA", "fallB", "down"]
 const WOUND := Color("7d0c0c")
 
@@ -25,36 +28,30 @@ static var _atlases := {}    # gang -> inhoud van het json-bestand
 static var _props := {}      # voorwerp -> plek in het plaatje
 static var _prop_texture: Texture2D
 
-static var _picked := {}     # wat pick() al eens gemaakt heeft
-
 var _texture: Texture2D
 var _frames: Dictionary
+var _head_texture: Texture2D
+var _head := []              # de standen van het hoofd, leeg als dat al aan het lichaam vastzit
 var _width := 1.0            # wie veel kan hebben, is breder
 
 static func create(member: GangMember, gang_type: String) -> GrittyLook:
 	var type := gang_type
 	if type != Police.TYPE and not GangType.INFO.has(type):   # publiek, of een bende uit een oud spel
 		type = GangType.INFO.keys()[hash(member.name) % GangType.INFO.size()]
-	var look := _make(type, number_of(member, type))
+	var look := GrittyLook.new()
+	var number := number_of(member, type)
+	look._texture = load(FOLDER + type + ".webp")
+	look._frames = _atlas_of(type).looks[number]
 	look._width = remap(clampi(member.max_health, 70, 140), 70, 140, 0.93, 1.09)
+	if number != DON and type != Police.TYPE:
+		# Wie overliep, heeft de kleren van zijn nieuwe gang en zijn eigen gezicht
+		var face_gang := member.face_gang if member.face > 0 else type
+		look._head_texture = load(FOLDER + face_gang + ".webp")
+		look._head = _atlas_of(face_gang).heads[(member.face if member.face > 0 else number) - 1]
 	return look
-
-## Iemand van een gang zonder dat er een GangMember is, voor op de kaart
-static func pick(gang_type: String, number: int) -> GrittyLook:
-	var type := _known(gang_type)
-	var who := [type, number]
-	if not _picked.has(who):
-		_picked[who] = _make(type, number)
-	return _picked[who]
 
 static func _known(gang_type: String) -> String:
 	return gang_type if GangType.INFO.has(gang_type) else GangType.INFO.keys()[0]
-
-static func _make(type: String, number: int) -> GrittyLook:
-	var look := GrittyLook.new()
-	look._texture = load(FOLDER + type + ".webp")
-	look._frames = _atlas_of(type).looks[number]
-	return look
 
 static func _atlas_of(type: String) -> Dictionary:
 	if not _atlases.has(type):
@@ -65,7 +62,7 @@ static func _atlas_of(type: String) -> Dictionary:
 static func skin_of(gang_type: String, number: int) -> int:
 	return int(_atlas_of(_known(gang_type)).skins[number])
 
-## Welke tekening van deze gang bij dit personage hoort
+## Welk lichaam van deze gang bij dit personage hoort
 static func number_of(member: GangMember, gang_type: String) -> int:
 	var type := gang_type if gang_type == Police.TYPE else _known(gang_type)
 	var skins: Array = _atlas_of(type).skins
@@ -90,6 +87,8 @@ func draw(canvas: CanvasItem, pose: String, ground: Transform2D, carries: String
 	var source := Rect2(frame[0], frame[1], frame[2], frame[3])
 	var corner := Vector2(frame[4], frame[5])
 	canvas.draw_texture_rect_region(_texture, Rect2(corner, source.size), source)
+	if not _head.is_empty():
+		_draw_head(canvas, place, frame)
 	if wounds > 0:
 		_draw_wounds(canvas, place, frame, wounds)
 	if carries == "" or pose in LYING:
@@ -102,30 +101,14 @@ func draw(canvas: CanvasItem, pose: String, ground: Transform2D, carries: String
 	canvas.draw_set_transform_matrix(place)
 	canvas.draw_texture_rect_region(_texture, fist, Rect2(fist.position - corner + source.position, fist.size))
 
-## Iemand die rustig staat, met de voeten op feet en zo hoog als height
-func draw_standing(canvas: CanvasItem, feet: Vector2, height: float) -> void:
-	var frame: Array = _frames.get("stand", _frames.idle)
-	canvas.draw_set_transform(feet, 0, Vector2.ONE * height / -frame[5])
-	var source := Rect2(frame[0], frame[1], frame[2], frame[3])
-	canvas.draw_texture_rect_region(_texture, Rect2(Vector2(frame[4], frame[5]), source.size), source)
-	canvas.draw_set_transform(Vector2.ZERO)
-
-func picture() -> Texture2D:
-	return _texture
-
-## Waar iemand die rustig staat in picture() te vinden is
-func place_in_picture() -> Rect2:
-	var frame: Array = _frames.get("stand", _frames.idle)
-	return Rect2(frame[0], frame[1], frame[2], frame[3])
-
-## Het deel van picture() met het hoofd en de schouders, in de verhouding van size. Met zoom kom je
-## dichter bij het gezicht. Het kan buiten place_in_picture() vallen, en daar staat dan iemand anders.
-func face(size: Vector2, zoom := 1.0) -> Rect2:
-	var frame: Array = _frames.get("stand", _frames.idle)
-	var width := FACE_HEIGHT / zoom * minf(1, size.x / size.y)
-	var view := Vector2(width, width * size.y / size.x)
-	var corner := Vector2(frame[9] - view.x / 2, frame[10] - FACE_HEIGHT / zoom * (0.42 if zoom == 1.0 else 0.5))
-	return Rect2(corner - Vector2(frame[4], frame[5]) + Vector2(frame[0], frame[1]), view)
+func _draw_head(canvas: CanvasItem, place: Transform2D, frame: Array) -> void:
+	var head: Array = _head[frame[15]]
+	canvas.draw_set_transform_matrix(place * Transform2D(frame[14], Vector2(frame[12], frame[13])))
+	canvas.draw_texture_rect_region(_head_texture, Rect2(head[4], head[5], head[2], head[3]), Rect2(head[0], head[1], head[2], head[3]))
+	canvas.draw_set_transform_matrix(place)
+	if frame.size() > 16:
+		var front: Array = frame[16]
+		canvas.draw_texture_rect_region(_texture, Rect2(front[4], front[5], front[2], front[3]), Rect2(front[0], front[1], front[2], front[3]))
 
 ## Waar het midden van iemand die ligt zich bevindt, vanaf de voeten en kijkend naar rechts
 func lying_middle() -> float:
