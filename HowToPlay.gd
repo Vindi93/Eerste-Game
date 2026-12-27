@@ -87,7 +87,7 @@ func _fill() -> void:
 	box = _add_section("Buildings")
 	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the card or the water to close it.")
 	_add_text(box, "A white circle with a picture is a building:")
-	for type in Building.INFO:
+	for type in Building.in_city():
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
 	_add_text(box, "Every gang starts with one villa. Each villa earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy villa and you get its money and troops as well as your own, while your enemy gets none.")
 	_add_text(box, "A city has only one harbor and one casino. The harbor is always by the water and earns the same every turn. The casino is near the center and depends on luck: most nights are normal, some are bad, and about 1 in %d is a jackpot." % roundi(1 / Building.CASINO_NIGHTS[-1][0]))
@@ -129,7 +129,8 @@ func _fill() -> void:
 	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight.")
 
 	box = _add_section("Closing off territory")
-	_add_text(box, "You do not have to take every tile yourself. Close off a part of the map that nobody owns, and all of it becomes yours at once, with its buildings. Water, the edge of the map and the fight club help to close it off.")
+	_add_text(box, "You do not have to take every tile yourself. Close off a part of the map that nobody owns, and all of it becomes yours at once, with its buildings. %s help to close it off." %
+		("Water, the edge of the map and the fight club" if Building.FIGHT_CLUB_OPEN else "Water and the edge of the map"))
 	_add_text(box, "It only works if no other gang owns a tile in that part. If they do, take their tiles or cut them off first. Rival gangs can close off territory too.")
 	_add_text(box, "A single tile can also fall to you. Every tile has 8 tiles around it, counting the corners. If nobody owns a tile and one gang has %d or more of the tiles around it, that gang gets it. This can set off a chain, because each new tile counts for the next one." % MapController.SURROUND_MIN)
 
@@ -158,15 +159,16 @@ func _fill() -> void:
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
 	_add_point(box, "Wounds remain after the battle, and anyone who falls is gone for good.")
 
-	box = _add_section("The fight club")
-	_add_row(box, _make_tile({"building": Building.FIGHT_CLUB}), "Nobody owns the fight club and nobody can stand there. Tap it during your turn to challenge another gang to an organised fight. Afterwards everyone goes back to where they were.")
-	_add_point(box, "Choose the size: 1v1, 3v3, 5v5, 9v9 or 20v20. Both sides send the same number, with at least %d%% health. They fight with bare fists in a cage." % roundi(FightClub.FIT * 100))
-	_add_point(box, "Choose when it ends. Until %d%% health means nobody dies: whoever drops that low is out. To the death means that whoever falls is gone for good. You decide this for every fight you are in, also when another gang challenges you." % roundi(FightClub.KNOCKOUT * 100))
-	_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
-	_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
-	_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. Everyone on the losing side loses %d aura, or %d in a fight between leaders. A fight until %d%% health gives half the experience of a fight to the death." % [FightClub.WIN_AURA, FightClub.LEADER_AURA, FightClub.LOSE_AURA, FightClub.LEADER_LOSE_AURA, roundi(FightClub.KNOCKOUT * 100)])
-	_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their villa is in danger." % FightClub.AI_CAREFUL_UNTIL)
-	_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
+	if Building.FIGHT_CLUB_OPEN:
+		box = _add_section("The fight club")
+		_add_row(box, _make_tile({"building": Building.FIGHT_CLUB}), "Nobody owns the fight club and nobody can stand there. Tap it during your turn to challenge another gang to an organised fight. Afterwards everyone goes back to where they were.")
+		_add_point(box, "Choose the size: 1v1, 3v3, 5v5, 9v9 or 20v20. Both sides send the same number, with at least %d%% health. They fight with bare fists in a cage." % roundi(FightClub.FIT * 100))
+		_add_point(box, "Choose when it ends. Until %d%% health means nobody dies: whoever drops that low is out. To the death means that whoever falls is gone for good. You decide this for every fight you are in, also when another gang challenges you." % roundi(FightClub.KNOCKOUT * 100))
+		_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
+		_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
+		_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. Everyone on the losing side loses %d aura, or %d in a fight between leaders. A fight until %d%% health gives half the experience of a fight to the death." % [FightClub.WIN_AURA, FightClub.LEADER_AURA, FightClub.LOSE_AURA, FightClub.LEADER_LOSE_AURA, roundi(FightClub.KNOCKOUT * 100)])
+		_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their villa is in danger." % FightClub.AI_CAREFUL_UNTIL)
+		_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
 	box = _add_section("Arenas and objects")
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders hang around the place, some alone and some in groups, and need a moment to notice. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
@@ -225,7 +227,8 @@ func _fill() -> void:
 		GangMember.AURA_PER_RANK, GangMember.AURA_PER_RANK * (GangMember.Rank.DON - GangMember.Rank.RUNNER)])
 	_add_point(box, "Get many kills: %d for every %d kills in one battle, and %d for every %d kills in a lifetime." % [
 		GangMember.STREAK_AURA, GangMember.KILLS_PER_STREAK, GangMember.FAME_AURA, GangMember.KILLS_PER_FAME])
-	_add_point(box, "Win in the fight club.")
+	if Building.FIGHT_CLUB_OPEN:
+		_add_point(box, "Win in the fight club.")
 	_add_point(box, "Get promoted, or be seen at a nightclub you own.")
 
 	box = _add_section("Perks")
@@ -263,8 +266,11 @@ func _fill() -> void:
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
 	box = _add_section("The event log")
-	_add_text(box, "Tap Event log on the map to look back at what happened, turn by turn: captured buildings and territory, the fight club, fallen Capos, Underbosses and Dons, and big fights.")
-	_add_text(box, "A fight with %d or more people is a big fight. You can watch big fights and all fights in the fight club again with Watch replay, also those between rival gangs. You can pause or restart a replay at any time. Each game keeps the last %d replays of big fights and the last %d of the fight club." % [Battle.BIG_FIGHT, BattleRecording.MAX_PER_CITY, BattleRecording.MAX_CLUB_PER_CITY])
+	_add_text(box, "Tap Event log on the map to look back at what happened, turn by turn: captured buildings and territory, %sfallen Capos, Underbosses and Dons, and big fights." %
+		("the fight club, " if Building.FIGHT_CLUB_OPEN else ""))
+	_add_text(box, "A fight with %d or more people is a big fight. You can watch %s again with Watch replay, also those between rival gangs. You can pause or restart a replay at any time. Each game keeps the last %d replays of big fights%s." % [
+		Battle.BIG_FIGHT, "big fights and all fights in the fight club" if Building.FIGHT_CLUB_OPEN else "them", BattleRecording.MAX_PER_CITY,
+		" and the last %d of the fight club" % BattleRecording.MAX_CLUB_PER_CITY if Building.FIGHT_CLUB_OPEN else ""])
 
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")

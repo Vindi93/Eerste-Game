@@ -237,6 +237,7 @@ func step(from: Vector2, to: Vector2) -> Vector2:
 	return from
 
 func nearest_free(place: Vector2) -> Vector2:
+	place = place.clamp(floor_rect.position, floor_rect.end)   # buiten de vloer kan niemand erbij
 	if is_free(place):
 		return place
 	var best := _spots[0]
