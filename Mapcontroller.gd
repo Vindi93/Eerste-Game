@@ -788,12 +788,16 @@ func _show_menu(message: String) -> void:
 	buttons.append([SaveGame.autosave_text(), _on_autosave_pressed])
 	buttons.append(["Gangs in this city", _show_gangs])
 	buttons.append(["Sound", _show_sound])
+	buttons.append(["Names in fights", _show_names])
 	buttons.append(["Main menu", _on_quit_pressed])
 	buttons.append(["Keep playing", _hide_menu])
 	_show_menu_panel(message, buttons)
 
 func _show_sound() -> void:
 	_show_menu_panel("Sound", [["Back", func(): _show_menu("Turn %d" % turn_number)]], SoundPanel.new())
+
+func _show_names() -> void:
+	_show_menu_panel("Names in fights", [["Back", func(): _show_menu("Turn %d" % turn_number)]], NamesPanel.new())
 
 func _show_gangs() -> void:
 	_hide_menu()

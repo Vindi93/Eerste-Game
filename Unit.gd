@@ -871,6 +871,7 @@ func show_text(text: String, color: Color, font_size: int) -> void:
 
 func _update_name() -> void:
 	name_label.text = member.short_name
+	name_label.visible = is_alive and FightNames.shows(battle.names_shown(), member)
 	name_label.queue_redraw()   # de aura of het level kan veranderd zijn
 	hp_bar.queue_redraw()
 

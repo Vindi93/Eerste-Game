@@ -218,6 +218,10 @@ func _build_arena(place: String) -> void:
 
 	_add_speed_bar()
 
+## Van wie de naam in beeld staat, zie FightNames
+func names_shown() -> String:
+	return FightNames.fights
+
 func _title_text() -> String:
 	return attacker_gang.gang_name + "  vs  " + defender_gang.gang_name
 
