@@ -64,7 +64,7 @@ func _fill() -> void:
 	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the list of gangs on the map.")
 
 	box = _add_section("Your turn")
-	_add_text(box, "The gangs take turns. When your turn starts:")
+	_add_text(box, "The gangs take turns. At the top left, next to Menu, you see which turn it is. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
 	_add_point(box, "Every home base you own brings you money and new troops, also one you captured.")
 	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")

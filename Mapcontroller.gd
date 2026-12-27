@@ -86,7 +86,7 @@ var confirm_button: Button
 var _pending_move = {}
 var _villa_guards := {}      # thuisbasis -> zoveel troepen houdt de computer daar deze beurt
 var end_turn_button: Button
-var turn_label: Label         # wie er aan de beurt is, op de plek van de menuknop
+var turn_label: Label         # beurtnummer naast de menuknop, of op die plek ook welke andere bende bezig is
 var info_card: InfoCard
 var money_badge: MoneyBadge
 var gang_bar: GangBar
@@ -2570,8 +2570,13 @@ func _show_turn() -> void:
 	_update_roster_button()
 	viewed_pos = Vector2i(-1, -1)
 	_highlight_selection()
-	turn_label.visible = not current_gang.is_player
-	turn_label.text = "Turn: " + current_gang.gang_name
+	turn_label.visible = true
+	turn_label.text = "Turn %d" % turn_number
+	turn_label.position.x = SIDE_MARGIN
+	if current_gang.is_player:
+		turn_label.position.x = menu_button.position.x + menu_button.size.x + GAP
+	else:
+		turn_label.text += ": " + current_gang.gang_name
 	turn_label.reset_size()
 	end_turn_button.visible = current_gang.is_player
 	roster_button.visible = current_gang.is_player
