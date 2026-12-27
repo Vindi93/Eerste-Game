@@ -36,6 +36,9 @@ const AI_PURCHASES := 40        # zoveel troepen en wapens koopt de computer hoo
 const AI_ARMY_CHANCE := 0.5     # kans dat de computer deze beurt aan zijn leger besteedt in plaats van spaart
 const AI_ARMY_CHANCE_OUTNUMBERED := 0.7   # hetzelfde als een andere bende meer troepen heeft
 const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van een thuisbasis is een bedreiging
+const AI_HOME_SAFETY := 1.2      # zoveel keer de kracht van die vijanden houdt de computer daar als hun bende sterker is...
+const AI_HOME_SAFETY_STRONGER := 0.5   # ...en zoveel als hij zelf de sterkste is, want dan moet hij durven aanvallen
+const AI_SORTIE_RATIO := 1.5     # zoveel sterker wil hij zijn voor hij vanuit een thuisbasis aanvalt wie voor de deur staat
 # Wat een upgrade de computer per beurt waard is, naast het extra geld dat het gebouw opbrengt
 const AI_EXTRA_WORTH := {Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
 const AI_FIRST_WORTH := 1.4      # de eerste gym en het eerste ziekenhuis van een bende tellen zoveel zwaarder
@@ -2173,6 +2176,45 @@ func _threatened_villa(gang: Gang) -> MapNode:
 				return node
 	return null
 
+## De vijandelijke groepen vlak bij deze thuisbasis: positie -> hoe sterk de verdediging tegen die groep moet zijn
+func _enemies_near(home: MapNode) -> Dictionary:
+	var near := {}
+	var safety := {}   # bende -> hoe voorzichtig je bij haar moet zijn
+	var own_power := _fighting_power(_members_of(home.owner))
+	var steps := _steps_from([home.position])
+	for pos in steps:
+		var node: MapNode = nodes[pos]
+		if steps[pos] <= AI_THREAT_DISTANCE and node.owner != null and node.owner != home.owner and not node.troops.is_empty():
+			if not safety.has(node.owner):
+				var is_stronger := _fighting_power(_members_of(node.owner)) > own_power
+				safety[node.owner] = AI_HOME_SAFETY if is_stronger else AI_HOME_SAFETY_STRONGER
+			near[pos] = _fighting_power(node.troops) * safety[node.owner]
+	return near
+
+## Hoe sterk de verdediging tegen deze groepen samen moet zijn. De groepen van één bende tellen samen, want die
+## kunnen in dezelfde beurt na elkaar aanvallen. Met without tel je één groep niet mee.
+func _defense_needed(near: Dictionary, without := Vector2i(-1, -1)) -> float:
+	var power := {}   # bende -> kracht
+	for pos in near:
+		if pos != without:
+			power[nodes[pos].owner] = power.get(nodes[pos].owner, 0.0) + near[pos]
+	return 0.0 if power.is_empty() else power.values().max()
+
+## Hoeveel van deze leden, van voor naar achter, weg kunnen terwijl de rest de thuisbasis nog kan verdedigen
+func _can_spare(home: MapNode, members: Array[GangMember], needed: float) -> int:
+	if needed <= 0.0:
+		return members.size()
+	var everyone := home.troops
+	var count := 0
+	home.troops = everyone.duplicate()
+	for m in members:
+		home.troops.erase(m)
+		if _defense_at(home) < needed:
+			break
+		count += 1
+	home.troops = everyone
+	return count
+
 func _is_outnumbered(gang: Gang) -> bool:
 	var own := _members_of(gang).size()
 	return gangs.any(func(other): return _members_of(other).size() > own)
@@ -2223,6 +2265,8 @@ func _send_wounded_ai(gang: Gang) -> void:
 	for node in nodes.values():
 		if node.owner != gang or node.building == Building.HOSPITAL:
 			continue
+		if node.is_home and _defense_at(node) < _defense_needed(_enemies_near(node)):
+			continue   # daar is iedereen nodig
 		for member in node.movable_troops():
 			# Een gebouw blijft bewaakt, en de Don blijft waar hij is
 			if node.building != "" and node.troop_count <= 1:
@@ -2625,6 +2669,7 @@ func _ai_moves(gang: Gang) -> int:
 	return mini(AI_MAX_MOVES, AI_MOVES + _members_of(gang).size() / AI_TROOPS_PER_MOVE)
 
 ## Kiest de beste zet: gebouwen veroveren, in de gym trainen en vijanden aanvallen als dat kansrijk is.
+## Staan er vijanden bij een thuisbasis, dan blijven daar genoeg leden om ze tegen te houden.
 ## Geeft een lege Dictionary als blijven staan beter is.
 func _ai_pick_move(gang: Gang) -> Dictionary:
 	var goals: Array[Vector2i] = []       # gebouwen om naartoe te gaan
@@ -2657,10 +2702,14 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 		if movable.is_empty():
 			continue
 		var group := movable
+		var can_leave := 0
+		var near := {}   # de vijanden vlak bij deze thuisbasis
 		if node.building == Building.VILLA:
 			# Een deel bewaakt de thuisbasis, ook als er in één beurt meer groepen vertrekken
-			var can_leave: int = maxi(0, node.troop_count - _villa_guards.get(from, 0))
-			group = movable.slice(0, mini(can_leave, maxi(1, movable.size() / 2)))
+			can_leave = clampi(node.troop_count - _villa_guards.get(from, 0), 0, movable.size())
+			near = _enemies_near(node)
+			var spare := _can_spare(node, movable, _defense_needed(near))
+			group = movable.slice(0, mini(mini(can_leave, spare), maxi(1, movable.size() / 2)))
 		elif node.building != "" and movable.size() == node.troop_count:
 			group = movable.slice(0, -1)   # er blijft iemand achter om het gebouw te bewaken
 
@@ -2670,15 +2719,21 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 				continue
 			var guarded := target.owner != null and target.owner != gang and _is_defended(target)
 
-			if group.is_empty():
+			var team := group
+			var is_sortie: bool = guarded and near.has(to)
+			if is_sortie:
+				# Een uitval tegen wie voor de deur staat, mag met meer: is die groep weg, dan is ze geen gevaar meer
+				team = movable.slice(0, mini(can_leave, _can_spare(node, movable, _defense_needed(near, to))))
+			if team.is_empty():
 				continue
 			# Een tweede stap telt minder, anders gaat rondlopen voor op veroveren
 			var closer: int = steps.get(from, 0) - steps.get(to, 0)
 			var score: float = randf() + mini(closer, 1) * 2.0 + maxi(closer - 1, 0) * 0.5
 			if target.owner != gang:
 				if guarded:
-					var ratio := AI_VILLA_RATIO if target.building == Building.VILLA else AI_ATTACK_RATIO
-					if _fighting_power(group) < _defense_at(target) * ratio:
+					var ratio := AI_VILLA_RATIO if target.building == Building.VILLA \
+						else AI_SORTIE_RATIO if is_sortie else AI_ATTACK_RATIO
+					if _fighting_power(team) < _defense_at(target) * ratio:
 						continue
 					score += 3.0
 				score += 1.0 if target.building == "" else 6.0
@@ -2690,7 +2745,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 					score += minf(_cut_off(target.owner, {to: -1}).size() * AI_CUT_OFF_WORTH, AI_CUT_OFF_MAX)
 			if score > best_score:
 				best_score = score
-				best = {"from": from, "to": to, "members": group.slice(0, _seats(gang, from, to))}
+				best = {"from": from, "to": to, "members": team.slice(0, _seats(gang, from, to))}
 	return best
 
 ## Schatting van hoe sterk een groep is. Leven en slagkracht van de hele groep worden
