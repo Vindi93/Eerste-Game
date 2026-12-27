@@ -1,6 +1,7 @@
 extends Control
 
 const SETTINGS_PATH := "user://settings.cfg"
+const MAP_SIZES := 2   # maak dit hoger om de bewaarde kaartgrootte één keer door de nieuwe te vervangen
 
 @onready var main_panel: VBoxContainer = $Main
 @onready var load_panel: VBoxContainer = $Load
@@ -120,14 +121,11 @@ func _remember_sliders() -> void:
 func _gangs_fit(ai_count: int) -> bool:
 	return ai_count + 1 <= CityPlan.max_gangs(int(width_slider.value), int(height_slider.value))
 
-## Laat de kaart meegroeien als er meer gangs komen dan er passen. Schuif je weer terug, dan
-## krijgt de kaart de grootte die je zelf had gekozen.
+## Geeft de kaart de grootte die past bij het aantal gangs. Daarna kun je haar nog zelf veranderen.
 func _make_room() -> void:
-	width_slider.set_value_no_signal(before_drag.get("grid_width", width_slider.value))
-	height_slider.set_value_no_signal(before_drag.get("grid_height", height_slider.value))
-	while not _gangs_fit(int(ai_slider.value)):
-		var smallest := width_slider if width_slider.value <= height_slider.value else height_slider
-		smallest.set_value_no_signal(smallest.value + 1)
+	var good := CityPlan.good_size(int(ai_slider.value) + 1, get_viewport_rect().size)
+	width_slider.set_value_no_signal(good.x)
+	height_slider.set_value_no_signal(good.y)
 	_update_labels(0)
 
 ## Laat gangs weg die niet meer passen als je de kaart kleiner maakt
@@ -148,9 +146,12 @@ func _update_labels(_value: float) -> void:
 func _load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) != OK:
+		_make_room()
 		return   # nog nooit iets ingesteld: de standaardwaarden gelden
 	for key in sliders:
 		sliders[key].value = config.get_value("game", key, sliders[key].value)
+	if config.get_value("game", "map_sizes", 1) < MAP_SIZES:
+		_make_room()   # deze grootte is nog gekozen toen kleine kaarten normaal waren
 	var saved_type: String = config.get_value("game", "gang_type", gang_type)
 	if GangType.INFO.has(saved_type):
 		gang_type = saved_type
@@ -161,6 +162,7 @@ func _save_settings() -> void:
 	for key in sliders:
 		config.set_value("game", key, int(sliders[key].value))
 	config.set_value("game", "gang_type", gang_type)
+	config.set_value("game", "map_sizes", MAP_SIZES)
 	config.save(SETTINGS_PATH)
 
 # ---------- Laad spel ----------

@@ -56,7 +56,7 @@ func _fill() -> void:
 	_add_text(box, "A gang is defeated when it has nobody left, or when its Don falls and there is no Capo or Underboss to take over.")
 
 	box = _add_section("The gangs")
-	_add_text(box, "Choose your gang when you start a new game. You also choose how many rivals you face, up to all %d other gangs. With many rivals the map grows along, so everyone has room. Who they are is picked at random. Each gang has its own strengths and weaknesses, and they count for rivals too." % (GangType.INFO.size() - 1))
+	_add_text(box, "Choose your gang when you start a new game. You also choose how many rivals you face, up to all %d other gangs. The map gets a size that fits the number of gangs, and you can change that size yourself. Who they are is picked at random. Each gang has its own strengths and weaknesses, and they count for rivals too." % (GangType.INFO.size() - 1))
 	for type in GangType.INFO:
 		var color: Color = GangType.INFO[type].color
 		_add_row(box, _make_tile({"owner": color, "home": type, "building": Building.VILLA}), "%s. Strong: %s. Weak: %s." % [
