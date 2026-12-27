@@ -29,6 +29,10 @@ static func strength(type: String) -> int:
 static func speed(type: String) -> int:
 	return INFO[type].speed if type != "" else 0
 
+## Komt dit wapen alleen uit een smederij?
+static func is_forged(type: String) -> bool:
+	return INFO[type].has("forged")
+
 static func bonus_text(type: String) -> String:
 	var text := "+%d strength" % strength(type)
 	if speed(type) > 0:
@@ -37,7 +41,7 @@ static func bonus_text(type: String) -> String:
 
 ## Welke wapens je kunt kopen, de goedkoopste eerst
 static func for_sale() -> Array:
-	return INFO.keys().filter(func(type): return not INFO[type].has("forged"))
+	return INFO.keys().filter(func(type): return not is_forged(type))
 
 ## Welke wapens je kunt kopen die beter zijn dan dit, de goedkoopste eerst
 static func better_than(type: String) -> Array:
