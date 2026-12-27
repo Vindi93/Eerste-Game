@@ -13,6 +13,14 @@ const STYLES := {
 	Outside.PARK: [Color("3f6b52"), Color("4a7a5e"), Color("8d88a0"), Color("7fae66")],
 	Building.PLOT: [Color("a8794a"), Color("b58655"), Color("6e5236"), Color("b08c62")],
 	Building.VILLA: [Color("6b2f3f"), Color("7c3b4c"), Color("e6cf9a"), Color("cfc3b4")],
+	HomeArena.MAFIA: [Color("7a4a34"), Color("8a5840"), Color("d8c4a0"), Color("a8927e")],
+	HomeArena.YAKUZA: [Color("6b1f22"), Color("7c2a2d"), Color("4a3024"), Color("b3ab72")],
+	HomeArena.BIKERS: [Color("343c48"), Color("404a58"), Color("e0a526"), Color("8a8e98")],
+	HomeArena.SKINHEADS: [Color("3a3540"), Color("49434f"), Color("6cb644"), Color("6e6a78")],
+	HomeArena.MIAMI: [Color("7a2f6e"), Color("8c3d80"), Color("36b8b0"), Color("e8b8be")],
+	HomeArena.IRISH: [Color("5a5654"), Color("686462"), Color("8a5a34"), Color("8f8074")],
+	HomeArena.HOOLIGANS: [Color("2f3542"), Color("3d4555"), Color("ee9a2b"), Color("6fa858")],
+	HomeArena.CARTELS: [Color("c98a4a"), Color("d69a58"), Color("f0dcc0"), Color("d08a5c")],
 	Building.GYM: [Color("3f4a5c"), Color("4c596e"), Color("f0b53a"), Color("878d99")],
 	Building.HOSPITAL: [Color("4f8f8b"), Color("5f9f9b"), Color("e8f4f2"), Color("bcd3d1")],
 	Building.YOUTH_CENTER: [Color("35558c"), Color("42649e"), Color("e9e2d0"), Color("cf9f68")],
@@ -32,6 +40,7 @@ const FRONT_WALL := 34.0   # hoogte van de muur onderaan, met de ingang erin
 # De tekeningen voor Style.GRITTY: een muur en een vloer per plek
 const PICTURES := "res://gritty/arena/%s_%s.webp"
 const PICTURE_SCALE := 1 / 1.5
+const MARK_ROOM := 460.0   # is de vloer lager dan dit, dan krimpt het mozaïek in het midden mee
 const PATH_EDGE := 0.12   # zo ver steekt de rand van het pad in het park uit, als deel van het pad
 
 var _size: Vector2
@@ -56,6 +65,8 @@ func _init(size: Vector2, wall_height: float, front: float, place := "") -> void
 		_pictures.sidewalk = load("res://gritty/arena/sidewalk.webp")
 		if place == Outside.PARK:
 			_pictures.path = load("res://gritty/arena/park_path.webp")
+		if place == HomeArena.MAFIA:
+			_pictures.mark = load("res://gritty/arena/villa_mafia_mark.webp")
 
 func _draw() -> void:
 	_pen.clear()
@@ -66,6 +77,14 @@ func _draw() -> void:
 	_pen.draw_rect(Rect2(Vector2.ZERO, _size), style[3])
 	match _place:
 		Building.VILLA: _draw_villa_floor()
+		HomeArena.MAFIA: _draw_courtyard()
+		HomeArena.YAKUZA: _draw_tatami()
+		HomeArena.BIKERS: _draw_garage_floor()
+		HomeArena.SKINHEADS: _draw_ska_floor()
+		HomeArena.MIAMI: _checker(80, Color("e09aa6"))
+		HomeArena.IRISH: _draw_bricks(Vector2(84, 52), Color("7c6e63"))
+		HomeArena.HOOLIGANS: _draw_grass_stripes()
+		HomeArena.CARTELS: _draw_patio_tiles()
 		Building.GYM: _draw_gym_floor()
 		Building.HOSPITAL: _checker(80, Color("c9dedc"))
 		Building.YOUTH_CENTER: _draw_court()
@@ -103,6 +122,14 @@ func _draw() -> void:
 		_pen.draw_set_transform(Vector2(x, _wall_height + CURB_HEIGHT), 0, Vector2(side, 1))
 		match _place:
 			Building.VILLA: _draw_column()
+			HomeArena.MAFIA: _draw_shutters()
+			HomeArena.YAKUZA: _draw_red_lantern()
+			HomeArena.BIKERS: _draw_tool_board()
+			HomeArena.SKINHEADS: _draw_ska_poster()
+			HomeArena.MIAMI: _draw_hotel()
+			HomeArena.IRISH: _draw_copper_pipes()
+			HomeArena.HOOLIGANS: _draw_fans()
+			HomeArena.CARTELS: _draw_bunting()
 			Building.GYM: _draw_weight_rack()
 			Building.HOSPITAL: _draw_bed()
 			Building.YOUTH_CENTER: _draw_hoop()
@@ -131,9 +158,15 @@ func _draw_gritty() -> void:
 		Outside.PARK:   # de randen van het pad steken een stukje over het gras
 			var edge := road.size.y * PATH_EDGE
 			_repeat(_pictures.path, road.position.y - edge, road.end.y + edge, true, true)
+		HomeArena.MAFIA:
+			var size: Vector2 = _pictures.mark.get_size() * PICTURE_SCALE * minf(1, floor_rect().size.y / MARK_ROOM)
+			draw_texture_rect(_pictures.mark, Rect2(floor_rect().get_center() - size / 2, size), false)
+		HomeArena.HOOLIGANS:
+			_draw_pitch(Color("dfe6d8", 0.75))
+			_pen.flush(self)
 	if _place != Outside.STREET:
 		_light_lamps()
-	_repeat(_pictures.wall, 0, _floor_top, _place not in [Outside.STREET, Building.PLOT])   # daar staat tekst op
+	_repeat(_pictures.wall, 0, _floor_top, _place not in [Outside.STREET, Building.PLOT] and not HomeArena.is_home(_place))   # daar staat tekst op
 	if _has_entrance():
 		_draw_gritty_entrance()
 
@@ -349,6 +382,94 @@ func _draw_villa_floor() -> void:
 	_pen.draw_rect(carpet.grow(-12), Color("d9b45f"), false, 5)
 	_pen.draw_rect(carpet.grow(-26), Color("b05a61"))
 
+## Straatstenen met een zwarte roos van mozaïek
+func _draw_courtyard() -> void:
+	_draw_bricks(Vector2(96, 60), Color("94806d"))
+	var middle := floor_rect().get_center()
+	var radius := 190.0 * minf(1, floor_rect().size.y / MARK_ROOM)
+	for ring in [[1.0, Figure.INK], [0.98, Color("d8c4a0")], [0.9, Color("5a3a86")], [0.8, Color("e6d6b4")]]:
+		_pen.draw_set_transform(middle, 0, Vector2(1, 0.76))
+		_pen.draw_circle(Vector2.ZERO, radius * ring[0], ring[1])
+	for layer in range(4):
+		for i in range(8 - layer):
+			var petal := Vector2.from_angle(i * TAU / (8 - layer) + layer * 0.5) * radius * (0.45 - layer * 0.13)
+			_pen.draw_circle(petal, radius * (0.2 - layer * 0.03), Figure.INK)
+			_pen.draw_circle(petal, radius * (0.2 - layer * 0.03) - 2.5, [Color("2b2036"), Color("3a284e"), Color("4a3268"), Color("6a489a")][layer])
+	_pen.draw_set_transform(Vector2.ZERO)
+
+## Tegels of stenen in verband
+func _draw_bricks(size: Vector2, line: Color) -> void:
+	for y in range(ceili((_size.y - _floor_top) / size.y)):
+		var top := _floor_top + y * size.y
+		_pen.draw_line(Vector2(0, top), Vector2(_size.x, top), line, 2.5)
+		for x in range(int(size.x / 2) * (y % 2), int(_size.x), int(size.x)):
+			_pen.draw_line(Vector2(x, top), Vector2(x, top + size.y), line, 2.5)
+
+## Matten van stro met een rode rand
+func _draw_tatami() -> void:
+	var mat := Vector2(180, 90)
+	for y in range(ceili((_size.y - _floor_top) / mat.y)):
+		for x in range(ceili(_size.x / mat.x)):
+			var part := Rect2(Vector2(x * mat.x, _floor_top + y * mat.y), mat)
+			if (x + y) % 2:
+				_pen.draw_rect(part, Color("a59d66"))
+			_pen.draw_rect(part, Color("8f3a38"), false, 5)
+
+## Beton met olievlekken en vakken voor de bruggen
+func _draw_garage_floor() -> void:
+	_draw_bricks(Vector2(190, 180), Color("757984"))
+	for i in range(6):
+		_pen.draw_set_transform(Vector2(fmod(i * 257.0 + 130, _size.x), _floor_top + fmod(i * 311.0 + 170, _front - _floor_top)), 0, Vector2(1, 0.3))
+		_pen.draw_circle(Vector2.ZERO, 50 + i % 3 * 16, Color("565b68"))
+		_pen.draw_circle(Vector2(-12, -10), 18, Color("7f93a0"))
+	_pen.draw_set_transform(Vector2.ZERO)
+	for part: Vector2 in [Vector2(0.06, 0.2), Vector2(0.64, 0.5)]:
+		_pen.draw_rect(Rect2(_size.x * part.x, lerpf(_floor_top, _front, part.y), _size.x * 0.3, 140), Color("e0a526"), false, 5)
+
+## Een dansvloer in zwart en wit
+func _draw_ska_floor() -> void:
+	_checker(72, Color("646070"))
+	var tile := 60.0
+	var tiles := Vector2i(int(_size.x * 0.66 / tile), int((_front - _floor_top) * 0.7 / tile))
+	var corner := floor_rect().get_center() - Vector2(tiles) * tile / 2
+	_pen.draw_rect(Rect2(corner, Vector2(tiles) * tile).grow(4), Figure.INK)
+	for y in range(tiles.y):
+		for x in range(tiles.x):
+			_pen.draw_rect(Rect2(corner + Vector2(x, y) * tile, Vector2.ONE * tile), Color("d8d4c8") if (x + y) % 2 else Color("45404c"))
+
+func _draw_grass_stripes() -> void:
+	for y in range(0, ceili((_size.y - _floor_top) / 84), 2):
+		_pen.draw_rect(Rect2(0, _floor_top + y * 84, _size.x, 84), Color("64994e"))
+	for spot: Vector2 in [Vector2(0.52, 0.5), Vector2(0.5, 0.17), Vector2(0.2, 0.74), Vector2(0.78, 0.8)]:   # modder
+		_pen.draw_set_transform(floor_rect().position + floor_rect().size * spot, 0, Vector2(1, 0.4))
+		for part: Vector2 in [Vector2(-34, 0), Vector2(30, -14), Vector2(8, 22)]:
+			_pen.draw_circle(part, 48, Color("8a6a48"))
+	_pen.draw_set_transform(Vector2.ZERO)
+	_draw_pitch(Color(1, 1, 1, 0.8))
+
+## De lijnen van een voetbalveld, met het strafschopgebied voor het doel achterin
+func _draw_pitch(color: Color) -> void:
+	var pitch := floor_rect(30)
+	var middle := pitch.get_center()
+	_pen.draw_rect(pitch, color, false, 5)
+	_pen.draw_line(Vector2(pitch.position.x, middle.y), Vector2(pitch.end.x, middle.y), color, 5)
+	var round_size := minf(100, pitch.size.y * 0.2)
+	_pen.draw_set_transform(middle, 0, Vector2(1, 0.8))
+	_pen.draw_arc(Vector2.ZERO, round_size, 0, TAU, 40, color, 5)
+	_pen.draw_circle(Vector2.ZERO, 7, color)
+	_pen.draw_set_transform(Vector2.ZERO)
+	for part: Vector2 in [Vector2(0.78, 0.24), Vector2(0.64, 0.12)]:
+		var box := Vector2(minf(pitch.size.x, 760) * part.x, pitch.size.y * part.y)
+		_pen.draw_rect(Rect2(middle.x - box.x / 2, pitch.position.y, box.x, box.y), color, false, 5)
+
+func _draw_patio_tiles() -> void:
+	_checker(64, Color("c47c50"))
+	for y in range(ceili((_size.y - _floor_top) / 192)):
+		for x in range(ceili(_size.x / 192)):
+			var place := Vector2(x * 192 + 64, _floor_top + y * 192 + 64)
+			for size in [[18, Color("3a7a90")], [8, Color("f2c23a")]]:
+				_pen.draw_colored_polygon([place - Vector2(0, size[0]), place + Vector2(size[0], 0), place + Vector2(0, size[0]), place - Vector2(size[0], 0)], size[1])
+
 func _draw_gym_floor() -> void:
 	# Trainingsmatten
 	var rows := maxi(1, int((_front - _floor_top) / 270))
@@ -420,6 +541,67 @@ func _draw_column() -> void:
 		_pen.draw_line(Vector2(x, -100), Vector2(x, -12), Color("cdbfa8"), 2)
 	_box(Rect2(-24, -10, 48, 10), Color("efe6d6"))
 	_box(Rect2(-24, -112, 48, 10), Color("efe6d6"))
+
+## Een verlicht raam met paarse luiken
+func _draw_shutters() -> void:
+	_box(Rect2(-22, -96, 44, 78), Color("ffd07a"))
+	_pen.draw_rect(Rect2(-1.5, -96, 3, 78), Figure.INK)
+	for x in [-46, 26]:
+		_box(Rect2(x, -96, 20, 78), Color("6a489a"))
+		for y in range(6):
+			_pen.draw_line(Vector2(x + 3, -88 + y * 13), Vector2(x + 17, -88 + y * 13), Color("4a3268"), 2.5)
+
+func _draw_red_lantern() -> void:
+	_pen.draw_line(Vector2(0, -130), Vector2(0, -90), Figure.INK, 3)
+	_ball(Vector2(0, -62), 27, Color("e0503c"))
+	for y in [-76, -62, -48]:
+		_pen.draw_line(Vector2(-23, y), Vector2(23, y), Color("a8322a"), 2)
+	for y in [-94, -38]:
+		_box(Rect2(-12, y, 24, 6), Color("3a2a24"))
+
+func _draw_tool_board() -> void:
+	_box(Rect2(-50, -100, 100, 66), Color("8a5a3a"))
+	for i in range(6):
+		_box(Rect2(-41 + i * 16, -88, 4, 24 + i % 3 * 7), Prop.METAL)
+		_ball(Vector2(-39 + i * 16, -88), 5, Prop.METAL)
+
+func _draw_ska_poster() -> void:
+	_box(Rect2(-36, -104, 72, 84), Color("6cb644"))
+	_ball(Vector2(0, -76), 16, Color.WHITE)
+	_pen.draw_circle(Vector2(0, -76), 5, Figure.INK)
+	for y in range(2):
+		for x in range(6):
+			_pen.draw_rect(Rect2(-36 + x * 12, -46 + y * 12, 12, 12), Figure.INK if (x + y) % 2 else Color.WHITE)
+
+func _draw_hotel() -> void:
+	_box(Rect2(-60, -116, 120, 116), Color("f0a0b8"))
+	for y in range(3):
+		_pen.draw_rect(Rect2(-60, -112 + y * 36, 120, 6), Color.WHITE)
+		for x in range(4):
+			_box(Rect2(-52 + x * 28, -100 + y * 36, 20, 20), Color("ffd890") if (x + y * 2) % 3 else Color("3a5a78"))
+
+func _draw_copper_pipes() -> void:
+	for x in [-30, 0, 30]:
+		_box(Rect2(x - 6, -130, 12, 130), Color("cf7a42"))
+		_box(Rect2(x - 9, -70 + x / 2, 18, 8), Color("a85c2e"))
+	_ball(Vector2(0, -66), 15, Color.WHITE)
+	_pen.draw_line(Vector2(0, -66), Vector2(8, -74), Color("d8453e"), 3)
+
+func _draw_fans() -> void:
+	for y in range(3):
+		for x in range(5):
+			var place := Vector2(-48 + x * 24 + y % 2 * 10, -88 + y * 30)
+			_box(Rect2(place.x - 10, place.y + 8, 20, 22), [Color("ee9a2b"), Color.WHITE, Color("d2703a")][(x + y) % 3])
+			_ball(place, 8, [Color("e0b08c"), Color("8a5a3c"), Color("c99472")][(x * 2 + y) % 3])
+
+func _draw_bunting() -> void:
+	var colors := [Color("f0609e"), Color("f2c23a"), Color("3aa0b0"), Color("e8843a"), Color("7ab04a")]
+	_box(Rect2(-30, -78, 60, 78), Color("6e3a22"))
+	_ball(Vector2(0, -78), 30, Color("6e3a22"))
+	_pen.draw_rect(Rect2(-30, -80, 60, 78), Color("6e3a22"))
+	for i in range(6):
+		var x := -66 + i * 23
+		_pen.draw_colored_polygon([Vector2(x, -112), Vector2(x + 20, -112), Vector2(x + 20, -88), Vector2(x + 10, -95), Vector2(x, -88)], colors[i % 5])
 
 func _draw_weight_rack() -> void:
 	for y in [-58, -22]:

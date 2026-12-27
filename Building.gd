@@ -136,6 +136,8 @@ static func buildable() -> Array:
 
 ## Waar een gevecht om dit blok is: in het gebouw, op de lege bouwplot, in het park of op straat, zie Outside
 static func arena(node: MapNode) -> String:
+	if node.building == VILLA:
+		return HomeArena.of(node)
 	return Outside.PARK if node.is_park else node.building
 
 static func _every(turns: int) -> String:
