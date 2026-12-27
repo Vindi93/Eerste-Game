@@ -28,8 +28,8 @@ func add_recruiting(place: String, money: int, prices: Dictionary, talker: GangM
 ## Wapens, met wat het goedkoopste en het duurste nu kosten
 func add_weapons(cheapest: int, dearest: int, on_open: Callable) -> void:
 	var box := add_box("Melee weapons")
-	box.add_child(make_text("Weapons cost $%d to $%d. Choose who gets one." % [cheapest, dearest], 22, GRAY))
-	box.add_child(make_button("Arm your troops", on_open))
+	box.add_child(make_text("Weapons cost $%d to $%d. Buy them in bulk and give them out." % [cheapest, dearest], 22, GRAY))
+	box.add_child(make_button("Open inventory", on_open))
 
 func add_building(node: MapNode, note: String, gang: Gang, on_upgrade: Callable) -> void:
 	var box := add_box("%s, level %d" % [Building.title(node.building), node.level], node.building, gang.color)

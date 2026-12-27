@@ -289,7 +289,10 @@ func _improve_people(node: MapNode, gang: Gang) -> Array[String]:
 		if pupil:
 			pupil._gain_perk()
 			lines.append("%s: %s" % [pupil.first_name, Perk.title(pupil.perks[-1])])
-	if _is_time(node, "katana_turns"):
+	if _is_time(node, "katana_turns") and gang.is_player:
+		gang.store(Weapon.KATANA, 1)
+		lines.append("+1 katana in your inventory")
+	elif _is_time(node, "katana_turns"):
 		var fighter := _first(node.troops.filter(func(m): return m.weapon != Weapon.KATANA))
 		if fighter == null:
 			fighter = _first(map._members_of(gang).filter(func(m): return m.weapon != Weapon.KATANA))
@@ -525,7 +528,8 @@ func _escape(home: MapNode, defenders: Array, seats: int) -> int:
 	refuge.add_troops(lucky)
 	return lucky.size()
 
-## De wapens van gevallen vijanden gaan naar wie er het meest aan heeft. Wat niemand nodig heeft, wordt verkocht.
+## De wapens van gevallen vijanden gaan naar wie er het meest aan heeft. Wat niemand nodig heeft,
+## legt de speler in zijn voorraad en verkoopt de computer.
 func _share_weapons(gang: Gang, winners: Array, fallen: Array) -> void:
 	var found: Array = fallen.map(func(m): return m.weapon).filter(func(type): return type != "")
 	found.sort_custom(func(a, b): return Weapon.price(a) > Weapon.price(b))
@@ -535,7 +539,10 @@ func _share_weapons(gang: Gang, winners: Array, fallen: Array) -> void:
 		if worst and Weapon.price(worst.weapon) < Weapon.price(type):
 			left = worst.weapon
 			worst.weapon = type
-		gang.money += roundi(Weapon.price(left) * RESALE)
+		if gang.is_player:
+			gang.store(left, 1)
+		else:
+			gang.money += roundi(Weapon.price(left) * RESALE)
 
 # ---------- De computer ----------
 

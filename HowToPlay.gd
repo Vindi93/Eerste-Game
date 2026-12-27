@@ -64,7 +64,7 @@ func _fill() -> void:
 	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the list of gangs on the map.")
 
 	box = _add_section("Your turn")
-	_add_text(box, "The gangs take turns. When your turn starts:")
+	_add_text(box, "The gangs take turns. At the top left, next to Menu, you see which turn it is. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
 	_add_point(box, "Every home base you own brings you money and new troops, also one you captured.")
 	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")
@@ -127,9 +127,11 @@ func _fill() -> void:
 	_add_point(box, "Put up buildings on your empty plots, upgrade them, and add parts to your home base.")
 
 	box = _add_section("Melee weapons")
-	_add_text(box, "Tap Troops and then Buy weapon. Everyone can carry one weapon. For a better one you only pay the difference. If the owner falls, the weapon is lost.")
+	_add_text(box, "Tap Inventory to buy 1, 5 or 10 at once and to see what you have in stock. Tap Give out to choose who gets one: a whole group, or people one by one. What is not in stock is bought right away, so with nothing in stock the button says Buy for troops. Everyone can carry one weapon. For a better one you only pay the difference. If the owner falls, the weapon is lost.")
 	for type in Weapon.for_sale():
 		_add_row(box, _make_figure({"weapon": type}), "%s, $%d: %s." % [Weapon.title(type), Weapon.price(type), Weapon.bonus_text(type)])
+	_add_text(box, "Katanas are not for sale. A sword forge puts them in your inventory, and you decide who gets them. The word Inventory turns gold when something in stock is better than what one of your troops carries.")
+	_add_text(box, "To move a weapon from one person to another, tap Troops, then the person, then Change weapon. You can put it back in your inventory there. Weapons in stock can also be sold, for half of what a new one costs you.")
 
 	box = _add_section("Moving")
 	_add_text(box, "Tap one of your tiles, then tap one of the outlined tiles. Tap the selected tile again to deselect it.")

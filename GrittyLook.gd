@@ -129,10 +129,14 @@ func _draw_wounds(canvas: CanvasItem, place: Transform2D, frame: Array, wounds: 
 
 ## Een wapen of voorwerp met de hand op (0, 0), het steekt naar rechts uit. Net als Prop.draw_prop().
 static func draw_prop(canvas: CanvasItem, type: String) -> void:
+	var area := prop_area(type)
+	var frame: Array = _props[type]
+	canvas.draw_texture_rect_region(_prop_texture, area, Rect2(frame[0], frame[1], frame[2], frame[3]))
+
+## Waar draw_prop() dit voorwerp tekent, vanaf de hand
+static func prop_area(type: String) -> Rect2:
 	if _props.is_empty():
 		_prop_texture = load("res://gritty/props.webp")
 		_props = load("res://gritty/props.json").data
 	var frame: Array = _props[type]
-	var size := Vector2(frame[2], frame[3])
-	canvas.draw_texture_rect_region(_prop_texture,
-		Rect2(Vector2(frame[4], frame[5]) * PROP_SCALE, size * PROP_SCALE), Rect2(Vector2(frame[0], frame[1]), size))
+	return Rect2(Vector2(frame[4], frame[5]) * PROP_SCALE, Vector2(frame[2], frame[3]) * PROP_SCALE)

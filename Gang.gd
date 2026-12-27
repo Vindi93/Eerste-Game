@@ -8,6 +8,7 @@ extends Resource
 @export var money: int = 100
 @export var members: Array[GangMember] = []
 @export var base_position: Vector2i
+var stock := {}   # wapen -> hoeveel er klaarliggen, alleen bij de speler, zie Armory
 var is_defeated := false    # doet niet meer mee, zie MapController._gang_is_alive
 var revenge_on: Gang = null   # op wie de rogues van deze gevallen bende uit zijn, zie Rogues
 # Afspraken uit de fight club, zie FightClub
@@ -49,6 +50,15 @@ static func create(gang_type: String) -> Gang:
 	gang.color = GangType.INFO[gang_type].color
 	gang.money = gang.adjusted(gang.money, "start_money")
 	return gang
+
+func in_stock(weapon: String) -> int:
+	return stock.get(weapon, 0)
+
+## Legt zoveel wapens in de voorraad, of haalt ze eruit met een negatief aantal
+func store(weapon: String, amount: int) -> void:
+	stock[weapon] = in_stock(weapon) + amount
+	if stock[weapon] <= 0:
+		stock.erase(weapon)
 
 func get_total_strength() -> int:
 	var total = 0
