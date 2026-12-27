@@ -46,13 +46,15 @@ func _init() -> void:
 
 ## Elke plek die BattleGround kan tekenen. Een nieuwe arena komt hier dus vanzelf bij.
 static func places() -> Array:
-	return BattleGround.STYLES.keys()
+	return BattleGround.STYLES.keys().filter(func(type): return type != Building.VILLA)   # elke bende heeft haar eigen
 
 static func place_title(type: String) -> String:
 	if type == RANDOM_PLACE:
 		return "Random"
 	if PLACE_NAMES.has(type):
 		return PLACE_NAMES[type]
+	if HomeArena.NAMES.has(type):
+		return HomeArena.NAMES[type]
 	return Building.title(type) if Building.INFO.has(type) else type.capitalize()
 
 func pick_place() -> String:

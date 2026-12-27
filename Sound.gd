@@ -60,6 +60,8 @@ const OBJECTS := {
 	"sharp_stick": "blade", "broken_bottle": "blade", "glass": "glass", "plant": "glass",
 	"bottle": "glass", "vase": "glass", "medicine": "glass", "plate": "metal", "barbell": "metal",
 	"wrench": "metal", "crowbar": "metal", "iron_bar": "metal", "shovel": "metal", "pipe": "metal", "trash_can": "metal", "drip_stand": "metal", "can": "metal", "chips": "coins",
+	"football": "punch", "tyre": "punch", "coconut": "punch", "shuriken": "blade", "sake": "glass", "jug": "glass", "clay_pot": "glass",
+	"candelabra": "metal", "chain": "metal", "cymbal": "metal", "mic_stand": "metal",
 }
 
 static var music_volume := 7
