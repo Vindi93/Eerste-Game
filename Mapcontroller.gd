@@ -16,7 +16,7 @@ const ACTION_BUTTON := Vector2(176, 80)
 const INFO_WIDTH := 320.0       # zo breed is het kaartje met uitleg over een plek
 const INFO_SCALE := 0.8         # en zoveel kleiner is alles wat erop staat
 const RESULT_WIDTH := 500.0     # zo breed is het kaartje aan het einde van het spel
-const ACTION_BUTTONS := 4        # zoveel staan er rechts onder
+const ACTION_BUTTONS := 5        # zoveel staan er rechts onder
 const BACK_BUTTON := Vector2(320, 100)
 const SETTINGS_PATH := "user://settings.cfg"
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
@@ -108,6 +108,7 @@ var menu_ui: Control
 var roster_button: Button
 var money_button: Button
 var log_button: Button
+var inventory_button: Button
 var notice := ""            # belangrijk nieuws dat de speler nog moet wegtikken
 var move_rows: Dictionary = {}   # personage -> regel in het verplaatsscherm
 var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
@@ -116,6 +117,7 @@ var fight_club := FightClub.new(self)
 var home_rules := HomeRules.new(self)
 var event_log := EventLog.new(self)
 var rogues := Rogues.new(self)
+var armory := Armory.new(self)
 
 signal turn_started(gang: Gang)
 
@@ -288,9 +290,10 @@ func _create_ui() -> void:
 	add_child(skip_box)
 
 	roster_button = _make_action_button("Troops", 0, _on_roster_pressed)
-	money_button = _make_action_button("Money", 1, _on_money_pressed)
-	log_button = _make_action_button("Event log", 2, _on_log_pressed)
-	end_turn_button = _make_action_button("End turn", 3, _on_end_turn_pressed)
+	inventory_button = _make_action_button("Inventory", 1, armory.open)
+	money_button = _make_action_button("Money", 2, _on_money_pressed)
+	log_button = _make_action_button("Event log", 3, _on_log_pressed)
+	end_turn_button = _make_action_button("End turn", 4, _on_end_turn_pressed)
 
 	info_card = InfoCard.new(INFO_WIDTH, INFO_SCALE)
 	info_card.picture_tapped.connect(_on_card_picture_tapped)
@@ -521,6 +524,7 @@ func _to_save_data() -> Dictionary:
 			"color": g.color.to_html(),
 			"is_player": g.is_player,
 			"money": g.money,
+			"stock": g.stock,
 			"base": [g.base_position.x, g.base_position.y],
 			"is_defeated": g.is_defeated,
 			"revenge_on": gangs.find(g.revenge_on),   # -1 = geen rogues
@@ -578,6 +582,9 @@ func _load_game(data: Dictionary) -> void:
 		gang.color = GANG_COLORS.get(gang.gang_name, Color.html(g.color))
 		gang.is_player = g.is_player
 		gang.money = int(g.money)
+		for weapon in g.get("stock", {}):   # oudere spellen hebben geen voorraad
+			if Weapon.INFO.has(weapon):
+				gang.store(weapon, int(g.stock[weapon]))
 		gang.base_position = Vector2i(int(g.base[0]), int(g.base[1]))
 		gang.is_defeated = g.get("is_defeated", false)
 		gang.challenge_wait = int(g.get("challenge_wait", 0))
@@ -909,7 +916,7 @@ func _in_bed(gang: Gang) -> Array[GangMember]:
 
 ## Wat je kunt doen voor de troepen in een tab van het scherm met troepen
 func _roster_hints() -> Dictionary:
-	var hints := {Roster.Tab.UNARMED: "You have $%d. Weapons start at $%d." % [
+	var hints := {Roster.Tab.UNARMED: "You have $%d. Weapons start at $%d. Arm many at once in your inventory." % [
 		current_gang.money, _weapon_price(current_gang, Weapon.price(Weapon.for_sale()[0]))]}
 	if _owns_building(current_gang, Building.HOSPITAL):
 		var beds := 0
@@ -948,8 +955,7 @@ func _member_options(member: GangMember) -> Dictionary:
 	if node.building == Building.HOSPITAL and member in node.in_bed():
 		note = "Stands at the hospital and uses a bed, but can still move and fight"
 	var buttons := []
-	if not Weapon.better_than(member.weapon).is_empty():
-		buttons.append(["Buy weapon" if member.weapon == "" else "Better weapon", _show_weapons.bind(member), true])
+	buttons.append(["Get weapon" if member.weapon == "" else "Change weapon", _show_weapons.bind(member), true])
 	if member.is_wounded and node.building != Building.HOSPITAL and _owns_building(current_gang, Building.HOSPITAL):
 		if member.has_moved:
 			buttons.append(["Already moved", _hide_menu, false])
@@ -965,17 +971,11 @@ func _member_options(member: GangMember) -> Dictionary:
 func _show_weapons(member: GangMember) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
 	var back := _reopen_roster.bind(menu_ui.tab, scroll_value)
-	var buttons := []
-	for type in Weapon.better_than(member.weapon):
-		var cost := _weapon_cost(current_gang, member, type)
-		buttons.append(["%s for $%d\n%s" % [Weapon.title(type), cost, Weapon.bonus_text(type)], func():
-			if _buy_weapon(current_gang, member, type):
-				_after_purchase()
-			back.call(), current_gang.money >= cost])
+	var buttons := armory.choices(member, back)
 	buttons.append(["Back", back])
 	var message := "A weapon for %s\nYou have $%d" % [member.name, current_gang.money]
-	if member.weapon != "":
-		message += "\nThe %s is traded in" % Weapon.title(member.weapon).to_lower()
+	if not Weapon.better_than(member.weapon).is_empty() and member.weapon != "":
+		message += "\nIf you buy a new one, the %s is traded in" % Weapon.title(member.weapon).to_lower()
 	_show_menu_panel(message, buttons)
 
 func _on_hospital_pressed(member: GangMember) -> void:
@@ -1028,7 +1028,7 @@ func _on_money_pressed() -> void:
 		post.best_talker() if post else null, _on_recruit_pressed)
 	screen.add_weapons(_weapon_price(gang, Weapon.price(Weapon.for_sale()[0])), _weapon_price(gang, Weapon.price(Weapon.for_sale()[-1])), func():
 		_hide_menu()
-		_on_roster_pressed(Roster.Tab.UNARMED))
+		armory.open())
 	for node in owned:
 		_add_building_to(screen, node)
 	if owned.is_empty() and screen.list.get_child_count() == 2:
@@ -1092,6 +1092,12 @@ func _update_roster_button() -> void:
 	var can_promote := _members_of(gangs[0]).any(func(m): return _promotion_status(m, gangs[0]) == "ready")
 	roster_button.text = "Troops!" if can_promote else "Troops"
 	roster_button.add_theme_color_override("font_color", Figure.GOLD if can_promote else Color.WHITE)
+
+func _update_inventory_button() -> void:
+	# Goud met een uitroepteken als er iets klaarligt waar iemand beter van wordt
+	var useful := armory.is_useful(gangs[0])
+	inventory_button.text = "Inventory!" if useful else "Inventory"
+	inventory_button.add_theme_color_override("font_color", Figure.GOLD if useful else Color.WHITE)
 
 # ---------- Invoer van de speler ----------
 
@@ -2348,6 +2354,7 @@ func _show_game_over(text: String) -> void:
 	roster_button.visible = false
 	money_button.visible = false
 	log_button.visible = false
+	inventory_button.visible = false
 	info_card.hide()
 	var result := InfoCard.new(RESULT_WIDTH)
 	add_child(result)
@@ -2387,6 +2394,7 @@ func _refresh_all_tiles() -> void:
 	for pos in nodes:
 		_update_tile_visual(pos)
 	money_badge.show_money(gangs[0].money, _income_of(gangs[0]))
+	_update_inventory_button()
 	var entries: Array[Dictionary] = []
 	entries.assign(gangs.map(_stats_of))
 	gang_bar.show_gangs(entries, current_gang_index)
@@ -2569,6 +2577,7 @@ func _show_turn() -> void:
 	roster_button.visible = current_gang.is_player
 	money_button.visible = current_gang.is_player
 	log_button.visible = current_gang.is_player
+	inventory_button.visible = current_gang.is_player
 	menu_button.visible = current_gang.is_player
 	_update_info()
 
@@ -2581,6 +2590,7 @@ func _end_turn() -> void:
 	roster_button.visible = false
 	money_button.visible = false
 	log_button.visible = false
+	inventory_button.visible = false
 	menu_button.visible = false
 	if _check_game_over():
 		ending_turn = false
