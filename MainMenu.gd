@@ -76,6 +76,14 @@ func _on_how_to_play_pressed() -> void:
 		_show_main())
 	add_child(help)
 
+func _on_custom_fight_pressed() -> void:
+	main_panel.hide()
+	var fights := CustomFight.new()
+	fights.closed.connect(func():
+		fights.queue_free()
+		_show_main())
+	add_child(fights)
+
 # ---------- Nieuw spel ----------
 
 func _on_new_game_pressed() -> void:

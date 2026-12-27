@@ -122,3 +122,37 @@ static func make_panel() -> PanelContainer:
 	style.set_content_margin_all(12)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
+
+## Knoppen waarvan er één gekozen is. Elke keuze is [tekst, gekozen, kan het, actie, eventueel een kleur].
+static func make_choices(choices: Array, columns: int, color: Color) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for choice in choices:
+		var button := make_button(choice[0], choice[3], choice[2])
+		var tint: Color = choice[4] if choice.size() > 4 else color
+		for state in ["normal", "hover", "pressed"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = tint.darkened(0.35) if choice[1] else Color(0.24, 0.24, 0.3)
+			style.border_color = Color.WHITE if choice[1] else Color(0.36, 0.36, 0.44)
+			style.set_border_width_all(3 if choice[1] else 1)
+			style.set_corner_radius_all(10)
+			button.add_theme_stylebox_override(state, style)
+		grid.add_child(button)
+	return grid
+
+## Een grote gouden knop voor waar het scherm om draait. Hij blijft onder de lijst staan.
+func add_main_button(text: String, action: Callable) -> Button:
+	var button := make_button(text, action, true, Figure.INK)
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Figure.GOLD.darkened(0.15) if state == "pressed" else Figure.GOLD
+		style.set_corner_radius_all(14)
+		button.add_theme_stylebox_override(state, style)
+	for state in ["font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, Figure.INK)
+	button.custom_minimum_size.y = 100
+	button.add_theme_font_size_override("font_size", 28)
+	scroll.add_sibling(button)
+	return button
