@@ -75,6 +75,7 @@ var current_gang: Gang:
 	get: return gangs[current_gang_index] if gangs.size() > 0 else null
 
 var city_map: CityMap
+var zoom_buttons: Array[Button] = []   # uitzoomen en inzoomen
 var map_view: MapView             # laat de kaart zien en regelt zoomen, slepen en tikken
 var city_seed := 0                # bepaalt welke gewone huizen waar staan
 var selected_pos: Vector2i = Vector2i(-1, -1)
@@ -231,7 +232,7 @@ func _fit_grid_to_screen() -> void:
 	var covers: Array[Rect2] = [
 		Rect2(Vector2.ZERO, gang_bar.position + gang_bar.size),
 		Rect2(right, 0, screen.x - right, SKIP_BOX_TOP + SKIP_BOX.y),
-		Rect2(right, _action_top(0), screen.x - right, screen.y - _action_top(0)),
+		Rect2(right, _action_top(-1), screen.x - right, screen.y - _action_top(-1)),   # met de zoomknoppen erboven
 	]
 	var fit := MapView.best_fit(grid_width, grid_height, _cells.keys(), screen, covers)
 	tile_size = int(fit.block)
@@ -251,6 +252,7 @@ func _fit_grid_to_screen() -> void:
 	map_view.tapped.connect(_on_tile_tapped)
 	map_view.tapped_water.connect(_on_water_tapped)
 	add_child(map_view)
+	map_view.start_at(nodes[gangs[0].base_position].middle())
 
 ## De bovenkant van de zoveelste knop rechts onder
 func _action_top(index: int) -> float:
@@ -293,6 +295,10 @@ func _create_ui() -> void:
 	log_button = _make_action_button("Event log", 2, _on_log_pressed)
 	end_turn_button = _make_action_button("End turn", 3, _on_end_turn_pressed)
 
+	zoom_buttons = [_make_zoom_button("−", false), _make_zoom_button("+", true)]
+	map_view.zoomed.connect(_update_zoom_buttons)
+	_update_zoom_buttons()
+
 	info_card = InfoCard.new(INFO_WIDTH, INFO_SCALE)
 	info_card.picture_tapped.connect(_on_card_picture_tapped)
 	add_child(info_card)
@@ -317,6 +323,27 @@ func _make_action_button(text: String, index: int, action: Callable) -> Button:
 	button.visible = false
 	add_child(button)
 	return button
+
+## De knoppen om te zoomen staan naast elkaar boven de andere knoppen
+func _make_zoom_button(text: String, zoom_in: bool) -> Button:
+	var button := _make_button(Color.WHITE, CityMap.INK)
+	button.text = text
+	button.add_theme_font_size_override("font_size", 44)
+	button.add_theme_color_override("font_disabled_color", Color(CityMap.INK, 0.3))
+	button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
+	button.size = Vector2((ACTION_BUTTON.x - GAP) / 2, ACTION_BUTTON.y)
+	button.position = Vector2(get_viewport_rect().size.x - SIDE_MARGIN - ACTION_BUTTON.x, _action_top(-1))
+	if zoom_in:
+		button.position.x += button.size.x + GAP
+	button.pressed.connect(func():
+		var pos := _tapped()
+		map_view.zoom_step(zoom_in, nodes[pos].middle() if nodes.has(pos) else Vector2.INF))
+	add_child(button)
+	return button
+
+func _update_zoom_buttons() -> void:
+	zoom_buttons[0].disabled = not map_view.can_zoom(false)
+	zoom_buttons[1].disabled = not map_view.can_zoom(true)
 
 func _on_skip_toggled(ticked: bool) -> void:
 	skip_fights = ticked

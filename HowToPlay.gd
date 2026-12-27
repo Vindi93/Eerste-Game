@@ -73,7 +73,7 @@ func _fill() -> void:
 		MapController.AI_MOVES, MapController.AI_TROOPS_PER_MOVE, MapController.AI_MAX_MOVES])
 
 	box = _add_section("Reading the map")
-	_add_text(box, "Pinch with two fingers to zoom in or out, and drag to move the map. With a mouse, use the wheel to zoom.")
+	_add_text(box, "Tap + and − to zoom in and out, or pinch with two fingers. Drag to move the map. With a mouse, you can also use the wheel. On a big map you start zoomed in on your home base.")
 	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A block without the color of a gang has no owner yet.")
 	_add_row(box, _make_tile({"bridge": true}, true), "The city is an island, and nobody can cross the water on foot. In most cities a river runs through the middle, and a bridge is the only way to the other side. You can own and guard a bridge like any other block.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The mugshot is the leader of the group that stands there: the highest in rank. The number is how many troops there are.")

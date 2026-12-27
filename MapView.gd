@@ -6,8 +6,13 @@ extends Control
 
 signal tapped(pos: Vector2i, spot: Vector2)   # spot is de precieze plek, gemeten in blokken
 signal tapped_water
+signal zoomed   # ook als je alleen schuift
 
-const MAX_ZOOM := 3.0
+const MAX_ZOOM := 3.0          # zoveel kun je altijd inzoomen, en op een grote kaart tot een blok MAX_BLOCK is
+const BUTTON_STEP := 1.6       # zoveel zoomt een tik op een knop
+const BUTTON_TIME := 0.2
+const EASY_BLOCK := 64.0       # een blok van deze grootte raak je makkelijk met een vinger
+const SMALL_BLOCK := 44.0      # zijn de blokken kleiner dan dit, dan begint de kaart ingezoomd
 const WHEEL_STEP := 1.1
 const DRAG_START := 14.0   # zover mag je vinger verschuiven voordat tikken slepen wordt
 const MIN_BLOCK := 24.0
@@ -24,6 +29,7 @@ var _center := Vector2.ZERO     # het punt in het midden van het venster, op de 
 var _fingers: Dictionary = {}   # nummer -> plek in het venster
 var _pressed_at := Vector2.ZERO
 var _is_tap := false
+var _zooming: Tween             # loopt na een tik op een zoomknop
 
 ## Zonder zoom staat de linkerbovenhoek van de stad op origin in dit venster
 func _init(map: CityMap, window: Vector2, origin: Vector2) -> void:
@@ -78,6 +84,34 @@ func point_of(block: Vector2) -> Vector2:
 func tile() -> float:
 	return _tile * zoom
 
+## Zoomt met een knop, naar het midden van het venster of naar around (in blokken) als dat in beeld is
+func zoom_step(zoom_in: bool, around := Vector2.INF) -> void:
+	_stop_zooming()
+	var place := size / 2
+	if around != Vector2.INF and Rect2(Vector2.ZERO, size).has_point(point_of(around)):
+		place = point_of(around)
+	var goal := clampf(zoom * (BUTTON_STEP if zoom_in else 1 / BUTTON_STEP), 1.0, _max_zoom())
+	_zooming = create_tween()
+	_zooming.tween_method(func(value: float): _zoom_at(place, place, value / zoom), zoom, goal, BUTTON_TIME).set_trans(Tween.TRANS_SINE)
+	_zooming.tween_callback(_sharpen)
+
+func can_zoom(zoom_in: bool) -> bool:
+	return zoom < _max_zoom() - 0.01 if zoom_in else zoom > 1.01
+
+## Zet deze plek (in blokken) in het midden, met blokken die groot genoeg zijn om aan te tikken. Doet
+## niets als ze dat al zijn terwijl de hele stad in beeld is.
+func start_at(block: Vector2) -> void:
+	if _tile < SMALL_BLOCK:
+		_zoom_at(point_of(block), size / 2, EASY_BLOCK / _tile)
+		_sharpen()
+
+func _max_zoom() -> float:
+	return maxf(MAX_ZOOM, MAX_BLOCK / _tile)
+
+func _stop_zooming() -> void:
+	if _zooming:
+		_zooming.kill()
+
 func _gui_input(event: InputEvent) -> void:
 	# Bij aanraken stuurt Godot ook een nagemaakte muisklik, die telt niet nog een keer mee
 	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
@@ -116,6 +150,7 @@ func _notification(what: int) -> void:
 		_is_tap = false
 
 func _press(finger: int, place: Vector2) -> void:
+	_stop_zooming()
 	_is_tap = _fingers.is_empty()   # met een tweede vinger erbij is het geen tik meer
 	_pressed_at = place
 	_fingers[finger] = place
@@ -159,12 +194,13 @@ func _grip() -> Dictionary:
 ## Zoomt, en zet het punt van de kaart dat op from stond op to
 func _zoom_at(from: Vector2, to: Vector2, factor: float) -> void:
 	var point := _center + (from - size / 2) / zoom
-	zoom = clampf(zoom * factor, 1.0, MAX_ZOOM)
+	zoom = clampf(zoom * factor, 1.0, _max_zoom())
 	_center = point - (to - size / 2) / zoom
 	# Niet voorbij het water. Zo kun je elk blok onder de knoppen vandaan schuiven.
 	var half := size / 2 / zoom
 	_center = _center.clamp(_sea.position + half, _sea.end - half)
 	_place_map()
+	zoomed.emit()
 
 func _place_map() -> void:
 	# Tijdens het knijpen wordt de tekening alleen vergroot, dat kost bijna niets

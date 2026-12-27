@@ -145,7 +145,7 @@ text = "Width: 10"
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 min_value = 6.0
-max_value = 20.0
+max_value = 22.0
 value = 10.0
 
 [node name="HeightLabel" type="Label" parent="NewGame" unique_id=341789016]
@@ -157,7 +157,7 @@ text = "Height: 8"
 layout_mode = 2
 custom_minimum_size = Vector2(0, 60)
 min_value = 6.0
-max_value = 20.0
+max_value = 22.0
 value = 8.0
 
 [node name="AILabel" type="Label" parent="NewGame" unique_id=1684346823]
