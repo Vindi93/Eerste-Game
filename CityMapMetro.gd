@@ -100,6 +100,9 @@ func _ring(center: Vector2, radius: float, line: float, color: Color, edge: Colo
 	draw_circle(center, tile_size * radius, edge, true, -1, true)
 	draw_circle(center, tile_size * (radius - line), color, true, -1, true)
 
+func sign_offset(troops: bool) -> Vector2:
+	return Vector2(0.24, -0.2) if troops else Vector2.ZERO
+
 func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var t := tile_size
 	var center := _middle(pos)
@@ -107,7 +110,7 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	if block.building == Building.VILLA:
 		_draw_emblem(pos)
 	elif block.building != "":
-		var place := center + (Vector2(0.24, -0.2) * t if troops else Vector2.ZERO)
+		var place := center + sign_offset(troops) * t
 		var edge: Color = block.owner if block.owner.a > 0 else DARK
 		_ring(place, 0.24 if troops else 0.31, 0.05, Color.WHITE, edge)
 		var color := RED_CROSS if block.building == Building.HOSPITAL else DARK
