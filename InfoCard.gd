@@ -2,22 +2,25 @@ class_name InfoCard
 extends Panel
 
 ## Het kaartje dat verschijnt als je iets op de kaart aantikt, en uitlegt wat het is.
-## Tik op het kaartje om het weg te halen.
+## Bij een gebouw opent een tik op het kaartje een scherm met alles erover. Met het kruisje, of bij een
+## kaartje zonder gebouw met een tik waar je wilt, haal je het weg.
 
-signal picture_tapped   # op het pictogram, het kaartje blijft dan staan
+signal opened   # het gebouw op het kaartje is aangetikt, het kaartje blijft dan staan
 
 const PICTURE := 60.0
 const PADDING := 16.0
 const TITLE_SIZE := 26
 const TEXT_SIZE := 20
+const CROSS := 72.0                  # zo groot is de hoek waarin een tik het kruisje raakt
+const LINK := Color("1f7a8c")
 const NOBODY := Color("8a8496")
 
 var _scale := 1.0
 var _type := ""
 var _face := []                   # het type van de bende en het gezicht, zie Mugshot. Leeg = een pictogram
 var _color := Color.TRANSPARENT   # doorzichtig = geen plaatje
-var _opens := false               # of er iets opengaat als je op het pictogram tikt
-var _labels: Array[Label] = []    # titel, eigenaar en uitleg
+var _opens := false               # of er iets opengaat als je op het kaartje tikt
+var _labels: Array[Label] = []    # titel, eigenaar, uitleg en wat een tik doet
 
 ## Met scale maak je alles op het kaartje kleiner, behalve de breedte
 func _init(width: float, scale_factor := 1.0) -> void:
@@ -28,7 +31,7 @@ func _init(width: float, scale_factor := 1.0) -> void:
 	style.bg_color = Color.WHITE
 	style.set_corner_radius_all(roundi(22 * _scale))
 	add_theme_stylebox_override("panel", style)
-	for entry in [[TITLE_SIZE, CityMap.INK], [TEXT_SIZE, Color("5a5468")], [TEXT_SIZE, Color("5a5468")]]:
+	for entry in [[TITLE_SIZE, CityMap.INK], [TEXT_SIZE, Color("5a5468")], [TEXT_SIZE, Color("5a5468")], [TEXT_SIZE, LINK]]:
 		var label := Label.new()
 		label.add_theme_font_size_override("font_size", roundi(entry[0] * _scale))
 		label.add_theme_color_override("font_color", entry[1])
@@ -41,8 +44,9 @@ func _init(width: float, scale_factor := 1.0) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _opens and _picture_rect().has_point(event.position):
-			picture_tapped.emit()
+		var on_cross: bool = event.position.x > size.x - CROSS and event.position.y < CROSS
+		if _opens and not on_cross:
+			opened.emit()
 		else:
 			hide()
 
@@ -50,15 +54,16 @@ func _gui_input(event: InputEvent) -> void:
 func show_message(title: String, text: String) -> void:
 	_face = []
 	_opens = false
-	_show([title, "", text], "", Color.TRANSPARENT)
+	_show([title, "", text, ""], "", Color.TRANSPARENT)
 
 ## Een plek op de kaart. Staat er een groep, dan zie je op het plaatje haar leider.
-func show_place(node: MapNode, details: String, text: String, leader: GangMember = null, opens := false) -> void:
-	_opens = opens and leader == null
+## link is wat er gebeurt als je op het kaartje tikt, of "" als er niets opengaat.
+func show_place(node: MapNode, details: String, text: String, leader: GangMember = null, link := "") -> void:
+	_opens = link != ""
 	var title := "Bridge" if node.is_bridge else "Houses" if node.building == "" else node.heading()
 	_face = [node.owner.type, Mugshot.key_of(leader, node.owner.type)] if leader else []
 	var icon := CityPlan.BRIDGE if node.is_bridge else GangType.icon(node.home.type) if node.home else node.building
-	_show([title, details, text], icon, node.owner.color if node.owner else NOBODY)
+	_show([title, details, text, link], icon, node.owner.color if node.owner else NOBODY)
 
 func _show(texts: Array, type: String, color: Color) -> void:
 	_type = type

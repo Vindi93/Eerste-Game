@@ -105,6 +105,7 @@ var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan
 var autosave_failed := false   # de speler weet al dat autosave niet lukt
 var menu_button: Button
 var menu_ui: Control
+var _open_shop := _on_money_pressed   # het scherm waar de speler nu iets koopt, om na een aankoop opnieuw te openen
 var roster_button: Button
 var money_button: Button
 var log_button: Button
@@ -296,7 +297,7 @@ func _create_ui() -> void:
 	end_turn_button = _make_action_button("End turn", 4, _on_end_turn_pressed)
 
 	info_card = InfoCard.new(INFO_WIDTH, INFO_SCALE)
-	info_card.picture_tapped.connect(_on_card_picture_tapped)
+	info_card.opened.connect(_on_card_opened)
 	add_child(info_card)
 
 	menu_button = _make_button(Color.WHITE, CityMap.INK)
@@ -1007,6 +1008,7 @@ func _on_money_pressed() -> void:
 	if _is_own_plot(tapped):
 		_open_build_screen(nodes[tapped])
 		return
+	_open_shop = _on_money_pressed
 	var screen := MoneyScreen.new("Money", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 
 	# Een gebouw dat je hebt aangetikt staat bovenaan, met een eigen thuisbasis komen troepen daar aan
@@ -1045,6 +1047,29 @@ func _add_building_to(screen: MoneyScreen, node: MapNode) -> void:
 	else:
 		screen.add_building(node, _building_note(node), current_gang, _on_upgrade_pressed)
 
+## Het scherm met alles over één gebouw. Wat van de speler is, kan hij hier ook verbeteren. Wat van een
+## ander of van niemand is, kan hij alleen bekijken.
+func _open_building(node: MapNode) -> void:
+	_open_shop = _open_building.bind(node)
+	var screen := BuildingScreen.new(Building.title(node.building), Figure.GOLD, get_viewport_rect().size, _hide_menu)
+	screen.add_owner(_owner_text(node), node.owner)
+	if node.owner == current_gang:
+		if node.is_home and not home_rules.can_tear_down(node):   # anders staan ze al bij de knoppen om te slopen
+			screen.add_built_parts(node, current_gang)
+		_add_building_to(screen, node)
+	else:
+		# Van een gebouw zonder eigenaar zie je wat het jou zou opleveren
+		var gang := node.owner if node.owner else current_gang
+		if node.is_home:
+			screen.view_home(node, _building_note(node), gang, home_rules)
+		elif node.is_plot:
+			screen.view_plot(node, _building_note(node), gang)
+			for type in Building.buildable():
+				screen.view_option(type, _build_cost(current_gang, type), _why_not_build(current_gang, node, type), current_gang)
+		else:
+			screen.view_building(node, _building_note(node), gang)
+	_open_list(screen)
+
 ## De plek die de speler heeft aangetikt, of (-1, -1)
 func _tapped() -> Vector2i:
 	return viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
@@ -1073,19 +1098,19 @@ func _on_part_pressed(node: MapNode, part: Dictionary) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
 	_buy_part(current_gang, node, part)
 	_after_purchase()
-	_reopen(_on_money_pressed, scroll_value)
+	_reopen(_open_shop, scroll_value)
 
 func _on_tear_down_pressed(node: MapNode, part: Dictionary) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
 	home_rules.tear_down(node, part, current_gang)
 	_after_purchase()
-	_reopen(_on_money_pressed, scroll_value)
+	_reopen(_open_shop, scroll_value)
 
 func _on_upgrade_pressed(node: MapNode) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
 	_buy_upgrade(current_gang, node)
 	_after_purchase()
-	_reopen(_on_money_pressed, scroll_value)
+	_reopen(_open_shop, scroll_value)
 
 func _update_roster_button() -> void:
 	# Goud met een uitroepteken als je iemand kunt bevorderen
@@ -1143,9 +1168,14 @@ func _moves_here(pos: Vector2i) -> bool:
 	return selected_pos not in [Vector2i(-1, -1), pos] and city_map.sign_offset(nodes[pos].troop_count > 0) == Vector2.ZERO \
 		and pos in _reachable(current_gang, selected_pos)
 
-func _on_card_picture_tapped() -> void:
-	if _player_can_act() and not move_ui and _is_own_plot(_tapped()):
+func _on_card_opened() -> void:
+	if not _player_can_act() or move_ui or not nodes.has(_tapped()):
+		return
+	Sound.play("tap")
+	if _is_own_plot(_tapped()):
 		_open_build_screen(nodes[_tapped()])
+	else:
+		_open_building(nodes[_tapped()])
 
 ## Tikken naast de stad heft de selectie op en haalt het kaartje weg
 func _on_water_tapped() -> void:
@@ -2459,7 +2489,8 @@ func _update_info() -> void:
 			if not behind.is_empty():
 				text = "Guard this place! If you lose it, you also lose %s." % _blocks_text(behind)
 	var leader := _highest(node.defenders()) if node.troop_count > 0 else null
-	info_card.show_place(node, _owner_text(node), text, leader, _is_own_plot(pos))
+	var link := "" if node.building == "" else "Tap to build here" if _is_own_plot(pos) else "Tap to see more"
+	info_card.show_place(node, _owner_text(node), text, leader, link)
 	_place_info_card(pos)
 
 ## Zet het kaartje links onder. Valt het daar over de aangetikte plek of de buren, dan komt het

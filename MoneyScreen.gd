@@ -45,16 +45,7 @@ func add_building(node: MapNode, note: String, gang: Gang, on_upgrade: Callable)
 
 ## Een thuisbasis, met wat er nog aan gebouwd kan worden
 func add_home(node: MapNode, note: String, gang: Gang, rules: HomeRules, on_build: Callable, on_tear_down: Callable) -> void:
-	var box := add_box(node.heading(), GangType.icon(node.home.type) if node.home else node.building, gang.color)
-	box.add_child(make_text(rules.description(node, gang), 22, GRAY))
-	if note != "":
-		box.add_child(make_text(note, 22, GOLD))
-	var picture := Control.new()
-	picture.custom_minimum_size = Vector2(0, HOME_PICTURE * 1.2)
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	picture.draw.connect(func():
-		HomeArt.draw(picture, node.home.type if node.home else "", node.parts, Rect2(0, HOME_PICTURE * 0.2, HOME_PICTURE, HOME_PICTURE)))
-	box.add_child(picture)
+	var box := _add_home_box(node, note, rules.description(node, gang), gang.color)
 	var missing := HomeBase.missing(node)
 	if missing.is_empty():
 		box.add_child(make_text("Everything has been built.", 22, GREEN))
@@ -71,6 +62,20 @@ func add_home(node: MapNode, note: String, gang: Gang, rules: HomeRules, on_buil
 		for part in HomeBase.built(node):
 			box.add_child(make_text("%s: %s" % [part.name, HomeBase.describe(part, gang)], 22, GRAY))
 			box.add_child(make_button("Tear down for $%d" % rules.scrap_value(part, gang), on_tear_down.bind(node, part), true))
+
+## Het blok van een thuisbasis, met wat ze oplevert en hoe ze eruitziet
+func _add_home_box(node: MapNode, note: String, description: String, color_of_owner: Color) -> VBoxContainer:
+	var box := add_box(node.heading(), GangType.icon(node.home.type) if node.home else node.building, color_of_owner)
+	box.add_child(make_text(description, 22, GRAY))
+	if note != "":
+		box.add_child(make_text(note, 22, GOLD))
+	var picture := Control.new()
+	picture.custom_minimum_size = Vector2(0, HOME_PICTURE * 1.2)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.draw.connect(func():
+		HomeArt.draw(picture, node.home.type if node.home else "", node.parts, Rect2(0, HOME_PICTURE * 0.2, HOME_PICTURE, HOME_PICTURE)))
+	box.add_child(picture)
+	return box
 
 func _build_text(node: MapNode, part: Dictionary, gang: Gang, rules: HomeRules) -> String:
 	var text := "Build for $%d" % rules.price(node, part, gang)
