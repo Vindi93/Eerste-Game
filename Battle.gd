@@ -199,7 +199,7 @@ func _build_arena(place: String) -> void:
 	add_child(_title)
 
 	if _cover > 0:
-		_cover_label = _make_summary_label("The villa protects %s: %d%% less damage" % [
+		_cover_label = _make_summary_label("The home base protects %s: %d%% less damage" % [
 			defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
 		_cover_label.position = Vector2(20, 82)
 		_cover_label.size.x = screen.x - 40

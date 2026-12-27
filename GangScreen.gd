@@ -6,6 +6,7 @@ extends ListScreen
 
 const GOOD := Color("7ee08a")
 const BAD := Color("f0a35e")
+const MUGSHOT := Vector2(96, 120)
 const GRAY := Color(0.75, 0.75, 0.8)
 
 ## Laat een gangtype zien. Met on_choose komt er een knop bij om die gang te kiezen.
@@ -45,7 +46,21 @@ func add_standing(gang: Gang, stats: Dictionary) -> void:
 		cell.add_child(make_label(entry[1], 20, GRAY))
 		grid.add_child(cell)
 	if stats.don:
-		box.add_child(make_text("Don: %s, level %d" % [stats.don.name, stats.don.level], 22, Figure.GOLD))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		box.add_child(row)
+		var mugshot := Control.new()
+		mugshot.custom_minimum_size = MUGSHOT
+		mugshot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mugshot.draw.connect(func():
+			Mugshot.draw(mugshot, gang.type, Mugshot.key_of(stats.don, gang.type), Rect2(Vector2.ZERO, MUGSHOT), gang.color))
+		row.add_child(mugshot)
+		var text := "Don: %s, level %d" % [stats.don.name, stats.don.level]
+		if stats.don.character != "":
+			text += "\n" + GangDesign.of(gang.type).don(stats.don.character).get("story", "")
+		var label := make_text(text.strip_edges(), 22, Figure.GOLD)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
 	var heirs: Array = stats.heirs.map(func(m): return "%s (%s)" % [m.name, m.rank_name])
 	box.add_child(make_text("Next in line: " + ("nobody" if heirs.is_empty() else ", ".join(heirs)), 22, Figure.GOLD))
 	if gang.type != "":   # spellen van voor de gangtypes

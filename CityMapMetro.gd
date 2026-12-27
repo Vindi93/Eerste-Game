@@ -29,11 +29,16 @@ func _draw() -> void:
 	_draw_tracks()
 	if sea.has_area():
 		draw_texture_rect(_veil, sea, false)
-	for pos in _blocks:
+	for pos in _homes():
+		var card: Color = _blocks[pos].owner if _blocks[pos].owner.a > 0 else DARK
+		_box(_rect_of(pos).grow(-tile_size * 0.03), card.lerp(LAND, 0.7), tile_size * 0.2, tile_size * 0.07, card)
+	for pos in _places():
 		_draw_highlight(pos, _blocks[pos].highlight)
-	for pos in _blocks:
+	for pos in _places():
 		_draw_station(pos, _blocks[pos])
-	for pos in _blocks:
+	for pos in _homes():
+		_draw_home(pos)
+	for pos in _places():
 		_draw_token(pos, _blocks[pos])
 
 func _middle(pos: Vector2i) -> Vector2:
@@ -77,7 +82,7 @@ func _draw_track(track: Array, color: Color, width: float) -> void:
 
 func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
 	var t := tile_size
-	var rect := Rect2(Vector2(pos) * t, Vector2.ONE * t)
+	var rect := _rect_of(pos)
 	match highlight:
 		Highlight.NEIGHBOR:
 			_box(rect.grow(-t * 0.04), Color(Figure.GOLD, 0.5), t * 0.2, t * 0.06, DARK)
@@ -99,28 +104,21 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var t := tile_size
 	var center := _middle(pos)
 	var troops: bool = block.text != ""
-	if block.building != "":
-		var place := center - Vector2(0, t * (0.16 if troops else 0.0))
+	if block.building == Building.VILLA:
+		_draw_emblem(pos)
+	elif block.building != "":
+		var place := center + (Vector2(0.24, -0.2) * t if troops else Vector2.ZERO)
 		var edge: Color = block.owner if block.owner.a > 0 else DARK
-		var back: Color = block.owner.lerp(DARK, 0.6) if block.home else Color.WHITE
-		_ring(place, 0.36 if block.home else 0.31, 0.06, back, edge)
-		var color := Color.WHITE if block.home else RED_CROSS if block.building == Building.HOSPITAL else DARK
-		BuildingIcon.draw(self, block.building, place, t * 0.36, color, back)
-		_draw_level(place - Vector2(0, t * 0.33), block.level)
-		if troops:
-			_draw_count(center + Vector2(0, t * 0.27), block, t * 0.34, block.owner.lerp(DARK, 0.25))
-		elif t >= NAMES_FROM:
+		_ring(place, 0.24 if troops else 0.31, 0.05, Color.WHITE, edge)
+		var color := RED_CROSS if block.building == Building.HOSPITAL else DARK
+		BuildingIcon.draw(self, block.building, place, t * (0.27 if troops else 0.36), color, Color.WHITE)
+		_draw_level(place - Vector2(0, t * (0.25 if troops else 0.33)), block.level)
+		if not troops and t >= NAMES_FROM:
 			_draw_name(center + Vector2(0, t * 0.46), Building.title(block.building))
-	elif troops:
-		var radius := 0.4 if block.crown else 0.34
-		_ring(center, radius, 0.05, block.owner.lerp(DARK, 0.18), Color.WHITE)
-		var font_size := maxi(9, roundi(t * (0.4 if block.text.length() < 3 else 0.29 if block.text.length() < 4 else 0.23)))
-		var baseline := center.y + (_font.get_ascent(font_size) - _font.get_descent(font_size)) / 2
-		draw_string(_font, Vector2(center.x - t / 2, baseline), block.text, HORIZONTAL_ALIGNMENT_CENTER, t, font_size)
-		if block.health < 1.0:
-			_draw_health(center + Vector2(0, t * 0.42), block.health, t * 0.12, t * 0.64)
-	if block.crown:
-		_draw_crown(center - Vector2(0, t * 0.48), t * 0.17)
+	if troops:
+		_draw_group(pos, block.owner.lerp(DARK, 0.25))
+	elif block.crown:
+		_draw_crown(self, center - Vector2(0, t * 0.48), t * 0.17)
 
 func _draw_name(center: Vector2, text: String) -> void:
 	var font_size := roundi(tile_size * 0.17)

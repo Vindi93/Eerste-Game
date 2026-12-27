@@ -187,7 +187,7 @@ value = 10.0
 [node name="VillaLabel" type="Label" parent="NewGame"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "New troops per villa each turn: 1"
+text = "New troops per home base each turn: 1"
 
 [node name="VillaSlider" type="HSlider" parent="NewGame"]
 layout_mode = 2

@@ -59,14 +59,14 @@ func _fill() -> void:
 	_add_text(box, "Choose your gang when you start a new game. You also choose how many rivals you face, up to all %d other gangs. With many rivals the map grows along, so everyone has room. Who they are is picked at random. Each gang has its own strengths and weaknesses, and they count for rivals too." % (GangType.INFO.size() - 1))
 	for type in GangType.INFO:
 		var color: Color = GangType.INFO[type].color
-		_add_row(box, _make_tile({"owner": color, "home": true, "building": Building.VILLA}), "%s. Strong: %s. Weak: %s." % [
+		_add_row(box, _make_tile({"owner": color, "home": type, "building": Building.VILLA}), "%s. Strong: %s. Weak: %s." % [
 			GangType.title(type), _in_one_line(GangType.strengths(type)), _in_one_line(GangType.weaknesses(type))])
 	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the list of gangs on the map.")
 
 	box = _add_section("Your turn")
 	_add_text(box, "The gangs take turns. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
-	_add_point(box, "Every villa you own brings you money and new troops, also a villa you captured.")
+	_add_point(box, "Every home base you own brings you money and new troops, also one you captured.")
 	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")
 	_add_text(box, "Then move and attack as much as you like. Each troop can move once per turn, up to 2 blocks inside your own territory. Tap End turn when you are done.")
 	_add_text(box, "Rival gangs make %d moves per turn, and one more for every %d members, up to %d. So the bigger they get, the faster they come for you." % [
@@ -76,9 +76,9 @@ func _fill() -> void:
 	_add_text(box, "Pinch with two fingers to zoom in or out, and drag to move the map. With a mouse, use the wheel to zoom.")
 	_add_row(box, _make_tile({"look": 3}), "The map is a city. Every tile is a city block. A block without the color of a gang has no owner yet.")
 	_add_row(box, _make_tile({"bridge": true}, true), "The city is an island, and nobody can cross the water on foot. In most cities a river runs through the middle, and a bridge is the only way to the other side. You can own and guard a bridge like any other block.")
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The number is how many troops stand there.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The mugshot is the leader of the group that stands there: the highest in rank. The number is how many troops there are.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "2", "home": true, "building": Building.VILLA}), "A villa on a dark sign is a gang's own villa, where it started. If another gang takes it, the sign turns white and its money and new troops go to that gang.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "home": GangType.MAFIA, "parts": ["wall", "office"], "building": Building.VILLA}), "A home base is where a gang started. On the map it is %d by %d blocks big. The sign shows whose base it was, and the color of the sign who owns it now." % [HomeBase.SIZE, HomeBase.SIZE])
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
@@ -89,15 +89,20 @@ func _fill() -> void:
 	_add_text(box, "A white circle with a picture is a building:")
 	for type in Building.in_city():
 		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
-	_add_text(box, "Every gang starts with one villa. Each villa earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy villa and you get its money and troops as well as your own, while your enemy gets none.")
+	_add_text(box, "Every gang starts with a home base. It earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy base and you get its money and troops as well as your own, while your enemy gets none. Right next to a home base there are only houses and parks.")
 	_add_text(box, "A city has only one harbor and one casino. The harbor is always by the water and earns the same every turn. The casino is near the center and depends on luck: most nights are normal, some are bad, and about 1 in %d is a jackpot." % roundi(1 / Building.CASINO_NIGHTS[-1][0]))
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed, defense or agility, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
 	_add_text(box, "At the nightclub, people get noticed. Whoever arrived first gains 1 aura per turn, or 2 with a charisma of %d or more. An upgrade makes room for more people and raises the limit: %d, %d or %d aura. More than that must be earned in battle." % ([GangMember.HIGH_CHARISMA] + Building.CLUB_MAX_AURA))
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
 
+	box = _add_section("Building up your home base")
+	_add_text(box, "A home base starts small and has no levels. Instead you add parts to it, in any order you like, and each part does something of its own. Tap your base and then Money to see what you can build. Every gang has its own base.")
+	_add_text(box, "It starts with $%d per turn, and its defenders take %d%% less damage. Parts can bring money, protection, troops, healing, training or discounts." % [HomeBase.START_INCOME, roundi(HomeBase.START_COVER * 100)])
+	_add_text(box, "The parts stay when another gang takes the base, and the new owner can build more of them.")
+
 	box = _add_section("Upgrading buildings")
-	_add_text(box, "Every building has %d levels. Tap a building you own and then Money to see what the next level does and what it costs. Your other buildings are listed below it." % Building.MAX_LEVEL)
-	for type in Building.INFO.keys().filter(func(t): return not Building.is_neutral(t)):
+	_add_text(box, "Every other building has %d levels. Tap a building you own and then Money to see what the next level does and what it costs. Your other buildings are listed below it." % Building.MAX_LEVEL)
+	for type in Building.INFO.keys().filter(func(t): return Building.INFO[t].has("costs")):
 		var costs: Array = Building.INFO[type].costs
 		_add_row(box, _make_tile({"building": type, "level": Building.MAX_LEVEL}), "%s: $%d for level 2, $%d for level 3. At level 3: %s" % [
 			Building.title(type), costs[0], costs[1], Building.description(type, Building.MAX_LEVEL)])
@@ -110,10 +115,10 @@ func _fill() -> void:
 	_add_text(box, "If the hospital is attacked, the patients are lying in their beds. Those with at least %d%% health get up and fight. The others stay in bed, until someone hits them. If the hospital falls, all patients die with it, so guard it well. It cannot bring back the dead." % roundi(Battle.PATIENT_FIGHTS_FROM * 100))
 
 	box = _add_section("Money")
-	_add_text(box, "Your money is always at the top right, also during fights, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs also save up to upgrade their buildings, and spend extra on troops and weapons when a villa is in danger.")
-	_add_point(box, "Recruit troops. Each one costs $%d, plus $%d for every member your gang already has. They arrive at your villa and can move next turn. Without a villa you cannot recruit, but a captured one works too." % [MapController.RECRUIT_PRICE, MapController.RECRUIT_PRICE_PER_MEMBER])
+	_add_text(box, "Your money is always at the top right, also during fights, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs also save up to upgrade their buildings, and spend extra on troops and weapons when their home base is in danger.")
+	_add_point(box, "Recruit troops. Each one costs $%d, plus $%d for every member your gang already has. They arrive at your home base and can move next turn. Without a home base you cannot recruit, but a captured one works too." % [MapController.RECRUIT_PRICE, MapController.RECRUIT_PRICE_PER_MEMBER])
 	_add_point(box, "Buy melee weapons for your troops.")
-	_add_point(box, "Upgrade the buildings you own.")
+	_add_point(box, "Upgrade the buildings you own, and add parts to your home base.")
 
 	box = _add_section("Melee weapons")
 	_add_text(box, "Tap Troops and then Buy weapon. Everyone can carry one weapon. For a better one you only pay the difference. If the owner falls, the weapon is lost.")
@@ -135,9 +140,9 @@ func _fill() -> void:
 	_add_text(box, "A single tile can also fall to you. Every tile has 8 tiles around it, counting the corners. If nobody owns a tile and one gang has %d or more of the tiles around it, that gang gets it. This can set off a chain, because each new tile counts for the next one." % MapController.SURROUND_MIN)
 
 	box = _add_section("Territory that is cut off")
-	_add_text(box, "Keep your territory connected to your villa. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then, unless another gang has it closed off. In that case it goes to them.")
-	_add_text(box, "One troop anywhere in that part is enough to keep all of it. Patients in a hospital do not count. They flee to your villa while still wounded, or to your other troops if you lost your villa.")
-	_add_text(box, "Bridges and narrow streets are the weak spots. Tap an empty tile of your own, and the card warns you if you would lose more than that tile. If you lost your own villa, a villa you captured counts, or else the part with most of your troops.")
+	_add_text(box, "Keep your territory connected to your home base. If a part is cut off from the rest and none of your troops are in it, you lose that whole part at once, with its buildings. Nobody owns it then, unless another gang has it closed off. In that case it goes to them.")
+	_add_text(box, "One troop anywhere in that part is enough to keep all of it. Patients in a hospital do not count. They flee to your home base while still wounded, or to your other troops if you lost it.")
+	_add_text(box, "Bridges and narrow streets are the weak spots. Tap an empty tile of your own, and the card warns you if you would lose more than that tile. If you lost your own base, one you captured counts, or else the part with most of your troops.")
 	_add_text(box, "The same goes for your rivals, so look for a tile that splits their territory.")
 
 	box = _add_section("Battles")
@@ -165,14 +170,14 @@ func _fill() -> void:
 		_add_point(box, "Choose the size: 1v1, 3v3, 5v5, 9v9 or 20v20. Both sides send the same number, with at least %d%% health. They fight with bare fists in a cage." % roundi(FightClub.FIT * 100))
 		_add_point(box, "Choose when it ends. Until %d%% health means nobody dies: whoever drops that low is out. To the death means that whoever falls is gone for good. You decide this for every fight you are in, also when another gang challenges you." % roundi(FightClub.KNOCKOUT * 100))
 		_add_point(box, "Choose the stake: money, a building from each side, or a truce. After a truce the loser cannot attack the winner for %d turns, unless the winner attacks first." % FightClub.TRUCE_TURNS)
-		_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a villa." % FightClub.LEADER_MONEY[-1])
+		_add_point(box, "A 1v1 can be for leaders only: Capos, Underbosses and Dons. They fight for up to $%d, or even a home base." % FightClub.LEADER_MONEY[-1])
 		_add_point(box, "Winners who are still standing gain %d aura, or %d in a fight between leaders. Everyone on the losing side loses %d aura, or %d in a fight between leaders. A fight until %d%% health gives half the experience of a fight to the death." % [FightClub.WIN_AURA, FightClub.LEADER_AURA, FightClub.LOSE_AURA, FightClub.LEADER_LOSE_AURA, roundi(FightClub.KNOCKOUT * 100)])
-		_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their villa is in danger." % FightClub.AI_CAREFUL_UNTIL)
+		_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their base is in danger." % FightClub.AI_CAREFUL_UNTIL)
 		_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
 	box = _add_section("Arenas and objects")
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders hang around the place, some alone and some in groups, and need a moment to notice. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
-	_add_text(box, "Attackers cannot all get through the door at once. They come in one or two at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time. Only in a villa do the defenders see you coming: they stand ready in rows and hold their ground while the first attackers come in.")
+	_add_text(box, "Attackers cannot all get through the door at once. They come in one or two at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time. Only in a home base do the defenders see you coming: they stand ready in rows and hold their ground while the first attackers come in.")
 	_add_text(box, "In every fight the highest ranks start at the back. A Don with others by his side never starts in the front row.")
 	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group.")
 	_add_text(box, "On any other block you fight in the street, between parked cars, bike racks, lamp posts and piles of trash. No two streets look the same. The defenders stand together on the road. The attackers arrive all together from the left or the right, along the road or one of the sidewalks. A bigger gang splits up and uses two or all three of them at once.")
@@ -216,7 +221,7 @@ func _fill() -> void:
 	_add_point(box, "In battle, friends close by hit %d%% harder for every point of aura. Only the strongest aura close by counts." % roundi(Unit.AURA_DAMAGE * 100))
 	_add_point(box, "Charisma decides how far that aura reaches. With %d charisma it reaches %d%% further than with the average of %d." % [
 		talker.charisma, roundi((talker.aura_reach() / rookie.aura_reach() - 1) * 100), rookie.charisma])
-	_add_point(box, "Charisma also attracts recruits. Every point above %d of the best talker at your villa makes new troops %d%% cheaper, up to %d%%." % [
+	_add_point(box, "Charisma also attracts recruits. Every point above %d of the best talker at your home base makes new troops %d%% cheaper, up to %d%%." % [
 		GangMember.AVERAGE_CHARISMA, roundi(GangMember.RECRUIT_DISCOUNT * 100), roundi(GangMember.MAX_RECRUIT_DISCOUNT * 100)])
 	_add_text(box, "With enough aura, people get a reputation. Enemies are impressed and hit them softer:")
 	for step in GangMember.REPUTATIONS:
