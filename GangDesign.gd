@@ -37,8 +37,7 @@ func dons() -> Array[Dictionary]:
 func base_name() -> String:
 	return "home base"
 
-## Wat je aan de thuisbasis kunt bouwen, in de volgorde waarin het op elkaar wordt getekend, van achter
-## naar voor. Elk onderdeel kan één keer en in elke volgorde. Voorbeeld:
+## Wat je aan de thuisbasis kunt bouwen. Elk onderdeel kan één keer en in elke volgorde. Voorbeeld:
 ## {"id": "workshop", "name": "Workshop", "cost": 300, "weapon_discount": 0.15}
 ## id = staat in opgeslagen spellen en in base.json, dus niet meer veranderen
 ## cost = de gewone prijs. "upgrade_cost" uit GangType telt daar nog overheen.
