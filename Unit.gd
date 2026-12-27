@@ -78,6 +78,10 @@ const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de m
 const GET_UP_TIME := 0.25
 const BED_LAST := 250.0           # zoveel verder loopt iemand voor een vijand die staat dan voor een in bed
 const MOST_BED_SCALE := 1.1       # een grotere past niet op het bed
+# Heuvels en kuilen, zie Furniture.TERRAIN
+const HIGH_GROUND := 0.15         # zoveel harder slaat wie hoger staat dan zijn vijand...
+const HIGHER := 8.0               # ...als dat minstens zoveel scheelt
+const CLIMB_SPEED := 260.0
 const ENTER_SPEED := 200.0        # iedereen komt even snel binnen, anders lopen ze door elkaar
 
 var number := 0                   # vast nummer binnen dit gevecht, voor de opname
@@ -89,6 +93,7 @@ var target: Unit = null
 var pursuers := 0                 # hoeveel vijanden op deze eenheid afgaan
 var flank := Vector2.INF          # hierlangs loopt hij om de vijanden heen, INF = er recht op af
 var backup := 0                   # hoeveel vrienden er vlak bij hem staan
+var height := 0.0                 # hoeveel hoger (of lager) dan de gewone vloer hij nu staat, op het scherm
 var inside := true                # nog buiten voor de deur of buiten beeld doet iemand niet mee
 
 var in_bed := false               # een patiënt die nog ligt, zie Battle.PATIENT_FIGHTS_FROM
@@ -134,9 +139,10 @@ var _squeeze_left := 0.0
 var is_alive: bool:
 	get: return member.health > battle.limit_of(member)
 
-@onready var figure: Figure = $Figure
-@onready var name_label: Label = $Name
-@onready var hp_bar: ColorRect = $HpBar
+@onready var body: Node2D = $Body   # alles wat er te zien is, schuift mee met de hoogte van de grond
+@onready var figure: Figure = $Body/Figure
+@onready var name_label: Label = $Body/Name
+@onready var hp_bar: ColorRect = $Body/HpBar
 
 func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	member = m
@@ -148,8 +154,8 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	figure.guard = true
 	figure.look_towards(battle.screen.x / 2 - position.x)
 	_size_figure()
-	add_child(_flame)
-	move_child(_flame, 0)   # achter het figuurtje
+	body.add_child(_flame)
+	body.move_child(_flame, 0)   # achter het figuurtje
 	name_label.draw.connect(_draw_star)
 	hp_bar.draw.connect(_draw_level)
 	_think_wait = randf() * THINK_TIME   # niet iedereen denkt in dezelfde frame na
@@ -208,6 +214,7 @@ func step(delta: float) -> void:
 		figure.look_towards(move.x)
 	position = battle.step(position, position + (move + _push() + _knock) * delta)
 	_knock = _knock.move_toward(Vector2.ZERO, KNOCK_BRAKE * delta)
+	follow_ground(delta)
 	if battle.room:
 		_notice_stuck(delta)
 
@@ -228,6 +235,18 @@ func _notice_stuck(delta: float) -> void:
 ## De plek op de vloer waar deze eenheid staat
 func feet() -> Vector2:
 	return position + Vector2(0, Figure.FEET * scale.y)
+
+## Waar zijn voeten op het scherm te zien zijn. Op een heuvel is dat hoger dan feet().
+func shown_feet() -> Vector2:
+	return feet() - Vector2(0, height)
+
+## Klimt of zakt mee met de grond onder zijn voeten
+func follow_ground(delta: float) -> void:
+	var ground := battle.height_at(feet())
+	if height == ground:
+		return
+	height = move_toward(height, ground, CLIMB_SPEED * scale.y * delta)
+	body.position.y = -height / scale.y
 
 # ---------- Begin in een gebouw ----------
 
@@ -588,9 +607,9 @@ func _choose_move(delta: float) -> Vector2:
 		return _walk_to(flank)
 	return _walk_to(target._reach_spot())
 
-## De kant op waar het veilig is. Op straat gaat een aanvaller terug naar waar hij vandaan kwam.
+## De kant op waar het veilig is. Buiten gaat een aanvaller terug naar waar hij vandaan kwam.
 func _way_back() -> Vector2:
-	return -_way_in if battle.room and battle.room.is_street else battle.home_direction(gang)
+	return -_way_in if battle.room and battle.room.is_outside else battle.home_direction(gang)
 
 ## Zoekt een opening, en blijft intussen in beweging
 func _careful_move(delta: float) -> Vector2:
@@ -717,6 +736,8 @@ func _damage_dealt(enemy: Unit) -> float:
 		factor *= Perk.OPPORTUNIST_DAMAGE
 	# Wraak en rage tellen niet bij elkaar op, alleen de sterkste geldt
 	factor *= 1.0 + maxf(battle.revenge(gang) if _revenge_left > 0 else 0.0, _rage_bonus(RAGE_DAMAGE))
+	if height - enemy.height > HIGHER * scale.y:
+		factor *= 1.0 + HIGH_GROUND
 	if battle.is_holding(gang):
 		factor *= clampf(1.0 + (member.loyalty - 10) * LOYALTY_DAMAGE, 0.7, 1.4)
 	return factor
@@ -842,7 +863,7 @@ func show_text(text: String, color: Color, font_size: int) -> void:
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 6)
-	add_child(label)
+	body.add_child(label)
 	var tween := label.create_tween()
 	tween.set_speed_scale(1.0 / sqrt(Engine.time_scale))   # versneld blijft de tekst iets langer leesbaar
 	tween.tween_property(label, "position:y", -141.0, 1.4)
@@ -946,12 +967,12 @@ func _fall_down() -> void:
 		battle.cage.excite()
 	name_label.hide()
 	hp_bar.hide()
-	$HpBack.hide()
+	$Body/HpBack.hide()
 	if battle.knockout > 0:
 		return   # knock-out: blijft op de mat liggen
 	if battle.skipped:
 		return   # wordt samen met het gevecht opgeruimd
-	battle.blood.pool(feet() + figure.fallen_middle() * scale)
+	battle.blood.pool(shown_feet() + figure.fallen_middle() * scale)
 	var tween := create_tween()
 	tween.tween_interval(1.4)
 	tween.tween_property(self, "modulate:a", 0.0, 0.4)
@@ -994,7 +1015,7 @@ func show_health(health: int) -> void:
 func show_blood(direction: Vector2, part: float) -> void:
 	battle.note(BattleRecording.Event.BLEED, [number, direction, part])
 	if not battle.skipped:
-		battle.blood.splash(feet(), direction, part)
+		battle.blood.splash(shown_feet(), direction, part)
 
 ## Er kwam een level of aura bij
 func show_growth() -> void:

@@ -10,6 +10,8 @@ const STREET := Color("8f89ab")
 # muur, stippen op de muur, plint, vloer
 const STYLES := {
 	"": [Color("4a3f63"), Color("5b4e78"), Color("c9c4dd"), STREET],
+	Outside.PARK: [Color("3f6b52"), Color("4a7a5e"), Color("8d88a0"), Color("7fae66")],
+	Building.PLOT: [Color("a8794a"), Color("b58655"), Color("6e5236"), Color("b08c62")],
 	Building.VILLA: [Color("6b2f3f"), Color("7c3b4c"), Color("e6cf9a"), Color("cfc3b4")],
 	Building.GYM: [Color("3f4a5c"), Color("4c596e"), Color("f0b53a"), Color("878d99")],
 	Building.HOSPITAL: [Color("4f8f8b"), Color("5f9f9b"), Color("e8f4f2"), Color("bcd3d1")],
@@ -30,11 +32,12 @@ const FRONT_WALL := 34.0   # hoogte van de muur onderaan, met de ingang erin
 # De tekeningen voor Style.GRITTY: een muur en een vloer per plek
 const PICTURES := "res://gritty/arena/%s_%s.webp"
 const PICTURE_SCALE := 1 / 1.5
+const PATH_EDGE := 0.12   # zo ver steekt de rand van het pad in het park uit, als deel van het pad
 
 var _size: Vector2
 var _wall_height: float
 var _front: float   # waar de vloer aan de voorkant ophoudt
-var road: Rect2   # alleen op straat, zie Street
+var road: Rect2   # alleen buiten, zie Outside
 var _place: String
 var _floor_top: float
 var _pen := Pen.new()
@@ -51,6 +54,8 @@ func _init(size: Vector2, wall_height: float, front: float, place := "") -> void
 		for part in ["wall", "floor"]:
 			_pictures[part] = load(PICTURES % ["street" if place == "" else place, part])
 		_pictures.sidewalk = load("res://gritty/arena/sidewalk.webp")
+		if place == Outside.PARK:
+			_pictures.path = load("res://gritty/arena/park_path.webp")
 
 func _draw() -> void:
 	_pen.clear()
@@ -70,6 +75,8 @@ func _draw() -> void:
 		Building.FIGHT_CLUB: _checker(96, Color("443d4e"))
 		Building.HARBOR: _draw_quay()
 		Building.CASINO: _draw_casino_carpet()
+		Outside.PARK: _draw_lawn()
+		Building.PLOT: _draw_dirt()
 		_: _draw_street()
 
 	_pen.draw_rect(Rect2(0, 0, _size.x, _wall_height), style[0])
@@ -79,13 +86,15 @@ func _draw() -> void:
 		for x in range(8 * (row % 2), int(_size.x) + 8, 16):
 			_pen.draw_circle(Vector2(x, y), 6.0 * (1.0 - y / _wall_height), style[1])
 		row += 1
-	if _place == "":
-		_draw_house_fronts()
+	match _place:
+		Outside.STREET: _draw_house_fronts()
+		Outside.PARK: _draw_park_fence()
+		Building.PLOT: _draw_hoarding()
 	_pen.draw_rect(Rect2(0, _wall_height, _size.x, CURB_HEIGHT), style[2])
 	_pen.draw_rect(Rect2(0, _wall_height - 4, _size.x, 5), Figure.INK)
 	_pen.draw_rect(Rect2(0, _wall_height + 20, _size.x, 4), Figure.INK)
 
-	if _place not in ["", Building.FIGHT_CLUB]:
+	if _has_entrance():
 		_draw_entrance(style)
 
 	# De inrichting staat links en rechts tegen de muur, zodat de titel leesbaar blijft
@@ -108,22 +117,32 @@ func _draw() -> void:
 	_pen.draw_set_transform(Vector2.ZERO)
 	_pen.flush(self)
 
+## Of er aan de voorkant een muur met een deur is
+func _has_entrance() -> bool:
+	return _place not in Outside.PLACES and _place != Building.FIGHT_CLUB
+
 # ---------- Ruwe stijl ----------
 
 func _draw_gritty() -> void:
 	draw_rect(Rect2(Vector2.ZERO, _size), Color("17181d"))
 	_repeat(_pictures.floor, _floor_top, _size.y)
-	if _place == "":
-		_draw_gritty_street()
-	_repeat(_pictures.wall, 0, _floor_top, _place != "")   # op de gevels staat tekst
-	if _place not in ["", Building.FIGHT_CLUB]:
+	match _place:
+		Outside.STREET: _draw_gritty_street()
+		Outside.PARK:   # de randen van het pad steken een stukje over het gras
+			var edge := road.size.y * PATH_EDGE
+			_repeat(_pictures.path, road.position.y - edge, road.end.y + edge, true, true)
+	if _place != Outside.STREET:
+		_light_lamps()
+	_repeat(_pictures.wall, 0, _floor_top, _place not in [Outside.STREET, Building.PLOT])   # daar staat tekst op
+	if _has_entrance():
 		_draw_gritty_entrance()
 
 ## Zet een tekening zo vaak naast elkaar tot het scherm vol is, met mirror om en om in spiegelbeeld. De
-## middelste staat in het midden. Is de hoogte groter dan de tekening, dan rekt die uit.
-func _repeat(picture: Texture2D, top: float, bottom: float, mirror := true) -> void:
+## middelste staat in het midden. Is de hoogte groter dan de tekening, dan rekt die uit. Is de hoogte
+## kleiner, dan valt de onderkant weg, of met whole krimpt de tekening.
+func _repeat(picture: Texture2D, top: float, bottom: float, mirror := true, whole := false) -> void:
 	var size := picture.get_size() * PICTURE_SCALE
-	var height := minf(bottom - top, size.y)
+	var height := size.y if whole else minf(bottom - top, size.y)
 	var source := Rect2(0, 0, picture.get_width(), height / PICTURE_SCALE)
 	var beside := ceili((_size.x - size.x) / 2 / size.x)
 	for i in range(-beside, beside + 1):
@@ -141,6 +160,9 @@ func _draw_gritty_street() -> void:
 		draw_rect(Rect2(0, y - 4, _size.x, 2), Color("9a9da8"))
 	for x in range(20, int(_size.x), 120):   # middenlijn
 		draw_rect(Rect2(x, road.get_center().y - 5, 64, 10), Color("8d897a", 0.8))
+	_light_lamps()
+
+func _light_lamps() -> void:
 	for lamp in lamps:
 		_glow(lamp, Vector2(150, 74), Color("ffb45c", 0.34))
 
@@ -254,6 +276,54 @@ func _draw_street() -> void:
 	_pen.draw_set_transform(Vector2.ZERO)
 	for x in [-10, 0, 10]:
 		_pen.draw_line(lid + Vector2(x, -5), lid + Vector2(x, 5), Figure.INK, 3)
+
+## Gras met een pad erdoor
+func _draw_lawn() -> void:
+	var grass: Color = STYLES[_place][3]
+	for i in range(int(_size.x * _size.y / 5000)):   # pollen, steeds op dezelfde plek
+		var place := Vector2(fmod(i * 137.5, _size.x), _floor_top + fmod(i * 89.3 + i * i * 0.7, _size.y - _floor_top))
+		for x in [-4, 0, 4]:
+			_pen.draw_line(place, place + Vector2(x, -9), grass.darkened(0.18), 2)
+	_pen.draw_rect(road.grow_individual(0, 5, 0, 5), Color("8f7c5c"))
+	_pen.draw_rect(road, Color("d3bd92"))
+	for i in range(int(_size.x / 16)):
+		_pen.draw_circle(Vector2(fmod(i * 97.0, _size.x), road.position.y + 6 + fmod(i * 61.0, road.size.y - 12)), 2 + i % 2, Color("b39c72"))
+
+## Omgewoelde grond met bandensporen
+func _draw_dirt() -> void:
+	var dirt: Color = STYLES[_place][3]
+	for i in range(int(_size.x * _size.y / 9000)):
+		var place := Vector2(fmod(i * 137.5, _size.x), _floor_top + fmod(i * 89.3 + i * i * 0.7, _size.y - _floor_top))
+		_pen.draw_set_transform(place, 0, Vector2(1, 0.4))
+		_pen.draw_circle(Vector2.ZERO, 6 + i % 5 * 7, dirt.darkened(0.06) if i % 3 else dirt.lightened(0.08))
+	_pen.draw_set_transform(Vector2.ZERO)
+	for part in [0.3, 0.72]:
+		var y: float = lerpf(_floor_top, _size.y, part)
+		for wheel in [0, 34]:
+			for x in range(0, int(_size.x), 16):
+				var shift := sin(x * 0.006 + part * 9) * 26
+				_pen.draw_line(Vector2(x, y + wheel + shift), Vector2(x + 9, y + wheel + shift + 5), dirt.darkened(0.25), 4)
+
+## Een hek met de bomen van het park erachter
+func _draw_park_fence() -> void:
+	for x in range(20, int(_size.x) + 40, 62):
+		_ball(Vector2(x, _wall_height - 34 - x % 3 * 9), 34, Color("35604a") if x % 4 else Color("3f7056"))
+	for y in [_wall_height - 52, _wall_height - 12]:
+		_pen.draw_rect(Rect2(0, y, _size.x, 4), Figure.INK)
+	for x in range(8, int(_size.x), 18):
+		_pen.draw_rect(Rect2(x, _wall_height - 60, 3.5, 60), Figure.INK)
+
+## Een schutting van planken met een bord erop
+func _draw_hoarding() -> void:
+	for x in range(0, int(_size.x), 30):
+		_pen.draw_rect(Rect2(x, 0, 2.5, _wall_height), Figure.INK)
+	for y in [18.0, _wall_height - 22]:
+		_pen.draw_line(Vector2(0, y), Vector2(_size.x, y), Color("7d5836"), 5)
+	for side: int in [-1, 1]:
+		var board := Rect2(_size.x / 2 + side * (_size.x / 2 - 80) - 46, _wall_height - 62, 92, 44)
+		_box(board, Color("e9b93a"))
+		for i in range(5):   # zwarte strepen, zoals op afzetlint
+			_pen.draw_colored_polygon([board.position + Vector2(i * 19 + 8, 0), board.position + Vector2(i * 19 + 16, 0), board.position + Vector2(i * 19 + 8, 44), board.position + Vector2(i * 19, 44)], Figure.INK)
 
 ## Gevels in rustige kleuren, want de titel staat ervoor
 func _draw_house_fronts() -> void:

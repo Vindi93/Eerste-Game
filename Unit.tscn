@@ -6,10 +6,12 @@
 [node name="Unit" type="Node2D" unique_id=1750605721]
 script = ExtResource("1_btf8p")
 
-[node name="Figure" type="Node2D" parent="."]
+[node name="Body" type="Node2D" parent="."]
+
+[node name="Figure" type="Node2D" parent="Body"]
 script = ExtResource("2_figure")
 
-[node name="HpBack" type="ColorRect" parent="."]
+[node name="HpBack" type="ColorRect" parent="Body"]
 offset_left = -23.0
 offset_top = 34.0
 offset_right = 23.0
@@ -17,14 +19,14 @@ offset_bottom = 40.0
 mouse_filter = 2
 color = Color(0, 0, 0, 1)
 
-[node name="HpBar" type="ColorRect" parent="."]
+[node name="HpBar" type="ColorRect" parent="Body"]
 offset_left = -22.0
 offset_top = 35.0
 offset_right = 22.0
 offset_bottom = 39.0
 mouse_filter = 2
 
-[node name="Name" type="Label" parent="."]
+[node name="Name" type="Label" parent="Body"]
 offset_left = -40.0
 offset_top = 38.0
 offset_right = 40.0

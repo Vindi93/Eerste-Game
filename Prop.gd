@@ -37,11 +37,16 @@ const INFO := {
 	"crowbar": {"name": "Crowbar", "strength": 9, "hits": 6},
 	"chips": {"name": "Poker chips", "throw": 10},
 	"pipe": {"name": "Pipe", "strength": 7, "hits": 6},
+	"iron_bar": {"name": "Iron bar", "strength": 10, "hits": 8},
+	"shovel": {"name": "Shovel", "strength": 9, "hits": 4, "shards": WOOD, "leaves": ["sharp_stick", 0.5]},
+	"branch": {"name": "Branch", "strength": 6, "hits": 3, "shards": WOOD, "leaves": ["sharp_stick", 0.5]},
 }
 
-# Wat er waar op de vloer ligt. "" = gewone straat
+# Wat er waar op de vloer ligt. Zie Outside voor de plekken buiten.
 const PLACES := {
-	"": ["stone", "bottle", "brick", "pipe"],
+	Outside.STREET: ["stone", "bottle", "brick", "pipe"],
+	Outside.PARK: ["branch", "stone", "bottle", "can"],
+	Building.PLOT: ["iron_bar", "brick", "stone", "shovel", "pipe"],
 	Building.VILLA: ["vase", "golf_club", "glass"],
 	Building.GYM: ["plate", "barbell"],
 	Building.HOSPITAL: ["medicine", "drip_stand"],
@@ -63,6 +68,11 @@ var hits_left := 0
 var claimed_by: Unit = null   # wie ernaar op weg is
 var home: Furniture = null    # het meubel waar het nog op staat, of dat het zelf is
 var spot := 0.0               # waar op dat meubel
+var lift := 0.0:              # zoveel hoger is de grond eronder, in de schaal van het voorwerp
+	set(value):
+		if value != lift:
+			lift = value
+			queue_redraw()
 var number := 0               # vast nummer binnen dit gevecht, voor de opname
 
 func _init(prop_type: String) -> void:
@@ -70,6 +80,7 @@ func _init(prop_type: String) -> void:
 	hits_left = INFO[type].get("hits", 1)
 
 func _draw() -> void:
+	draw_set_transform(Vector2(0, -lift))
 	if Style.is_gritty():
 		GrittyLook.draw_prop(self, type)
 		return
@@ -170,6 +181,16 @@ static func draw_prop(pen: Pen, prop_type: String) -> void:
 				pen.draw_arc(Vector2(3 + i * 5, i % 2 * 3 - 1.5), 3, 0, TAU, 12, Color.WHITE, 1.4)
 		"brick":
 			_box(pen, Rect2(-2, -4, 14, 8), Color("b5533c"))
+		"iron_bar":
+			_bar(pen, -7, 29, 3, Color("8a5a45"))
+			for x in range(-4, 28, 4):   # ribbels van betonijzer
+				pen.draw_line(Vector2(x, 1.5), Vector2(x + 1.5, -1.5), Figure.INK, 1)
+		"shovel":
+			_bar(pen, -6, 18, 2.6, WOOD)
+			_box(pen, Rect2(-8, -4, 3, 8), WOOD)
+			_shape(pen, [Vector2(17, -5.5), Vector2(25, -5.5), Vector2(30, 0), Vector2(25, 5.5), Vector2(17, 5.5)], METAL)
+		"branch":
+			_shape(pen, [Vector2(-5, -2), Vector2(9, -2.5), Vector2(14, -8), Vector2(16, -7), Vector2(13, -2), Vector2(28, 0), Vector2(12, 2.5), Vector2(-5, 2)], WOOD.darkened(0.2))
 		"pipe":
 			_bar(pen, -5, 24, 4, Color("8d97a5"))
 			_box(pen, Rect2(21, -4, 4, 8), Color("8d97a5"))

@@ -91,9 +91,9 @@ func _spawn_in_cage(_gang: Gang, _members: Array[GangMember], is_attacker: bool)
 				spots.append(spot)
 	_spawn_in_corners(spots, cage.rect)
 
-func _spawn_on_street(street: Street) -> void:
+func _spawn_outside(field: Outside) -> void:
 	if _raid:
-		super(street)
+		super(field)
 	else:
 		_spawn_in_corners(room.free_spots(), room.floor_rect)
 

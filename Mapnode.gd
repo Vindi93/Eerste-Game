@@ -14,6 +14,7 @@ extends Resource
 @export var look := -1              # welk ontwerp van BuildingArt, -1 = de kaart wisselt ze af (oude spellen)
 @export var wide := false            # een thuisbasis van HomeBase.SIZE bij HomeBase.SIZE blokken, met position linksboven
 @export var is_bridge := false       # een brug over de rivier, hier komt nooit een gebouw
+@export var is_park := false         # een blok met een park in plaats van huizen, zie MapController._mark_parks
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
 @export var home: Gang               # de bende die hier haar thuisbasis heeft, ook als een ander die nu bezit
 @export var parts: Array[String] = []   # welke onderdelen er aan de thuisbasis zijn gebouwd, zie HomeBase

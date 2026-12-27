@@ -398,6 +398,7 @@ func _populate_city() -> void:
 		_give_start_ranks(crew)
 		base_node.add_troops(crew)
 
+	_mark_parks()
 	_refresh_all_tiles()
 
 ## Met welke Don deze bende begint. De speler krijgt de eerste, de computer wisselt af.
@@ -674,6 +675,7 @@ func _load_game(data: Dictionary) -> void:
 	if int(data.version) < 5:
 		_add_missing_heirs()
 	_add_missing_faces()
+	_mark_parks()
 	randomize()
 
 	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
@@ -1785,7 +1787,7 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 		defender: home_rules.battle_perks(defender, target, false, fighters.size(), attacker_troops.size()),
 	}
 	home_rules.shoot_at(attacker_troops, target)
-	battle.start_battle(attacker, defender, attacker_troops, fighters, _cover_at(target), Building.arena(target.building), patients)
+	battle.start_battle(attacker, defender, attacker_troops, fighters, _cover_at(target), Building.arena(target), patients)
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
 	var result = await battle.battle_finished
@@ -2525,11 +2527,21 @@ func _refresh_all_tiles() -> void:
 	entries.assign(gangs.map(_stats_of))
 	gang_bar.show_gangs(entries, current_gang_index)
 
+## Het getal dat bepaalt welke huizen er op dit blok staan, of welk park, zie CityMap
+func _look_of(pos: Vector2i) -> int:
+	var look := absi(hash([city_seed, pos.x, pos.y]))
+	if nodes[pos].building == "" and nodes[_cells.get(pos + Vector2i.UP, pos)].is_home:
+		look -= look % CityMap.PARK_EVERY   # een park, want hoge huizen zouden de ingang verbergen
+	return look
+
+## Onthoudt welke blokken op de kaart een park zijn, daar vechten ze ook in het park
+func _mark_parks() -> void:
+	for node: MapNode in nodes.values():
+		node.is_park = node.building == "" and not node.is_bridge and CityMap.is_park(_look_of(node.position))
+
 func _update_tile_visual(pos: Vector2i) -> void:
 	var node: MapNode = nodes[pos]
-	var look := absi(hash([city_seed, pos.x, pos.y]))
-	if node.building == "" and nodes[_cells.get(pos + Vector2i.UP, pos)].is_home:
-		look -= look % CityMap.PARK_EVERY   # een park, want hoge huizen zouden de ingang verbergen
+	var look := _look_of(pos)
 	var text := str(node.troop_count) if node.troop_count > 0 else ""
 	if node.owner == current_gang and current_gang.is_player and node.unmoved_count > 0 and node.unmoved_count < node.troop_count:
 		text = "%d/%d" % [node.unmoved_count, node.troop_count]
