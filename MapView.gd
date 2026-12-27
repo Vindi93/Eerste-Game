@@ -4,7 +4,7 @@ extends Control
 ## Het venster waardoor je de kaart ziet. Knijpen met twee vingers of het muiswiel zoomt,
 ## slepen verschuift de kaart en tikken geeft het aangetikte blok door.
 
-signal tapped(pos: Vector2i)
+signal tapped(pos: Vector2i, spot: Vector2)   # spot is de precieze plek, gemeten in blokken
 signal tapped_water
 
 const MAX_ZOOM := 3.0
@@ -125,9 +125,10 @@ func _release(finger: int, canceled: bool) -> void:
 		return
 	_sharpen()
 	if _is_tap and not canceled:
-		var pos := Vector2i(((_center + (_pressed_at - size / 2) / zoom) / _tile).floor())
+		var spot := (_center + (_pressed_at - size / 2) / zoom) / _tile
+		var pos := Vector2i(spot.floor())
 		if city_map.has_block(pos):
-			tapped.emit(city_map.place_of(pos))
+			tapped.emit(city_map.place_of(pos), spot)
 		else:
 			tapped_water.emit()
 	_is_tap = false

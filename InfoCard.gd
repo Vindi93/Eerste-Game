@@ -4,6 +4,8 @@ extends Panel
 ## Het kaartje dat verschijnt als je iets op de kaart aantikt, en uitlegt wat het is.
 ## Tik op het kaartje om het weg te halen.
 
+signal picture_tapped   # op het pictogram, het kaartje blijft dan staan
+
 const PICTURE := 60.0
 const PADDING := 16.0
 const TITLE_SIZE := 26
@@ -14,6 +16,7 @@ var _scale := 1.0
 var _type := ""
 var _face := []                   # het type van de bende en het gezicht, zie Mugshot. Leeg = een pictogram
 var _color := Color.TRANSPARENT   # doorzichtig = geen plaatje
+var _opens := false               # of er iets opengaat als je op het pictogram tikt
 var _labels: Array[Label] = []    # titel, eigenaar en uitleg
 
 ## Met scale maak je alles op het kaartje kleiner, behalve de breedte
@@ -38,15 +41,20 @@ func _init(width: float, scale_factor := 1.0) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		hide()
+		if _opens and _picture_rect().has_point(event.position):
+			picture_tapped.emit()
+		else:
+			hide()
 
 ## Alleen tekst, zonder plaatje
 func show_message(title: String, text: String) -> void:
 	_face = []
+	_opens = false
 	_show([title, "", text], "", Color.TRANSPARENT)
 
 ## Een plek op de kaart. Staat er een groep, dan zie je op het plaatje haar leider.
-func show_place(node: MapNode, details: String, text: String, leader: GangMember = null) -> void:
+func show_place(node: MapNode, details: String, text: String, leader: GangMember = null, opens := false) -> void:
+	_opens = opens and leader == null
 	var title := "Bridge" if node.is_bridge else "Houses" if node.building == "" else node.heading()
 	_face = [node.owner.type, Mugshot.key_of(leader, node.owner.type)] if leader else []
 	var icon := CityPlan.BRIDGE if node.is_bridge else GangType.icon(node.home.type) if node.home else node.building
@@ -77,13 +85,16 @@ func _show(texts: Array, type: String, color: Color) -> void:
 	show()
 	queue_redraw()
 
+func _picture_rect() -> Rect2:
+	return Rect2(Vector2.ONE * PADDING * _scale, Vector2.ONE * PICTURE * _scale)
+
 func _draw() -> void:
 	var cross := Vector2(size.x - 24 * _scale, 25 * _scale)
 	for way in [Vector2(7, 7), Vector2(7, -7)]:
 		draw_line(cross - way * _scale, cross + way * _scale, NOBODY, 3 * _scale, true)
 	if _color.a == 0:
 		return
-	var rect := Rect2(Vector2.ONE * PADDING * _scale, Vector2.ONE * PICTURE * _scale)
+	var rect := _picture_rect()
 	var style := StyleBoxFlat.new()
 	style.bg_color = _color
 	style.set_corner_radius_all(roundi(14 * _scale))

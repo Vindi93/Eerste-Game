@@ -36,6 +36,7 @@ const TREES := [Vector2(0.3, 0.34), Vector2(0.68, 0.3), Vector2(0.5, 0.7)]
 
 const PARK_EVERY := 7               # zoveel van de blokken met gewone huizen is een park: één op de zoveel
 const FACE_RADIUS := 0.32           # het gezicht van de leider van een groep, als deel van een blok
+const SIGN_REACH := 0.3             # zo ver van het midden van een pictogram telt een tik als erop, in blokken
 const NO_HOME := Vector2i(-1, -1)
 
 const DEFAULTS := {
@@ -97,6 +98,14 @@ func make_home(pos: Vector2i) -> void:
 ## De plek waar dit blok bij hoort: het blok zelf, of de linkerbovenhoek van een thuisbasis
 func place_of(pos: Vector2i) -> Vector2i:
 	return pos if _blocks[pos].part_of == NO_HOME else _blocks[pos].part_of
+
+## Waar het pictogram van een gebouw staat, vanaf het midden van het blok en gemeten in blokken
+func sign_offset(troops: bool) -> Vector2:
+	return Vector2(0.24, -0.22) if troops else Vector2.ZERO
+
+## Of deze plek (in blokken) op het pictogram van dit blok ligt. Met wat ruimte eromheen voor vingers.
+func is_on_sign(pos: Vector2i, spot: Vector2) -> bool:
+	return spot.distance_to(Vector2(pos) + Vector2(0.5, 0.5) + sign_offset(_blocks[pos].text != "")) <= SIGN_REACH
 
 func has_block(pos: Vector2i) -> bool:
 	return _blocks.has(pos)
@@ -285,7 +294,7 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 		_draw_emblem(pos)
 	elif block.building != "":
 		var radius: float = tile_size * 0.36
-		var place := center + (Vector2(0.24, -0.22) * tile_size if block.text != "" else Vector2.ZERO)
+		var place := center + (sign_offset(block.text != "") * tile_size)
 		if block.text != "":
 			radius *= 0.72
 		draw_circle(place, radius, Color.WHITE, true, -1, true)

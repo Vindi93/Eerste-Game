@@ -116,6 +116,9 @@ func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
 		Highlight.VIEWED:
 			_part(Part.RING, rect.grow(t * 0.2), LINE)
 
+func sign_offset(troops: bool) -> Vector2:
+	return Vector2(-0.2, -0.2) if troops else Vector2.ZERO
+
 func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var t := tile_size
 	var center := (Vector2(pos) + Vector2(0.5, 0.5)) * t
@@ -123,7 +126,7 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	if block.building == Building.VILLA:
 		_draw_emblem(pos)
 	elif block.building != "":
-		_draw_stamp(center + (Vector2(-0.2, -0.2) * t if troops else Vector2.ZERO), block, 0.62 if troops else 0.76)
+		_draw_stamp(center + sign_offset(troops) * t, block, 0.62 if troops else 0.76)
 	if not troops:
 		return
 	var by := 1.2 if block.wide else 0.72 if block.building != "" else 1.15 if block.crown else 1.0

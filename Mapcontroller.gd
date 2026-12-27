@@ -292,6 +292,7 @@ func _create_ui() -> void:
 	end_turn_button = _make_action_button("End turn", 3, _on_end_turn_pressed)
 
 	info_card = InfoCard.new(INFO_WIDTH, INFO_SCALE)
+	info_card.picture_tapped.connect(_on_card_picture_tapped)
 	add_child(info_card)
 
 	menu_button = _make_button(Color.WHITE, CityMap.INK)
@@ -1075,7 +1076,7 @@ func _update_roster_button() -> void:
 
 # ---------- Invoer van de speler ----------
 
-func _on_tile_tapped(pos: Vector2i) -> void:
+func _on_tile_tapped(pos: Vector2i, spot: Vector2) -> void:
 	if not _player_can_act() or move_ui:
 		return
 	Sound.play("tap")
@@ -1087,6 +1088,13 @@ func _on_tile_tapped(pos: Vector2i) -> void:
 		_highlight_selection()
 		_update_info()
 		fight_club.open()
+		return
+	if _is_own_plot(pos) and city_map.is_on_sign(pos, spot) and not _moves_here(pos):
+		if pos != selected_pos:
+			viewed_pos = pos
+		_highlight_selection()
+		_update_info()
+		_open_build_screen(node)
 		return
 
 	if pos == selected_pos:
@@ -1103,6 +1111,16 @@ func _on_tile_tapped(pos: Vector2i) -> void:
 		viewed_pos = pos
 	_highlight_selection()
 	_update_info()
+
+## Of een tik op het hamertje van deze plot bedoeld is om de gekozen groep ernaartoe te sturen. Dat kan
+## alleen in kaartstijlen waar het hamertje midden op het blok staat.
+func _moves_here(pos: Vector2i) -> bool:
+	return selected_pos not in [Vector2i(-1, -1), pos] and city_map.sign_offset(nodes[pos].troop_count > 0) == Vector2.ZERO \
+		and pos in _reachable(current_gang, selected_pos)
+
+func _on_card_picture_tapped() -> void:
+	if _player_can_act() and not move_ui and _is_own_plot(_tapped()):
+		_open_build_screen(nodes[_tapped()])
 
 ## Tikken naast de stad heft de selectie op en haalt het kaartje weg
 func _on_water_tapped() -> void:
@@ -1780,7 +1798,7 @@ func _building_note(node: MapNode) -> String:
 		return " ".join(lines)
 	if node.is_plot:
 		var note := "It is by the water, so a harbor is possible too." if _is_waterside(node.position) else ""
-		return note + " Tap Build to choose one." if node.owner and node.owner.is_player else note
+		return note + " Tap the hammer or Build to choose one." if node.owner and node.owner.is_player else note
 	if node.owner == null:
 		return ""
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
@@ -2404,7 +2422,7 @@ func _update_info() -> void:
 			if not behind.is_empty():
 				text = "Guard this place! If you lose it, you also lose %s." % _blocks_text(behind)
 	var leader := _highest(node.defenders()) if node.troop_count > 0 else null
-	info_card.show_place(node, _owner_text(node), text, leader)
+	info_card.show_place(node, _owner_text(node), text, leader, _is_own_plot(pos))
 	_place_info_card(pos)
 
 ## Zet het kaartje links onder. Valt het daar over de aangetikte plek of de buren, dan komt het

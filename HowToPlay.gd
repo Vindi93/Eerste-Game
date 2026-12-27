@@ -86,7 +86,7 @@ func _fill() -> void:
 
 	box = _add_section("Buildings")
 	_add_text(box, "A new city has no special buildings, only home bases and empty plots. Take a plot and you decide what comes there. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the card or the water to close it.")
-	_add_row(box, _make_tile({"building": Building.PLOT, "art": 0}), "An empty plot. Take it like any other block, tap it and then Build. You choose the building and how it looks. Every gang builds in its own style. It works for you from your next turn on.")
+	_add_row(box, _make_tile({"building": Building.PLOT, "art": 0}), "An empty plot. Take it like any other block, and tap its hammer to see what you can build. You choose the building and how it looks. Every gang builds in its own style. It works for you from your next turn on.")
 	_add_text(box, "This is what you can build. The prices are for your first one:")
 	for type in Building.in_city():
 		_add_row(box, _make_tile({"building": type}), ("%s, $%d: %s" % [Building.title(type), Building.INFO[type].build, Building.description(type, 1)])
