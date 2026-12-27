@@ -16,3 +16,8 @@ func parts() -> Array[Dictionary]:
 		{"id": "penthouse", "name": "Penthouse", "cost": 350, "recruit_turns": 4},
 		{"id": "club", "name": "Club Neon", "cost": 500, "income": 110},
 	]
+
+func dons() -> Array[Dictionary]:
+	return [
+		{"id": "rafa", "name": "Rafa Salazar", "figure": GrittyLook.DON, "story": "Started with nothing and shares nothing."},
+	]
