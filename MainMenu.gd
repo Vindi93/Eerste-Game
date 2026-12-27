@@ -7,6 +7,7 @@ const MAP_SIZES := 2   # maak dit hoger om de bewaarde kaartgrootte één keer d
 @onready var load_panel: VBoxContainer = $Load
 @onready var new_game_panel: VBoxContainer = $NewGame
 @onready var settings_panel: VBoxContainer = $Settings
+@onready var names_panel: VBoxContainer = $Names
 @onready var save_list: VBoxContainer = $Load/Scroll/List
 
 @onready var autosave_button: Button = $Settings/AutosaveButton
@@ -54,7 +55,7 @@ func _ready() -> void:
 	_update_gang()
 
 func _show_panel(panel: Control) -> void:
-	for p in [main_panel, new_game_panel, load_panel, settings_panel]:
+	for p in [main_panel, new_game_panel, load_panel, settings_panel, names_panel]:
 		p.visible = p == panel
 
 func _show_main() -> void:
@@ -67,6 +68,9 @@ func _on_settings_pressed() -> void:
 func _on_autosave_pressed() -> void:
 	SaveGame.set_autosave(not SaveGame.autosave_on())
 	autosave_button.text = SaveGame.autosave_text()
+
+func _on_names_pressed() -> void:
+	_show_panel(names_panel)
 
 func _on_how_to_play_pressed() -> void:
 	main_panel.hide()

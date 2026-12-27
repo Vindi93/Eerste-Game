@@ -46,6 +46,9 @@ func start_fight(fighting: Array[FightSide], place: String, raid := false) -> vo
 		_speed_bar.move_child(_speed_bar.get_child(-1), 0)
 	_place_speed_bar()
 
+func names_shown() -> String:
+	return FightNames.custom_fights
+
 func _title_text() -> String:
 	if sides.size() > 2:
 		return "%d gangs, one winner" % sides.size()
