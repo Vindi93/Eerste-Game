@@ -3,7 +3,7 @@ extends GangDesign
 ## Wat deze gang herkenbaar maakt. Zie GangDesign voor wat hier allemaal in kan.
 
 func dons() -> Array[Dictionary]:
-	return [{"id": "don", "name": "Shigeru Kurogane", "figure": GrittyLook.DON,
+	return [{"id": "shigeru", "name": "Shigeru Kurogane", "figure": GrittyLook.DON,
 		"story": "An oyabun of the old school. He never raises his voice."}]
 
 func base_name() -> String:
