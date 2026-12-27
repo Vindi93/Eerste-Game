@@ -2,8 +2,8 @@ class_name GrittyLook
 extends RefCounted
 
 ## Tekent een personage in de ruwe nachtstijl. Elke gang heeft één plaatje met acht verschillende
-## leden in alle houdingen, in res://gritty/gangs. De Don is nummer 0 en de vrouw nummer 7, de
-## anderen krijgen iemand met ongeveer dezelfde huidskleur. Figure bepaalt welke houding er te zien is.
+## leden in alle houdingen, in res://gritty/gangs. Een Don is meestal nummer 0 (zie GangDesign.dons) en
+## de vrouw nummer 7, de anderen krijgen iemand met ongeveer dezelfde huidskleur. Figure bepaalt welke houding er te zien is.
 ##
 ## De houdingen staan in het json-bestand naast het plaatje, met per houding: de plek in het plaatje
 ## (x, y, breedte, hoogte), de verschuiving vanaf de voeten, de hand met de richting van het
@@ -34,17 +34,20 @@ static func create(member: GangMember, gang_type: String) -> GrittyLook:
 	var type := gang_type
 	if type != Police.TYPE and not GangType.INFO.has(type):   # publiek, of een bende uit een oud spel
 		type = GangType.INFO.keys()[hash(member.name) % GangType.INFO.size()]
-	var look := _make(type, _number(member, type, _atlas_of(type).skins))
+	var look := _make(type, number_of(member, type))
 	look._width = remap(clampi(member.max_health, 70, 140), 70, 140, 0.93, 1.09)
 	return look
 
 ## Iemand van een gang zonder dat er een GangMember is, voor op de kaart
 static func pick(gang_type: String, number: int) -> GrittyLook:
-	var type: String = gang_type if GangType.INFO.has(gang_type) else GangType.INFO.keys()[0]
+	var type := _known(gang_type)
 	var who := [type, number]
 	if not _picked.has(who):
 		_picked[who] = _make(type, number)
 	return _picked[who]
+
+static func _known(gang_type: String) -> String:
+	return gang_type if GangType.INFO.has(gang_type) else GangType.INFO.keys()[0]
 
 static func _make(type: String, number: int) -> GrittyLook:
 	var look := GrittyLook.new()
@@ -57,11 +60,14 @@ static func _atlas_of(type: String) -> Dictionary:
 		_atlases[type] = load(FOLDER + type + ".json").data
 	return _atlases[type]
 
-static func _number(member: GangMember, type: String, skins: Array) -> int:
+## Welke tekening van deze gang bij dit personage hoort
+static func number_of(member: GangMember, gang_type: String) -> int:
+	var type := gang_type if gang_type == Police.TYPE else _known(gang_type)
+	var skins: Array = _atlas_of(type).skins
 	if type == Police.TYPE:
 		return clampi(member.rank - 1, 0, skins.size() - 1)
-	if member.is_don:
-		return DON
+	if member.character != "":
+		return GangDesign.of(type).don(member.character).figure
 	if member.is_woman:
 		return WOMAN
 	var skin: int = member.look.get("skin", 0)
@@ -97,14 +103,22 @@ func draw_standing(canvas: CanvasItem, feet: Vector2, height: float) -> void:
 	canvas.draw_texture_rect_region(_texture, Rect2(Vector2(frame[4], frame[5]), source.size), source)
 	canvas.draw_set_transform(Vector2.ZERO)
 
-## Een pasfoto die in target past, met het hoofd en de schouders
-func draw_face(canvas: CanvasItem, target: Rect2) -> void:
+func picture() -> Texture2D:
+	return _texture
+
+## Waar iemand die rustig staat in picture() te vinden is
+func place_in_picture() -> Rect2:
 	var frame: Array = _frames.get("stand", _frames.idle)
-	var by := target.size.y / FACE_HEIGHT
-	var view := Rect2(frame[9] - target.size.x / by / 2, frame[10] - FACE_HEIGHT * 0.42, target.size.x / by, FACE_HEIGHT)
-	var shown := view.intersection(Rect2(frame[4], frame[5], frame[2], frame[3]))
-	canvas.draw_texture_rect_region(_texture, Rect2(target.position + (shown.position - view.position) * by, shown.size * by),
-		Rect2(shown.position - Vector2(frame[4], frame[5]) + Vector2(frame[0], frame[1]), shown.size))
+	return Rect2(frame[0], frame[1], frame[2], frame[3])
+
+## Het deel van picture() met het hoofd en de schouders, in de verhouding van size. Het kan buiten
+## place_in_picture() vallen, en daar staat dan iemand anders. Zie Mugshot.
+func face(size: Vector2) -> Rect2:
+	var frame: Array = _frames.get("stand", _frames.idle)
+	var width := FACE_HEIGHT * minf(1, size.x / size.y)
+	var view := Vector2(width, width * size.y / size.x)
+	var corner := Vector2(frame[9] - view.x / 2, frame[10] - FACE_HEIGHT * 0.42)
+	return Rect2(corner - Vector2(frame[4], frame[5]) + Vector2(frame[0], frame[1]), view)
 
 ## Waar het midden van iemand die ligt zich bevindt, vanaf de voeten en kijkend naar rechts
 func lying_middle() -> float:

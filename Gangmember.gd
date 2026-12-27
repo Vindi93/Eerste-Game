@@ -55,6 +55,7 @@ const RANK_STATS := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBO
 const RANK_AURA := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 3, Rank.UNDERBOSS: 5, Rank.DON: 10}
 const RANK_LOYALTY := {Rank.RUNNER: 0, Rank.SOLDIER: 1, Rank.CAPO: 2, Rank.UNDERBOSS: 4, Rank.DON: 6}
 const DON_START_LEVEL := 5
+const OLD_DON := "don"          # character van een Don uit een spel van voor de karakters
 const HEIR_RANK := Rank.CAPO   # vanaf deze rang kan iemand een gevallen Don opvolgen
 
 const XP_PER_LEVEL := 50       # het volgende level kost zoveel keer het level dat iemand nu heeft
@@ -99,6 +100,7 @@ const MAX_DODGE := 0.5
 @export var aura: int = 3         # hoeveel harder vrienden in de buurt slaan, groeit door opvallende kills
 @export var charisma: int = AVERAGE_CHARISMA   # aangeboren: hoe ver de aura reikt en hoe goed het nieuwe leden overhaalt
 @export var perks: Array[String] = []   # zie Perk
+@export var character: String = ""   # welke Don van de gang dit is, zie GangDesign.dons. Leeg = een gewoon lid, ook als hij later Don wordt
 @export var weapon: String = ""   # zie Weapon, leeg = blote vuisten
 @export var look: Dictionary = {}
 @export var has_moved: bool = false   # heeft deze beurt al bewogen
@@ -183,9 +185,12 @@ func has_perk(type: String) -> bool:
 func dodge_chance() -> float:
 	return clampf(agility * DODGE_PER_AGILITY, 0, MAX_DODGE)
 
-## Maakt de baas waarmee een bende begint
-static func create_don(used_names: Array[String] = []) -> GangMember:
+## Maakt de baas waarmee een bende begint. option komt uit GangDesign.dons.
+static func create_don(used_names: Array[String] = [], option := {}) -> GangMember:
 	var don := recruit(used_names)
+	don.character = option.get("id", OLD_DON)
+	if option.get("name", "") != "":
+		don.name = option.name
 	don.start_as(Rank.DON)
 	return don
 
@@ -427,6 +432,7 @@ func to_save_data() -> Dictionary:
 		"weapon": weapon,
 		"turned_from": turned_from,
 		"look": look,
+		"character": character,
 		"moved": has_moved,
 	}
 
@@ -436,6 +442,7 @@ static func from_save_data(data: Dictionary) -> GangMember:
 	m.name = data.name
 	# Spellen van voor de levels hebben deze waarden nog niet
 	m.rank = int(data.get("rank", Rank.RUNNER))
+	m.character = data.get("character", OLD_DON if m.is_don else "")
 	m.level = int(data.get("level", 1))
 	m.xp = int(data.get("xp", 0))
 	m.kills = int(data.get("kills", 0))

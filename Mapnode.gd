@@ -11,6 +11,8 @@ extends Resource
 @export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
 @export var is_bridge := false       # een brug over de rivier, hier komt nooit een gebouw
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
+@export var home: Gang               # de bende die hier haar thuisbasis heeft, ook als een ander die nu bezit
+@export var parts: Array[String] = []   # welke onderdelen er aan de thuisbasis zijn gebouwd, zie HomeBase
 @export var patients: Array[GangMember] = []   # opgenomen in dit ziekenhuis, zij bewegen niet mee
 @export var progress: int = 0       # beurten die de eigenaar al op een nieuwe rekruut wacht
 @export var new_land: int = 0       # zoveel beurten van de eigenaar is dit nog nieuw gebied, zie MapController._reachable
@@ -106,3 +108,27 @@ func average_health_ratio() -> float:
 	for m in troops:
 		total += m.health_ratio()
 	return total / troops.size()
+
+# ---------- Thuisbasis ----------
+
+var is_home: bool:
+	get: return building == Building.VILLA
+
+func design() -> GangDesign:
+	return GangDesign.of(home.type if home else "")
+
+## Hoe deze plek heet, zoals "Café" of "Mafia social club"
+func title() -> String:
+	if not is_home:
+		return Building.title(building)
+	return "%s %s" % [home.gang_name.trim_prefix("The "), design().base_name()] if home else "Home base"
+
+## De naam met hoe ver het gebouw is verbeterd, voor boven een kaartje
+func heading() -> String:
+	return title() if is_home or Building.is_neutral(building) else "%s, level %d" % [title(), level]
+
+func description(gang: Gang) -> String:
+	return HomeBase.description(self, gang) if is_home else Building.description(building, level, gang)
+
+func income(gang: Gang = null) -> int:
+	return HomeBase.income(self, gang) if is_home else Building.income(building, level, gang)
