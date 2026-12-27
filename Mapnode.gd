@@ -9,6 +9,7 @@ extends Resource
 		owner = value
 @export var troops: Array[GangMember] = []   # de personages op deze tegel
 @export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
+@export var wide := false            # een thuisbasis van HomeBase.SIZE bij HomeBase.SIZE blokken, met position linksboven
 @export var is_bridge := false       # een brug over de rivier, hier komt nooit een gebouw
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
 @export var home: Gang               # de bende die hier haar thuisbasis heeft, ook als een ander die nu bezit
@@ -54,9 +55,10 @@ func regenerate(min_amount: int, max_amount: int) -> void:
 	for m in troops:
 		m.heal(randi_range(min_amount, max_amount))
 
-## Wie hier in de gym mee kan trainen: wie er het langst staat, gaat voor
+## Wie hier in de gym of thuisbasis mee kan trainen: wie er het langst staat, gaat voor
 func trainees() -> Array[GangMember]:
-	return troops.filter(func(m): return m.can_train()).slice(0, Building.at_level(Building.GYM_SPOTS, level))
+	var spots: int = int(HomeBase.total(self, "train")) if is_home else Building.at_level(Building.GYM_SPOTS, level)
+	return troops.filter(func(m): return m.can_train()).slice(0, spots)
 
 var club_max_aura: int:
 	get: return Building.at_level(Building.CLUB_MAX_AURA, level)
@@ -113,6 +115,14 @@ func average_health_ratio() -> float:
 
 var is_home: bool:
 	get: return building == Building.VILLA
+
+## De blokken die deze plek inneemt. In spellen van voor de grote thuisbasis is dat er altijd één.
+func cells() -> Array[Vector2i]:
+	return CityPlan.home_cells(position) if wide else [position] as Array[Vector2i]
+
+## Het midden, gemeten in blokken
+func middle() -> Vector2:
+	return Vector2(position) + Vector2.ONE * (HomeBase.SIZE if wide else 1) / 2.0
 
 func design() -> GangDesign:
 	return GangDesign.of(home.type if home else "")

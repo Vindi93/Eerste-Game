@@ -27,17 +27,17 @@ const START_SOLDIERS_PER_CAPO := 2   # ...en met zoveel Soldiers per Capo
 const AI_MOVES := 2             # zetten per beurt voor de computer...
 const AI_TROOPS_PER_MOVE := 15  # ...en een extra zet voor elke zoveel leden...
 const AI_MAX_MOVES := 6         # ...tot dit maximum
-const AI_VILLA_GUARDS := 0.25   # zoveel van wie aan het begin van de beurt in een villa staat, blijft daar
+const AI_VILLA_GUARDS := 0.25   # zoveel van wie aan het begin van de beurt in een thuisbasis staat, blijft daar
 const AI_TRAINEES := 2          # zoveel leden laat de computer in een gym trainen
 const AI_WOUNDED := 0.5         # onder dit deel van zijn gezondheid gaat iemand naar het ziekenhuis
 const AI_ATTACK_RATIO := 1.2    # zoveel sterker wil de computer zijn voor hij aanvalt...
-const AI_VILLA_RATIO := 2.0     # ...en voor een villa, want daar verliest hij anders bijna iedereen
+const AI_VILLA_RATIO := 2.0     # ...en voor een thuisbasis, want daar verliest hij anders bijna iedereen
 const AI_PURCHASES := 40        # zoveel troepen en wapens koopt de computer hoogstens per beurt
 const AI_ARMY_CHANCE := 0.5     # kans dat de computer deze beurt aan zijn leger besteedt in plaats van spaart
 const AI_ARMY_CHANCE_OUTNUMBERED := 0.7   # hetzelfde als een andere bende meer troepen heeft
-const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van een villa is een bedreiging
+const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van een thuisbasis is een bedreiging
 # Wat een upgrade de computer per beurt waard is, naast het extra geld dat het gebouw opbrengt
-const AI_EXTRA_WORTH := {Building.VILLA: 10, Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
+const AI_EXTRA_WORTH := {Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
 const AI_GUARDED_DETOUR := 3    # zoveel stappen loopt de computer liever om dan door een bewaakte tegel van een ander
 const AI_LANDMARK_BONUS := 2.0  # zoveel liever verovert de computer de haven of het casino
 const AI_CUT_OFF_WORTH := 0.5   # zoveel is elke tegel waard die een vijand door een zet kwijtraakt...
@@ -45,11 +45,13 @@ const AI_CUT_OFF_MAX := 4.0     # ...tot dit maximum
 const AI_ENCLOSE_WORTH := 0.5   # zoveel is elke tegel waard die de computer met een zet insluit...
 const AI_ENCLOSE_BUILDING := 3.0   # ...en dit komt erbij voor elk gebouw daartussen...
 const AI_ENCLOSE_MAX := 6.0     # ...tot dit maximum
-const SURROUND_MIN := 5         # een vakje van niemand met zoveel van de 8 buren van één bende wordt van die bende
+const SURROUND_MIN := 5 / 8.0   # een vakje van niemand met zo'n deel van de 8 buren van één bende wordt van die bende
 const RECRUIT_PRICE := 40       # een nieuwe troep kost dit bedrag...
 const RECRUIT_PRICE_PER_MEMBER := 2   # ...plus dit voor elk lid dat de bende al heeft
 const NEW_LAND_TURNS := 1       # veroverd gebied is alleen nieuw in de beurt zelf, daarna loop je er gewoon door
+const MOVE_TIME := 0.35          # seconden waarin het gezicht van de leider naar de volgende tegel schuift
 const MAX_DETOUR := 4   # zoveel stappen mag het van de ene kant van een neutraal gebouw naar de andere zijn
+const CITY_ATTEMPTS := 50        # zoveel steden proberen we voordat er een bende afvalt
 const DIRECTIONS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 # De namen en kleuren in spellen van voor de gangtypes. Nieuwe spellen gebruiken GangType.
 const GANG_COLORS := {
@@ -61,7 +63,9 @@ const OLD_GANG_NAMES := {
 	"Speler": "Player", "Rivalen": "Rivals", "Schaduwen": "Shadows", "Kraaien": "Crows", "Wolven": "Wolves",
 }
 
-var nodes: Dictionary = {}
+var nodes: Dictionary = {}         # positie -> MapNode. Een thuisbasis staat er één keer in, met haar linkerbovenhoek
+var _cells := {}                   # elk blok land -> de positie in nodes waar het bij hoort
+var _links := {}                   # positie in nodes -> de posities waar je er vandaan kunt komen
 var gangs: Array[Gang] = []
 var current_gang_index: int = 0
 var current_gang: Gang:
@@ -78,7 +82,7 @@ var amount_label: Label
 var loss_label: Label        # waarschuwing dat je met deze aanval gebied kunt kwijtraken
 var confirm_button: Button
 var _pending_move = {}
-var _villa_guards := {}      # villa -> zoveel troepen houdt de computer daar deze beurt
+var _villa_guards := {}      # thuisbasis -> zoveel troepen houdt de computer daar deze beurt
 var end_turn_button: Button
 var turn_label: Label         # wie er aan de beurt is, op de plek van de menuknop
 var info_card: InfoCard
@@ -87,11 +91,12 @@ var gang_bar: GangBar
 var skip_box: TickBox
 var skip_fights := false     # gevechten tussen andere bendes niet laten zien
 var in_battle := false
+var is_moving := false       # er schuift een groep over de kaart
 var ending_turn := false
 var game_over := false
 var lost_without_heir := false   # de Don van de speler viel en niemand kon hem opvolgen
 var start_troops := 10      # troepen waarmee elke bende begint
-var villa_troops := 1       # nieuwe troepen die elke villa per beurt voor haar eigenaar maakt
+var villa_troops := 1       # nieuwe troepen die elke thuisbasis per beurt voor haar eigenaar maakt
 var turn_number := 0        # hoeveelste beurt van de speler dit is
 var save_id := 0            # nummer van het opgeslagen spel, 0 = nog niet opgeslagen
 var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan?
@@ -132,18 +137,10 @@ func _ready() -> void:
 		villa_troops = tree.get_meta("villa_troops")
 
 	city_seed = randi()
-	var plan := CityPlan.new(grid_width, grid_height)
-	for pos in plan.tiles:
-		var map_node := MapNode.new()
-		map_node.position = pos
-		map_node.is_bridge = plan.tiles[pos]
-		nodes[pos] = map_node
 	_create_gangs(tree.get_meta("gang_type", GangType.MAFIA), ai_count)
+	_create_city()
 	_fit_grid_to_screen()
 	_create_ui()
-	var starts := plan.pick_starts(gangs.size())
-	for i in range(gangs.size()):
-		gangs[i].base_position = starts[i]
 	_populate_city()
 	_start_turn()
 
@@ -152,6 +149,72 @@ func _exit_tree() -> void:
 	RenderingServer.set_default_clear_color(ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color"))
 
 # ---------- Opbouw ----------
+
+## Bedenkt een stad waar alle thuisbasissen in passen, en maakt de tegels
+func _create_city() -> void:
+	var plan: CityPlan
+	var starts: Array[Vector2i] = []
+	var attempts := 0
+	while starts.is_empty():
+		attempts += 1
+		if attempts % CITY_ATTEMPTS == 0:
+			gangs.pop_back()   # het menu laat niet meer bendes toe dan er passen, dus dit komt niet voor
+		plan = CityPlan.new(grid_width, grid_height)
+		starts = plan.pick_starts(gangs.size())
+	for i in range(gangs.size()):
+		gangs[i].base_position = starts[i]
+		for cell in CityPlan.home_cells(starts[i]):
+			plan.tiles.erase(cell)
+		plan.tiles[starts[i]] = false
+	for pos in plan.tiles:
+		var map_node := MapNode.new()
+		map_node.position = pos
+		map_node.is_bridge = plan.tiles[pos]
+		map_node.wide = pos in starts
+		nodes[pos] = map_node
+	_link_tiles()
+
+## Onthoudt welke blokken bij welke tegel horen, en welke tegels naast elkaar liggen
+func _link_tiles() -> void:
+	for pos in nodes:
+		for cell in nodes[pos].cells():
+			_cells[cell] = pos
+	for pos in nodes:
+		var sides: Array[Vector2i] = []
+		for cell in nodes[pos].cells():
+			for d in DIRECTIONS:
+				var side: Vector2i = _cells.get(cell + d, pos)
+				if side != pos and side not in sides:
+					sides.append(side)
+		_links[pos] = sides
+
+## De blokken land rond deze tegel, elk als de tegel waar het bij hoort. Een thuisbasis die met
+## twee blokken aan deze tegel grenst, staat er dus twee keer in.
+func _around(pos: Vector2i, corners := true) -> Array[Vector2i]:
+	var around: Array[Vector2i] = []
+	for cell in _ring(pos, corners):
+		if _cells.has(cell):
+			around.append(_cells[cell])
+	return around
+
+## Alle blokken rond deze tegel, ook water. Zonder corners alleen die er recht naast liggen.
+func _ring(pos: Vector2i, corners := true) -> Array[Vector2i]:
+	if nodes[pos].wide:
+		return CityPlan.around_home(pos, corners)
+	var ring: Array[Vector2i] = []
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			if absi(x) + absi(y) == 1 or (corners and absi(x) + absi(y) == 2):
+				ring.append(pos + Vector2i(x, y))
+	return ring
+
+## De tegels rond alle thuisbasissen. Daar staan alleen huizen of parken, nooit iets anders.
+func _around_homes(corners := true) -> Dictionary:
+	var around := {}
+	for gang in gangs:
+		for pos in _around(gang.base_position, corners):
+			around[pos] = true
+	return around
 
 ## Maakt de kaart voor alle tegels in nodes. De bendes moeten er al zijn, want het lijstje daarvan
 ## neemt ook ruimte in.
@@ -165,9 +228,12 @@ func _fit_grid_to_screen() -> void:
 		Rect2(right, 0, screen.x - right, SKIP_BOX_TOP + SKIP_BOX.y),
 		Rect2(right, _action_top(0), screen.x - right, screen.y - _action_top(0)),
 	]
-	var fit := MapView.best_fit(grid_width, grid_height, nodes.keys(), screen, covers)
+	var fit := MapView.best_fit(grid_width, grid_height, _cells.keys(), screen, covers)
 	tile_size = int(fit.block)
-	city_map = Style.new_map(grid_width, grid_height, tile_size, nodes.keys())
+	city_map = Style.new_map(grid_width, grid_height, tile_size, _cells.keys())
+	for node: MapNode in nodes.values():
+		if node.wide:
+			city_map.make_home(node.position)
 	RenderingServer.set_default_clear_color(city_map.background)
 	if city_map.backdrop:
 		var backdrop := TextureRect.new()
@@ -283,7 +349,7 @@ func _populate_city() -> void:
 	for gang in gangs:
 		var base_node = nodes[gang.base_position]
 		base_node.owner = gang
-		var don := GangMember.create_don()
+		var don := GangMember.create_don([] as Array[String], _pick_don(gang))
 		gang.shape_member(don)
 		base_node.add_troops([don] as Array[GangMember])
 		var crew := _recruit(gang, gang.adjusted(start_troops, "start_troops"))
@@ -291,6 +357,11 @@ func _populate_city() -> void:
 		base_node.add_troops(crew)
 
 	_refresh_all_tiles()
+
+## Met welke Don deze bende begint. De speler krijgt de eerste, de computer wisselt af.
+func _pick_don(gang: Gang) -> Dictionary:
+	var options := GangDesign.of(gang.type).dons()
+	return options[0] if gang.is_player else options.pick_random()
 
 ## Verdeelt de rangen onder de troepen waarmee een bende naast de Don begint. Ook een kleine
 ## bende krijgt een Capo, anders is die meteen verslagen als de Don valt.
@@ -300,19 +371,18 @@ func _give_start_ranks(crew: Array[GangMember]) -> void:
 		crew[i].start_as(GangMember.Rank.CAPO if i < capos else GangMember.Rank.SOLDIER)
 
 func _place_buildings() -> void:
-	# Elke bende heeft een villa op de startplek. De andere gebouwen komen verspreid over de
-	# stad, het liefst niet vlak naast een villa en ver van een gebouw van dezelfde soort.
+	# Elke bende heeft een thuisbasis op de startplek. De andere gebouwen komen verspreid over de
+	# stad, nooit vlak naast een thuisbasis en het liefst ver van een gebouw van dezelfde soort.
 	var free: Array[Vector2i] = []
-	var villas: Array[Vector2i] = []
 	for gang in gangs:
-		villas.append(gang.base_position)
 		nodes[gang.base_position].building = Building.VILLA
+		nodes[gang.base_position].home = gang
 	for type in Building.landmarks():
 		_place_landmark(type)
+	var next_to_home := _around_homes()
 	for pos in nodes:
-		if nodes[pos].building == "" and not nodes[pos].is_bridge:
+		if nodes[pos].building == "" and not nodes[pos].is_bridge and not next_to_home.has(pos):
 			free.append(pos)
-	var to_villa := _steps_from(villas)
 
 	var counts := Building.counts_for(nodes.size())
 	for type in counts:
@@ -326,10 +396,8 @@ func _place_buildings() -> void:
 			for attempt in range(12):
 				var pos: Vector2i = free.pick_random()
 				var score := minf(to_same.get(pos, INF), 8)
-				if to_villa.get(pos, INF) < 2:
-					score -= 20
-				for d in DIRECTIONS:
-					if nodes.has(pos + d) and nodes[pos + d].building != "":
+				for side in _links[pos]:
+					if nodes[side].building != "":
 						score -= 2
 				if score > best_score:
 					best = pos
@@ -341,7 +409,9 @@ func _place_buildings() -> void:
 ## Zet een gebouw neer waar er maar één van is, zie "spot" in Building.INFO. De twee dichtstbijzijnde
 ## bendes moeten er ongeveer even ver vandaan zitten, zodat niemand het cadeau krijgt.
 func _place_landmark(type: String) -> void:
-	var spots := nodes.values().filter(func(n): return n.building == "" and not n.is_bridge)
+	var next_to_home := _around_homes(false)
+	var spots := nodes.values().filter(func(n): return n.building == "" and not n.is_bridge and not next_to_home.has(n.position))
+	var diagonal := _around_homes()
 	if Building.is_neutral(type):
 		# Niemand kan hier straks nog staan of langs
 		spots = spots.filter(func(n): return n.troops.is_empty() and _is_connected_without(n.position))
@@ -350,7 +420,8 @@ func _place_landmark(type: String) -> void:
 			spots = out_of_the_way
 	# In een spel dat al bezig is, het liefst op een plek die nog van niemand is
 	for wish: Callable in [
-			func(n): return Building.INFO[type].spot != "waterside" or DIRECTIONS.any(func(d): return not nodes.has(n.position + d)),
+			func(n): return not diagonal.has(n.position),
+			func(n): return Building.INFO[type].spot != "waterside" or DIRECTIONS.any(func(d): return not _cells.has(n.position + d)),
 			func(n): return n.owner == null]:
 		var fitting := spots.filter(wish)
 		if not fitting.is_empty():
@@ -387,17 +458,17 @@ func _place_landmark(type: String) -> void:
 func _is_connected_without(pos: Vector2i) -> bool:
 	var rest := nodes.duplicate()
 	rest.erase(pos)
-	return rest.is_empty() or CityPlan.distances(rest, [rest.keys()[0]]).size() == rest.size()
+	return rest.is_empty() or CityPlan.distances(rest, [rest.keys()[0]], {}, _links).size() == rest.size()
 
 ## Of je flink moet omlopen als deze tegel dicht is, zoals op een landtong naar een brug
 func _is_passage(pos: Vector2i) -> bool:
 	var rest := nodes.duplicate()
 	rest.erase(pos)
-	var sides := DIRECTIONS.map(func(d): return pos + d).filter(func(side): return rest.has(side))
+	var sides: Array[Vector2i] = _links[pos]
 	if sides.any(func(side): return nodes[side].is_bridge):
 		return true
 	for side in sides:
-		var steps := CityPlan.distances(rest, [side])
+		var steps := CityPlan.distances(rest, [side], {}, _links)
 		if sides.any(func(other): return steps.get(other, INF) > MAX_DETOUR):
 			return true
 	return false
@@ -439,6 +510,8 @@ func _to_save_data() -> Dictionary:
 			"troops": n.troops.map(func(m): return m.to_save_data()),
 			"building": n.building,
 			"bridge": n.is_bridge,
+			"wide": n.wide,
+			"parts": n.parts,
 			"level": n.level,
 			"patients": n.patients.map(func(m): return m.to_save_data()),
 			"progress": n.progress,
@@ -501,7 +574,12 @@ func _load_game(data: Dictionary) -> void:
 		map_node.level = int(n.get("level", 1))
 		for m in n.get("patients", []):
 			map_node.patients.append(_load_member(m))
+		map_node.wide = n.get("wide", false)   # in oudere spellen is een thuisbasis één blok groot
+		if map_node.is_home:
+			map_node.home = gangs.filter(func(g): return g.base_position == map_node.position).front()
+			_load_parts(map_node, n)
 		nodes[map_node.position] = map_node
+	_link_tiles()
 	_fit_grid_to_screen()
 	_create_ui()
 
@@ -530,6 +608,15 @@ func _load_game(data: Dictionary) -> void:
 	_refresh_all_tiles()
 	_show_turn()
 	unsaved = false
+
+func _load_parts(node: MapNode, data: Dictionary) -> void:
+	var known := node.design().parts().map(func(p): return p.id)
+	if data.has("parts"):
+		node.parts.assign(data.parts.filter(func(id): return id in known))
+		return
+	# Vroeger had een thuisbasis levels: level 2 was de helft waard en level 3 alles
+	node.parts.assign(known.slice(0, ceili(known.size() * (node.level - 1) / float(Building.MAX_LEVEL - 1))))
+	node.level = 1
 
 func _load_member(data: Dictionary) -> GangMember:
 	var m := GangMember.from_save_data(data)
@@ -562,7 +649,7 @@ func _add_missing_dons() -> void:
 				if node.owner == gang and (home.owner != gang or node.troop_count > home.troop_count):
 					home = node
 		if home.owner == gang and home.troop_count > 0:
-			home.add_troops([GangMember.create_don(_used_names(gang))] as Array[GangMember])
+			home.add_troops([GangMember.create_don(_used_names(gang), GangDesign.of(gang.type).dons()[0])] as Array[GangMember])
 
 func _add_missing_heirs() -> void:
 	# In oudere spellen kon iedereen de Don opvolgen. Een bende zonder opvolger krijgt er een:
@@ -670,7 +757,7 @@ func _stats_of(gang: Gang) -> Dictionary:
 		"troops": members.size(),
 		"wounded": members.filter(func(m): return m.is_wounded).size(),
 		"income": _income_of(gang),
-		"blocks": owned.size(),
+		"blocks": _count_blocks(owned),
 		"buildings": owned.filter(func(n): return n.building != "").size(),
 		"don": null if dons.is_empty() else dons[0],
 		"heirs": members.filter(func(m): return m.is_heir),
@@ -871,7 +958,7 @@ func _on_money_pressed() -> void:
 	var gang := current_gang
 	var screen := MoneyScreen.new("Money", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 
-	# Een gebouw dat je hebt aangetikt staat bovenaan, met een eigen villa komen troepen daar aan
+	# Een gebouw dat je hebt aangetikt staat bovenaan, met een eigen thuisbasis komen troepen daar aan
 	var tapped := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
 	var owned: Array[MapNode] = []
 	for node in nodes.values():
@@ -886,7 +973,7 @@ func _on_money_pressed() -> void:
 	var post := _recruit_post(gang, tapped)
 	var place := ""
 	if post:
-		place = "your own villa" if post.position == gang.base_position else "a villa you captured"
+		place = "your home base" if post.position == gang.base_position else "a home base you captured"
 	screen.add_recruiting(place, gang.money, {1: _recruit_cost(gang, post, 1), 5: _recruit_cost(gang, post, 5)},
 		post.best_talker() if post else null, _on_recruit_pressed)
 	screen.add_weapons(_weapon_price(gang, Weapon.INFO.values()[0].price), _weapon_price(gang, Weapon.INFO.values()[-1].price), func():
@@ -899,12 +986,21 @@ func _on_money_pressed() -> void:
 	_open_list(screen)
 
 func _add_building_to(screen: MoneyScreen, node: MapNode) -> void:
-	screen.add_building(node, _building_note(node), current_gang, _on_upgrade_pressed)
+	if node.is_home:
+		screen.add_home(node, _building_note(node), current_gang, _on_part_pressed)
+	else:
+		screen.add_building(node, _building_note(node), current_gang, _on_upgrade_pressed)
 
 func _on_recruit_pressed(amount: int) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
 	var tapped := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
 	_buy_recruits(current_gang, _recruit_post(current_gang, tapped), amount)
+	_after_purchase()
+	_reopen(_on_money_pressed, scroll_value)
+
+func _on_part_pressed(node: MapNode, part: Dictionary) -> void:
+	var scroll_value: int = menu_ui.scroll.scroll_vertical
+	_buy_part(current_gang, node, part)
 	_after_purchase()
 	_reopen(_on_money_pressed, scroll_value)
 
@@ -961,7 +1057,7 @@ func _on_water_tapped() -> void:
 	_update_info()
 
 func _player_can_act() -> bool:
-	return menu_ui == null and not in_battle and not game_over and not ending_turn and current_gang != null and current_gang.is_player
+	return menu_ui == null and not in_battle and not is_moving and not game_over and not ending_turn and current_gang != null and current_gang.is_player
 
 func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
 	var available = nodes[from].unmoved_count   # alleen troepen die nog niet bewogen hebben
@@ -1008,7 +1104,7 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	var building_text := _building_text(nodes[_pending_move.to])
 	if building_text != "":
 		var building_label := Label.new()
-		building_label.text = "%s: %s" % [Building.title(nodes[_pending_move.to].building), building_text]
+		building_label.text = "%s: %s" % [nodes[_pending_move.to].title(), building_text]
 		building_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		building_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		building_label.add_theme_font_size_override("font_size", 22)
@@ -1174,22 +1270,21 @@ func _steps_from(places: Array, extra := {}) -> Dictionary:
 	for pos in nodes:
 		if _can_enter(pos):
 			land[pos] = true
-	return CityPlan.distances(land, places, extra)
+	return CityPlan.distances(land, places, extra, _links)
 
 ## Waar troepen vanaf deze tegel in één beurt kunnen komen: elke buurtegel, en in gebied dat al
 ## langer van de bende is ook twee tegels ver. De tegel ertussen moet dan ook van de bende zijn.
 func _reachable(gang: Gang, from: Vector2i) -> Array[Vector2i]:
 	var places: Array[Vector2i] = []
 	var further: Array[Vector2i] = []
-	for d in DIRECTIONS:
-		var next: Vector2i = from + d
+	for next: Vector2i in _links[from]:
 		if not _can_enter(next):
 			continue
 		places.append(next)
 		if _is_settled(gang, from) and _is_settled(gang, next):
-			for d2 in DIRECTIONS:
-				if next + d2 != from and _is_settled(gang, next + d2):
-					further.append(next + d2)
+			for next2: Vector2i in _links[next]:
+				if next2 != from and _is_settled(gang, next2):
+					further.append(next2)
 	for pos in further:
 		if pos not in places:
 			places.append(pos)
@@ -1203,14 +1298,12 @@ func _is_settled(gang: Gang, pos: Vector2i) -> bool:
 func _blocked_by_new_land(gang: Gang, from: Vector2i, to: Vector2i) -> bool:
 	if from == to or nodes[to].owner != gang or to in _reachable(gang, from):
 		return false
-	return DIRECTIONS.any(func(d):
-		var between: Vector2i = from + d
-		return nodes.has(between) and nodes[between].owner == gang and between - to in DIRECTIONS)
+	return _links[from].any(func(between): return nodes[between].owner == gang and to in _links[between])
 
 # ---------- Afgesneden gebied ----------
 
 ## De losse stukken gebied van een bende, elk als positie -> aantal troepen. Het hoofdgebied staat
-## vooraan: dat met de eigen villa, anders met een veroverde villa, anders met de meeste leden.
+## vooraan: dat met de eigen thuisbasis, anders met een veroverde, anders met de meeste leden.
 ## Met changes kijk je vooruit: positie -> aantal troepen dat er dan staat, of -1 als de tegel dan
 ## niet van deze bende is.
 func _areas_of(gang: Gang, changes := {}) -> Array[Dictionary]:
@@ -1229,7 +1322,7 @@ func _areas_of(gang: Gang, changes := {}) -> Array[Dictionary]:
 		var area := {}
 		var villas := 0
 		var members := 0
-		for pos in CityPlan.distances(own, [start]):
+		for pos in CityPlan.distances(own, [start], {}, _links):
 			seen[pos] = true
 			area[pos] = own[pos]
 			villas += int(nodes[pos].building == Building.VILLA)
@@ -1301,8 +1394,7 @@ func _enclosed_area(start: Vector2i, taken := Vector2i(-1, -1)) -> Array[MapNode
 	while next < area.size():
 		var pos := area[next].position
 		next += 1
-		for d in DIRECTIONS:
-			var side: Vector2i = pos + d
+		for side: Vector2i in _links[pos]:
 			if seen.has(side) or not _can_enter(side):
 				continue
 			var owner: Gang = current_gang if side == taken else nodes[side].owner
@@ -1357,21 +1449,11 @@ func _surrounded_area(gang: Gang, places: Array, taken := Vector2i(-1, -1)) -> A
 		if gained.has(pos) or not _can_enter(pos) or nodes[pos].owner != null:
 			continue
 		var around := _around(pos)
-		if around.filter(func(p): return gained.has(p) or nodes[p].owner == gang).size() >= SURROUND_MIN:
+		if around.filter(func(p): return gained.has(p) or nodes[p].owner == gang).size() >= _ring(pos).size() * SURROUND_MIN:
 			gained[pos] = true
 			area.append(nodes[pos])
 			todo.append_array(around)
 	return area
-
-## De hoogstens 8 vakjes rond deze plek, ook schuin. Water telt niet mee.
-func _around(pos: Vector2i) -> Array[Vector2i]:
-	var around: Array[Vector2i] = []
-	for x in range(-1, 2):
-		for y in range(-1, 2):
-			var side := pos + Vector2i(x, y)
-			if side != pos and nodes.has(side):
-				around.append(side)
-	return around
 
 ## Geeft dit stuk in één keer aan de bende. how is hoe ze het kreeg, voor het nieuws op de kaart.
 func _claim_area(gang: Gang, area: Array[MapNode], how: String) -> void:
@@ -1391,8 +1473,7 @@ func _claim_area(gang: Gang, area: Array[MapNode], how: String) -> void:
 ## De bende die aan dit ingesloten stuk grenst
 func _neighbor_gang(area: Array[MapNode]) -> Gang:
 	for node in area:
-		for d in DIRECTIONS:
-			var side: Vector2i = node.position + d
+		for side: Vector2i in _links[node.position]:
 			if _can_enter(side) and nodes[side].owner != null:
 				return nodes[side].owner
 	return null
@@ -1402,8 +1483,7 @@ func _enclose_worth(to: Vector2i) -> float:
 	var counted := {}
 	for node in _surrounded_area(current_gang, _around(to), to):
 		counted[node.position] = true
-	for d in DIRECTIONS:
-		var side: Vector2i = to + d
+	for side: Vector2i in _links[to]:
 		if counted.has(side) or not _can_enter(side) or nodes[side].owner != null:
 			continue
 		for node in _enclosed_area(side, to):
@@ -1415,9 +1495,14 @@ func _enclose_worth(to: Vector2i) -> float:
 
 ## Bijvoorbeeld "3 blocks, including the Gym"
 func _blocks_text(lost: Array[MapNode]) -> String:
-	var text := "1 block" if lost.size() == 1 else "%d blocks" % lost.size()
-	var buildings := lost.filter(func(n): return n.building != "").map(func(n): return Building.title(n.building).to_lower())
+	var blocks := _count_blocks(lost)
+	var text := "1 block" if blocks == 1 else "%d blocks" % blocks
+	var buildings := lost.filter(func(n): return n.building != "").map(func(n): return n.title() if n.is_home else n.title().to_lower())
 	return text if buildings.is_empty() else text + ", including: " + ", ".join(buildings)
+
+## Een thuisbasis telt voor alle blokken waar ze op staat
+func _count_blocks(places: Array) -> int:
+	return places.reduce(func(total, n): return total + n.cells().size(), 0)
 
 func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> void:
 	var from_node: MapNode = nodes[from]
@@ -1432,6 +1517,7 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 	from_node.take_troops(moving)
 
 	Sound.play("step")
+	await _show_move(from_node, to_node, moving)
 	# Eigen, lege of onbewaakte tegel: gewoon verplaatsen
 	if to_node.owner == null or to_node.owner == current_gang or to_node.defenders().is_empty():
 		var previous := to_node.owner
@@ -1452,6 +1538,30 @@ func _move_troops(from: Vector2i, to: Vector2i, moving: Array[GangMember]) -> vo
 	menu_button.visible = current_gang.is_player
 	_update_roster_button()
 	_refresh_all_tiles()
+
+## Laat het gezicht van de leider van deze groep naar de volgende tegel schuiven
+func _show_move(from: MapNode, to: MapNode, moving: Array[GangMember]) -> void:
+	var leader := _highest(moving)
+	var start := map_view.point_of(from.middle())
+	var end := map_view.point_of(to.middle())
+	var window := Rect2(Vector2.ZERO, map_view.size)
+	if not window.has_point(start) and not window.has_point(end):
+		return   # ingezoomd op een ander deel van de stad
+	is_moving = true
+	_clear_highlight()
+	_update_tile_visual(from.position)   # wie achterblijft, krijgt een andere leider
+	var icon := Control.new()
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.position = start
+	var radius := map_view.tile() * CityMap.FACE_RADIUS * 1.15
+	icon.draw.connect(func():
+		CityMap.draw_leader(icon, current_gang.type, Mugshot.key_of(leader, current_gang.type), Vector2.ZERO, radius, current_gang.color, leader.is_don))
+	map_view.add_child(icon)
+	var tween := icon.create_tween()
+	tween.tween_property(icon, "position", end, MOVE_TIME).set_trans(Tween.TRANS_SINE)
+	await tween.finished
+	icon.queue_free()
+	is_moving = false
 
 func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMember]) -> void:
 	in_battle = true
@@ -1502,11 +1612,11 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 		_appoint_new_don(gang)
 
 func _cover_at(node: MapNode) -> float:
-	return Building.at_level(Building.VILLA_COVER, node.level) if node.building == Building.VILLA else 0.0
+	return HomeBase.cover(node) if node.is_home else 0.0
 
 ## Geeft de tegel een nieuwe eigenaar. Ging dat zonder gevecht, bijvoorbeeld omdat het gebied werd
 ## afgesneden, dan vluchten de patiënten van de vorige eigenaar. Ze gaan, nog steeds gewond, naar hun
-## eigen villa of anders naar hun tegel met de meeste troepen.
+## eigen thuisbasis of anders naar hun tegel met de meeste troepen.
 func _change_owner(node: MapNode, new_owner: Gang) -> void:
 	var previous := node.owner
 	node.owner = new_owner
@@ -1529,7 +1639,7 @@ func _change_owner(node: MapNode, new_owner: Gang) -> void:
 	if previous.is_player:
 		_notify("You lost your hospital.\n%s" % (
 			"The patients had nowhere to go and are gone." if home == null
-			else "The patients fled to your villa, still wounded." if home.building == Building.VILLA
+			else "The patients fled to your home base, still wounded." if home.building == Building.VILLA
 			else "The patients fled to your other troops, still wounded."))
 
 ## Nieuws dat de speler moet wegtikken. Staat er al nieuws, dan komt dit eronder.
@@ -1547,7 +1657,7 @@ func _building_text(node: MapNode) -> String:
 	if node.building == "":
 		return ""
 	# Van een gebouw zonder eigenaar zie je wat het jou zou opleveren
-	var text := Building.description(node.building, node.level, node.owner if node.owner else gangs[0])
+	var text := node.description(node.owner if node.owner else gangs[0])
 	var note := _building_note(node)
 	return text if note == "" else text + " " + note
 
@@ -1575,8 +1685,9 @@ func _owner_text(node: MapNode) -> String:
 	var text := "Yours" if node.owner.is_player else node.owner.gang_name
 	if node.troop_count > 0:
 		text += ", 1 troop" if node.troop_count == 1 else ", %d troops" % node.troop_count
-		if node.troops.any(func(m): return m.is_don):
-			text += " with the Don"
+		var leader := _highest(node.troops)
+		if leader.rank > GangMember.Rank.RUNNER:
+			text += " led by %s" % (leader.short_name if leader.is_don else "%s %s" % [leader.rank_name, leader.first_name])
 		if node.average_health_ratio() < 1.0:
 			text += ", %d%% health" % clampi(roundi(node.average_health_ratio() * 100), 1, 99)
 	if node.owner.is_player and not _areas_of(node.owner)[0].has(node.position):
@@ -1595,7 +1706,7 @@ func _use_buildings(gang: Gang) -> Dictionary:
 		var node: MapNode = nodes[pos]
 		if node.owner != gang or node.building == "":
 			continue
-		var income := Building.income(node.building, node.level, gang)
+		var income := node.income(gang)
 		var remark := ""
 		if node.building == Building.CASINO:
 			var night := Building.casino_night(node.level, gang)
@@ -1634,17 +1745,23 @@ func _use_buildings(gang: Gang) -> Dictionary:
 					node.add_troops(recruits)
 					news[pos] = "%s joins!" % recruits[0].first_name
 			Building.VILLA:
-				# Ook een veroverde villa levert geld en troepen op, voor wie haar nu bezit
-				if villa_troops > 0:
-					node.add_troops(_recruit(gang, villa_troops))
-					news[pos] += "\n+%s" % _new_troops_text(villa_troops)
+				# Ook een veroverde thuisbasis levert geld en troepen op, voor wie haar nu bezit
+				node.progress += 1
+				for member in node.trainees():
+					var gain: String = member.train(HomeBase.TRAINING_TURNS)
+					if gain != "":
+						news[pos] += "\n%s %s" % [member.first_name, gain]
+				var amount := villa_troops + HomeBase.recruits(node, node.progress)
+				if amount > 0:
+					node.add_troops(_recruit(gang, amount))
+					news[pos] += "\n+%s" % _new_troops_text(amount)
 	return news
 
 func _income_of(gang: Gang) -> int:
 	var total := 0
 	for node in nodes.values():
 		if node.owner == gang:
-			total += Building.income(node.building, node.level, gang)
+			total += node.income(gang)
 	return total
 
 func _show_news(news: Dictionary, sound := "coins") -> void:
@@ -1652,7 +1769,7 @@ func _show_news(news: Dictionary, sound := "coins") -> void:
 	if not news.is_empty() and sound != "":
 		Sound.play(sound)
 	for pos in news:
-		var center := map_view.point_of(Vector2(pos) + Vector2(0.5, 0.3))
+		var center := map_view.point_of(nodes[pos].middle() - Vector2(0, 0.7 if nodes[pos].wide else 0.2))
 		if not Rect2(Vector2.ZERO, map_view.size).has_point(center):
 			continue   # ingezoomd op een ander deel van de stad
 		center += map_view.position
@@ -1686,15 +1803,15 @@ func _pay(gang: Gang, cost: int) -> bool:
 		Sound.play("buy")
 	return true
 
-## De villa waar gekochte troepen aankomen: liefst de aangetikte, dan de eigen startplek en
-## anders een veroverde. Geeft null als de bende geen villa heeft.
+## De thuisbasis waar gekochte troepen aankomen: liefst de aangetikte, dan de eigen startplek en
+## anders een veroverde. Geeft null als de bende er geen heeft.
 func _recruit_post(gang: Gang, preferred := Vector2i(-1, -1)) -> MapNode:
 	for pos in [preferred, gang.base_position] + nodes.keys():
 		if nodes.has(pos) and nodes[pos].owner == gang and nodes[pos].building == Building.VILLA:
 			return nodes[pos]
 	return null
 
-## Hoe groter de bende, hoe duurder elke volgende troep. De beste prater in de villa waar ze
+## Hoe groter de bende, hoe duurder elke volgende troep. De beste prater in de thuisbasis waar ze
 ## aankomen geeft korting.
 func _recruit_cost(gang: Gang, post: MapNode, amount: int) -> int:
 	var talker := post.best_talker() if post else null
@@ -1703,8 +1820,16 @@ func _recruit_cost(gang: Gang, post: MapNode, amount: int) -> int:
 	var total := 0
 	for i in range(amount):
 		var price := gang.adjusted(RECRUIT_PRICE + RECRUIT_PRICE_PER_MEMBER * (members + i), "recruit_cost")
-		total += roundi(price * (1.0 - discount))
+		total += roundi(price * (1.0 - discount) * _home_price(gang, "recruit_discount"))
 	return total
+
+## Waarmee een prijs wordt vermenigvuldigd door de onderdelen van de thuisbasissen van deze bende
+func _home_price(gang: Gang, effect: String) -> float:
+	var factor := 1.0
+	for node: MapNode in nodes.values():
+		if node.owner == gang and node.is_home:
+			factor *= 1.0 - minf(HomeBase.total(node, effect), 0.9)
+	return factor
 
 func _buy_recruits(gang: Gang, post: MapNode, amount: int) -> bool:
 	if post == null or not _pay(gang, _recruit_cost(gang, post, amount)):
@@ -1719,13 +1844,13 @@ func _buy_recruits(gang: Gang, post: MapNode, amount: int) -> bool:
 func _weapon_cost(gang: Gang, member: GangMember, type: String) -> int:
 	return _weapon_price(gang, Weapon.price(type) - Weapon.price(member.weapon))
 
-## Wat deze bende voor een wapen met deze gewone prijs betaalt. Wie de haven heeft, krijgt korting.
+## Wat deze bende voor een wapen met deze gewone prijs betaalt. De haven en een thuisbasis kunnen korting geven.
 func _weapon_price(gang: Gang, price: int) -> int:
 	var discount := 0.0
 	for node in nodes.values():
 		if node.owner == gang and node.building == Building.HARBOR:
 			discount = maxf(discount, Building.at_level(Building.HARBOR_DISCOUNT, node.level))
-	return roundi(gang.adjusted(price, "weapon_cost") * (1.0 - discount))
+	return roundi(gang.adjusted(price, "weapon_cost") * (1.0 - discount) * _home_price(gang, "weapon_discount"))
 
 func _buy_weapon(gang: Gang, member: GangMember, type: String) -> bool:
 	if not _pay(gang, _weapon_cost(gang, member, type)):
@@ -1734,13 +1859,20 @@ func _buy_weapon(gang: Gang, member: GangMember, type: String) -> bool:
 	return true
 
 func _buy_upgrade(gang: Gang, node: MapNode) -> bool:
-	if node.level >= Building.MAX_LEVEL or not _pay(gang, Building.upgrade_cost(node.building, node.level, gang)):
+	if node.is_home or node.level >= Building.MAX_LEVEL or not _pay(gang, Building.upgrade_cost(node.building, node.level, gang)):
 		return false
 	node.level += 1
 	return true
 
-## De computer verdeelt zijn geld over zijn leger en zijn gebouwen. Eerst maakt hij een villa die
-## gevaar loopt weer veilig. Daarna spaart hij de ene beurt voor de upgrade die zich het snelst
+## Bouwt een onderdeel aan een thuisbasis, zie GangDesign.parts
+func _buy_part(gang: Gang, node: MapNode, part: Dictionary) -> bool:
+	if part.id in node.parts or not _pay(gang, HomeBase.cost(part, gang)):
+		return false
+	node.parts.append(part.id)
+	return true
+
+## De computer verdeelt zijn geld over zijn leger en zijn gebouwen. Eerst maakt hij een thuisbasis die
+## gevaar loopt weer veilig. Daarna spaart hij de ene beurt voor de upgrade of het onderdeel dat zich het snelst
 ## terugverdient, en geeft hij de andere beurt ongeveer één beurt inkomsten uit aan zijn leger.
 func _spend_ai(gang: Gang) -> void:
 	for i in range(AI_PURCHASES):
@@ -1752,11 +1884,11 @@ func _spend_ai(gang: Gang) -> void:
 	var army_chance := AI_ARMY_CHANCE_OUTNUMBERED if _is_outnumbered(gang) else AI_ARMY_CHANCE
 	var budget := _income_of(gang)
 	if randf() >= army_chance:
-		while upgrade and _buy_upgrade(gang, upgrade):
+		while upgrade.is_valid() and upgrade.call():
 			upgrade = _best_upgrade(gang)
-		if upgrade:
+		if upgrade.is_valid():
 			return   # sparen voor de volgende upgrade
-	if upgrade == null:
+	if not upgrade.is_valid():
 		budget = gang.money
 	for i in range(AI_PURCHASES):
 		# De eerste aankoop mag boven het budget uitkomen, anders koopt een arme bende nooit iets
@@ -1802,23 +1934,30 @@ func _strengthen_ai(gang: Gang, limit: int, place: MapNode = null) -> bool:
 				best_value = value
 	return best.is_valid() and best.call()
 
-## Het eigen gebouw waarvan de upgrade zich het snelst terugverdient, of null als alles al op het
-## hoogste level is.
-func _best_upgrade(gang: Gang) -> MapNode:
-	var best: MapNode = null
+## De aankoop van de upgrade of het onderdeel van een thuisbasis die zich het snelst terugverdient.
+## Ongeldig als alles er al is.
+func _best_upgrade(gang: Gang) -> Callable:
+	var best := Callable()
 	var best_turns := INF
-	for node in nodes.values():
-		if node.owner != gang or node.building == "" or node.level >= Building.MAX_LEVEL:
+	for node: MapNode in nodes.values():
+		if node.owner != gang or node.building == "":
 			continue
-		var gain: int = Building.income(node.building, node.level + 1, gang) - Building.income(node.building, node.level, gang)
-		gain += AI_EXTRA_WORTH.get(node.building, 0)
-		var turns := float(Building.upgrade_cost(node.building, node.level, gang)) / gain
-		if turns < best_turns:
-			best = node
-			best_turns = turns
+		if node.is_home:
+			for part in HomeBase.missing(node):
+				var turns := HomeBase.cost(part, gang) / maxf(0.1, HomeBase.worth(part, gang))
+				if turns < best_turns:
+					best = _buy_part.bind(gang, node, part)
+					best_turns = turns
+		elif node.level < Building.MAX_LEVEL:
+			var gain: int = Building.income(node.building, node.level + 1, gang) - node.income(gang)
+			gain += AI_EXTRA_WORTH.get(node.building, 0)
+			var turns := float(Building.upgrade_cost(node.building, node.level, gang)) / gain
+			if turns < best_turns:
+				best = _buy_upgrade.bind(gang, node)
+				best_turns = turns
 	return best
 
-## Een eigen villa waar vlakbij een groep vijanden staat die sterker is dan de verdediging, of null
+## Een eigen thuisbasis waar vlakbij een groep vijanden staat die sterker is dan de verdediging, of null
 func _threatened_villa(gang: Gang) -> MapNode:
 	for node in nodes.values():
 		if node.owner != gang or node.building != Building.VILLA:
@@ -2047,6 +2186,9 @@ func _refresh_all_tiles() -> void:
 
 func _update_tile_visual(pos: Vector2i) -> void:
 	var node: MapNode = nodes[pos]
+	var look := absi(hash([city_seed, pos.x, pos.y]))
+	if node.building == "" and nodes[_cells.get(pos + Vector2i.UP, pos)].is_home:
+		look -= look % CityMap.PARK_EVERY   # een park, want hoge huizen zouden de ingang verbergen
 	var text := str(node.troop_count) if node.troop_count > 0 else ""
 	if node.owner == current_gang and current_gang.is_player and node.unmoved_count > 0 and node.unmoved_count < node.troop_count:
 		text = "%d/%d" % [node.unmoved_count, node.troop_count]
@@ -2054,11 +2196,13 @@ func _update_tile_visual(pos: Vector2i) -> void:
 		"building": node.building,
 		"bridge": node.is_bridge,
 		"level": node.level,
-		"look": absi(hash([city_seed, pos.x, pos.y])),
+		"look": look,
 		"owner": node.owner.color if node.owner else Color.TRANSPARENT,
 		"gang": node.owner.type if node.owner else "",
 		"text": text,
-		"home": node.building == Building.VILLA and node.owner != null and node.owner.base_position == pos,
+		"home": node.home.type if node.home else "",
+		"parts": node.parts.duplicate(),
+		"face": Mugshot.key_of(_highest(node.defenders()), node.owner.type) if node.troop_count > 0 else "",
 		# Kroontje: hier staat de Don
 		"crown": (node.troops + node.patients).any(func(m): return m.is_don),
 		"health": node.average_health_ratio() if node.troop_count > 0 else 1.0,
@@ -2096,14 +2240,15 @@ func _update_info() -> void:
 			var behind := _cut_off(node.owner, {pos: -1})
 			if not behind.is_empty():
 				text = "Guard this place! If you lose it, you also lose %s." % _blocks_text(behind)
-	info_card.show_place(CityPlan.BRIDGE if node.is_bridge else node.building, node.level, node.owner.color if node.owner else Color.TRANSPARENT, _owner_text(node), text)
+	var leader := _highest(node.defenders()) if node.troop_count > 0 else null
+	info_card.show_place(node, _owner_text(node), text, leader)
 	_place_info_card(pos)
 
 ## Zet het kaartje links onder. Valt het daar over de aangetikte plek of de buren, dan komt het
 ## links onder de bendes.
 func _place_info_card(pos: Vector2i) -> void:
 	info_card.position = Vector2(SIDE_MARGIN, get_viewport_rect().size.y - SIDE_MARGIN - info_card.size.y)
-	var around := Rect2(map_view.point_of(Vector2(pos - Vector2i.ONE)), Vector2.ZERO).expand(map_view.point_of(Vector2(pos + Vector2i(2, 2))))
+	var around := Rect2(map_view.point_of(Vector2(pos - Vector2i.ONE)), Vector2.ZERO).expand(map_view.point_of(nodes[pos].middle() * 2 - Vector2(pos) + Vector2.ONE))
 	if around.intersects(Rect2(info_card.position, info_card.size)):
 		info_card.position.y = gang_bar.position.y + gang_bar.size.y + GAP
 
@@ -2114,7 +2259,8 @@ func _regenerate(gang: Gang) -> void:
 	# Het ziekenhuis regelt dat zelf, zie _use_buildings.
 	for node in nodes.values():
 		if node.owner == gang and node.building != Building.HOSPITAL:
-			node.regenerate(REGEN_MIN, REGEN_MAX)
+			var extra := int(HomeBase.total(node, "heal")) if node.is_home else 0
+			node.regenerate(REGEN_MIN + extra, REGEN_MAX + extra)
 
 func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
 	# Nieuwe personages, zoveel mogelijk met een voornaam die de bende nog niet heeft
@@ -2284,7 +2430,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			continue
 		var group := movable
 		if node.building == Building.VILLA:
-			# Een deel bewaakt de villa, ook als er in één beurt meer groepen vertrekken
+			# Een deel bewaakt de thuisbasis, ook als er in één beurt meer groepen vertrekken
 			var can_leave: int = maxi(0, node.troop_count - _villa_guards.get(from, 0))
 			group = movable.slice(0, mini(can_leave, maxi(1, movable.size() / 2)))
 		elif node.building != "" and movable.size() == node.troop_count:

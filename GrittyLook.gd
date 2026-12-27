@@ -111,13 +111,13 @@ func place_in_picture() -> Rect2:
 	var frame: Array = _frames.get("stand", _frames.idle)
 	return Rect2(frame[0], frame[1], frame[2], frame[3])
 
-## Het deel van picture() met het hoofd en de schouders, in de verhouding van size. Het kan buiten
-## place_in_picture() vallen, en daar staat dan iemand anders. Zie Mugshot.
-func face(size: Vector2) -> Rect2:
+## Het deel van picture() met het hoofd en de schouders, in de verhouding van size. Met zoom kom je
+## dichter bij het gezicht. Het kan buiten place_in_picture() vallen, en daar staat dan iemand anders.
+func face(size: Vector2, zoom := 1.0) -> Rect2:
 	var frame: Array = _frames.get("stand", _frames.idle)
-	var width := FACE_HEIGHT * minf(1, size.x / size.y)
+	var width := FACE_HEIGHT / zoom * minf(1, size.x / size.y)
 	var view := Vector2(width, width * size.y / size.x)
-	var corner := Vector2(frame[9] - view.x / 2, frame[10] - FACE_HEIGHT * 0.42)
+	var corner := Vector2(frame[9] - view.x / 2, frame[10] - FACE_HEIGHT / zoom * (0.42 if zoom == 1.0 else 0.5))
 	return Rect2(corner - Vector2(frame[4], frame[5]) + Vector2(frame[0], frame[1]), view)
 
 ## Waar het midden van iemand die ligt zich bevindt, vanaf de voeten en kijkend naar rechts

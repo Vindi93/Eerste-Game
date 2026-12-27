@@ -16,6 +16,7 @@ enum Part { BRIDGE = 11, STAMP, MARKER, PHOTO, PIN, RING }
 
 const LINE := Color("2b211a")
 const SHORE := Color("7f9a92")
+const HOME_TINT := Color("f0dfb8")   # een thuisbasis is verkleurd als een oude foto
 const PLAN := Color("d8c69e")
 
 var _picture: Texture2D
@@ -36,6 +37,8 @@ func _draw() -> void:
 	_draw_plan()
 	for pos in _blocks:
 		_draw_block(pos, _blocks[pos])
+	for pos in _homes():
+		_draw_home(pos, HOME_TINT)
 	var areas := _areas()
 	for color in areas:
 		for pos in areas[color]:
@@ -46,12 +49,10 @@ func _draw() -> void:
 			draw_polyline(_wobble(line, 3), Color(_ink_of(color), 0.8), tile_size * 0.05, true)
 	if sea.has_area():
 		draw_texture_rect(_veil, sea, false)
-	var places := _blocks.keys()
-	places.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
 	for pos in _blocks:
 		if _blocks[pos].highlight == Highlight.NEIGHBOR:
 			_draw_highlight(pos, Highlight.NEIGHBOR)
-	for pos in places:
+	for pos in _places():
 		_draw_token(pos, _blocks[pos])
 	for pos in _blocks:
 		if _blocks[pos].highlight != Highlight.NEIGHBOR:
@@ -84,6 +85,8 @@ func _draw_block(pos: Vector2i, block: Dictionary) -> void:
 		_part(Part.BRIDGE, rect)
 		draw_set_transform(Vector2.ZERO)
 		return
+	if block.part_of != NO_HOME or block.building == Building.VILLA:
+		return   # zie _draw_home
 	draw_set_transform(middle)
 	_part(HOUSES + block.look / 7 % PARKS if _is_park(block) else block.look / 7 % HOUSES, rect)
 	draw_set_transform(Vector2.ZERO)
@@ -98,13 +101,13 @@ func _wobble(line: PackedVector2Array, start := 0) -> PackedVector2Array:
 
 func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
 	var t := tile_size
-	var rect := Rect2(Vector2(pos) * t, Vector2.ONE * t)
+	var rect := _rect_of(pos)
 	match highlight:
 		Highlight.NEIGHBOR:
 			_box(rect.grow(-t * 0.05), Color(Color.WHITE, 0.42), t * 0.06)
 			for i in range(4):   # stippellijn met een dikke stift
 				var from := rect.position if i < 2 else rect.end
-				var along := Vector2.RIGHT.rotated(PI / 2 * (i % 2)) * t * (1 if i < 2 else -1)
+				var along := Vector2.RIGHT.rotated(PI / 2 * (i % 2)) * rect.size.x * (1 if i < 2 else -1)
 				draw_dashed_line(from + along * 0.05, from + along * 0.95, LINE, t * 0.08, t * 0.16)
 		Highlight.SELECTED:
 			_part(Part.RING, rect.grow(t * 0.32), LINE)
@@ -117,12 +120,16 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var t := tile_size
 	var center := (Vector2(pos) + Vector2(0.5, 0.5)) * t
 	var troops: bool = block.text != ""
-	if block.building != "":
+	if block.building == Building.VILLA:
+		_draw_emblem(pos)
+	elif block.building != "":
 		_draw_stamp(center + (Vector2(-0.2, -0.2) * t if troops else Vector2.ZERO), block, 0.62 if troops else 0.76)
 	if not troops:
 		return
-	var by := 0.72 if block.building != "" else 1.15 if block.crown else 0.95
-	if block.building != "":
+	var by := 1.2 if block.wide else 0.72 if block.building != "" else 1.15 if block.crown else 1.0
+	if block.wide:
+		center = _rect_of(pos).get_center() + Vector2(0, 0.45) * t
+	elif block.building != "":
 		center += Vector2(0.2, 0.14) * t
 	var turn: float = ((block.look % 13) - 6) * 0.018
 	var place := Transform2D(turn, center)
@@ -130,8 +137,7 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var size := t * by
 	_part(Part.PHOTO, Rect2(-size / 2, -size / 2, size, size))
 	var picture := Rect2(Vector2(-0.32, -0.41) * size, Vector2(0.64, 0.5) * size)
-	draw_rect(picture, block.owner.lerp(LINE, 0.62))
-	_figure_of(block).draw_face(self, picture)
+	Mugshot.draw(self, block.gang, _face_of(block), picture, block.owner)
 	draw_rect(picture, LINE, false, maxf(1, t * 0.015))
 	var font_size := maxi(8, roundi(size * (0.3 if block.text.length() < 4 else 0.23)))
 	var baseline := size * 0.25 + (_font.get_ascent(font_size) - _font.get_descent(font_size)) / 2
@@ -142,16 +148,12 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	_part(Part.PIN, Rect2(Vector2(-0.12, -0.56) * size, Vector2.ONE * 0.24 * size), block.owner)
 	draw_set_transform(Vector2.ZERO)
 	if block.crown:
-		_draw_crown(center - Vector2(0, size * 0.62), t * 0.17)
+		_draw_crown(self, center - Vector2(0, size * 0.62), t * 0.17)
 
 func _draw_stamp(center: Vector2, block: Dictionary, by: float) -> void:
 	var size := tile_size * by
 	_part(Part.STAMP, Rect2(center - Vector2.ONE * size / 2, Vector2.ONE * size))
 	var paper := Color("efe2c0")
 	var color: Color = Color("b3261c") if block.building == Building.HOSPITAL else LINE
-	if block.home:
-		draw_circle(center, size * 0.36, block.owner.lerp(LINE, 0.6), true, -1, true)
-		paper = block.owner.lerp(LINE, 0.6)
-		color = Color.WHITE
 	BuildingIcon.draw(self, block.building, center, size * 0.52, color, paper)
 	_draw_level(center + Vector2(0, size * 0.46), block.level)

@@ -3,6 +3,7 @@ extends ListScreen
 
 ## Scherm waar de speler geld uitgeeft: rekruteren, wapens en gebouwen verbeteren.
 
+const HOME_PICTURE := 260.0   # zo breed is de tekening van een thuisbasis
 const GRAY := Color(0.75, 0.75, 0.8)
 
 ## Nieuwe troepen, met in prices wat elk aantal kost. place is waar ze aankomen, of "" als dat nergens kan.
@@ -10,12 +11,12 @@ const GRAY := Color(0.75, 0.75, 0.8)
 func add_recruiting(place: String, money: int, prices: Dictionary, talker: GangMember, on_recruit: Callable) -> void:
 	var box := add_box("Recruit troops")
 	if place == "":
-		box.add_child(make_text("You need a villa to recruit. Take one first.", 22, GRAY))
+		box.add_child(make_text("You need a home base to recruit. Take one first.", 22, GRAY))
 		return
 	box.add_child(make_text("They arrive at %s and can move next turn." % place, 22, GRAY))
 	var discount := roundi(talker.recruit_discount() * 100) if talker else 0
 	box.add_child(make_text("%s is there and has %d charisma: %d%% off." % [talker.short_name, talker.charisma, discount]
-		if discount > 0 else "Someone with charisma at the villa makes them cheaper.", 22, Color("ffd76a")))
+		if discount > 0 else "Someone with charisma there makes them cheaper.", 22, Color("ffd76a")))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
@@ -39,6 +40,26 @@ func add_building(node: MapNode, note: String, gang: Gang, on_upgrade: Callable)
 	var cost := Building.upgrade_cost(node.building, node.level, gang)
 	box.add_child(make_text("Level %d: %s" % [node.level + 1, Building.description(node.building, node.level + 1, gang)], 22, Color("7ee08a")))
 	box.add_child(make_button("Upgrade for $%d" % cost, on_upgrade.bind(node), gang.money >= cost))
+
+## Een thuisbasis, met wat er nog aan gebouwd kan worden
+func add_home(node: MapNode, note: String, gang: Gang, on_build: Callable) -> void:
+	var box := add_box(node.heading(), GangType.icon(node.home.type) if node.home else node.building, gang.color)
+	box.add_child(make_text(node.description(gang), 22, GRAY))
+	if note != "":
+		box.add_child(make_text(note, 22, Color("ffd76a")))
+	var picture := Control.new()
+	picture.custom_minimum_size = Vector2(0, HOME_PICTURE * 1.2)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.draw.connect(func():
+		HomeArt.draw(picture, node.home.type if node.home else "", node.parts, Rect2(0, HOME_PICTURE * 0.2, HOME_PICTURE, HOME_PICTURE)))
+	box.add_child(picture)
+	var missing := HomeBase.missing(node)
+	if missing.is_empty():
+		box.add_child(make_text("Everything has been built.", 22, Color("7ee08a")))
+	for part in missing:
+		var cost := HomeBase.cost(part, gang)
+		box.add_child(make_text("%s: %s" % [part.name, HomeBase.describe(part, gang)], 22, Color("7ee08a")))
+		box.add_child(make_button("Build for $%d" % cost, on_build.bind(node, part), gang.money >= cost))
 
 func add_note(text: String) -> void:
 	list.add_child(make_text(text, 24, GRAY))
