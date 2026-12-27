@@ -26,7 +26,7 @@ func _init(controller: MapController) -> void:
 
 func add(tags: Array, gang: Gang, title: String, text := "", replay := "") -> void:
 	entries.append({"turn": map.turn_number, "tags": tags, "gang": map.gangs.find(gang),
-		"title": _capital(title), "text": text, "replay": replay})
+		"title": capital(title), "text": text, "replay": replay})
 	if entries.size() > MAX_ENTRIES:
 		entries.pop_front()
 
@@ -68,8 +68,8 @@ func battle_fought(attacker: Gang, defender: Gang, node: MapNode, attackers: Arr
 		var title := "%s took %s from %s" if attacker_won else "%s failed to take %s from %s"
 		add(tags, attacker if attacker_won else defender, title % [who(attacker), place_name(node), who(defender)],
 			"%s attacked with %d and lost %d. %s defended with %d and lost %d." % [
-				_capital(who(attacker)), attackers.size(), _fallen(attackers).size(),
-				_capital(who(defender)), defenders.size(), _fallen(defenders).size()], replay)
+				capital(who(attacker)), attackers.size(), _fallen(attackers).size(),
+				capital(who(defender)), defenders.size(), _fallen(defenders).size()], replay)
 	leaders_fallen(attacker, attackers, defender, killers)
 	leaders_fallen(defender, defenders, attacker, killers)
 
@@ -89,7 +89,7 @@ func club_fight(deal: FightClub.Deal, winner: Gang, killers: Dictionary, replay:
 	if deal.size == 1:
 		text = "%s beat %s. " % [_full_name(deal.teams[winner][0]), _full_name(deal.teams[loser][0])] + text
 	elif deal.deadly:
-		text += " %s lost %d, %s lost %d." % [_capital(who(winner)), _fallen(deal.teams[winner]).size(), who(loser), _fallen(deal.teams[loser]).size()]
+		text += " %s lost %d, %s lost %d." % [capital(who(winner)), _fallen(deal.teams[winner]).size(), who(loser), _fallen(deal.teams[loser]).size()]
 	add(tags, winner, "%s beat %s in the fight club" % [who(winner), who(loser)], text, replay)
 	for gang in [loser, winner]:
 		leaders_fallen(gang, deal.teams[gang], deal.other(gang), killers)
@@ -115,6 +115,10 @@ func new_don(gang: Gang, don: GangMember) -> void:
 func gang_defeated(gang: Gang, text: String) -> void:
 	add([LEADER, CONQUEST], gang, "%s are defeated" % who(gang), text)
 
+## De rogues van een gevallen bende doen niet meer mee, zie Rogues
+func rogues_gone(gang: Gang, title: String, text: String) -> void:
+	add([LEADER], gang, title, text)
+
 # ---------- Hulpjes ----------
 
 func who(gang: Gang) -> String:
@@ -135,5 +139,5 @@ func _full_name(m: GangMember) -> String:
 func _fallen(members: Array[GangMember]) -> Array[GangMember]:
 	return members.filter(func(m): return m.health <= 0)
 
-func _capital(text: String) -> String:
+func capital(text: String) -> String:
 	return text.left(1).to_upper() + text.substr(1)

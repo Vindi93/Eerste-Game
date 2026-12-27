@@ -144,6 +144,9 @@ func _draw_highlight(pos: Vector2i, highlight: Highlight) -> void:
 	_box(rect.grow(t * 0.02), Color.TRANSPARENT, t * 0.12, t * 0.13, INK)
 	_box(rect.grow(-t * 0.015), Color.TRANSPARENT, t * 0.1, t * (0.07 if highlight != Highlight.VIEWED else 0.04), color)
 
+func sign_offset(troops: bool) -> Vector2:
+	return Vector2(0.35, -0.35) if troops else Vector2(-0.33, 0.33)
+
 func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 	var t := tile_size
 	var center := (Vector2(pos) + Vector2(0.5, 0.5)) * t
@@ -154,7 +157,7 @@ func _draw_token(pos: Vector2i, block: Dictionary) -> void:
 		pass   # daar staat al een bord dat de plot te koop is
 	elif block.building != "":
 		# In een hoek, zodat het gebouw zelf te zien blijft
-		_draw_sign(center + (Vector2(0.35, -0.35) if troops else Vector2(-0.33, 0.33)) * t, block)
+		_draw_sign(center + sign_offset(troops) * t, block)
 	if troops:
 		_draw_group(pos, INK, block.owner)
 

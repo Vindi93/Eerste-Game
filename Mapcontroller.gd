@@ -116,6 +116,7 @@ var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
 var fight_club := FightClub.new(self)
 var home_rules := HomeRules.new(self)
 var event_log := EventLog.new(self)
+var rogues := Rogues.new(self)
 
 signal turn_started(gang: Gang)
 
@@ -293,6 +294,7 @@ func _create_ui() -> void:
 	end_turn_button = _make_action_button("End turn", 3, _on_end_turn_pressed)
 
 	info_card = InfoCard.new(INFO_WIDTH, INFO_SCALE)
+	info_card.picture_tapped.connect(_on_card_picture_tapped)
 	add_child(info_card)
 
 	menu_button = _make_button(Color.WHITE, CityMap.INK)
@@ -522,6 +524,7 @@ func _to_save_data() -> Dictionary:
 			"money": g.money,
 			"base": [g.base_position.x, g.base_position.y],
 			"is_defeated": g.is_defeated,
+			"revenge_on": gangs.find(g.revenge_on),   # -1 = geen rogues
 			"challenge_wait": g.challenge_wait,
 			"challenged_wait": g.challenged_wait,
 			"truces": g.truces.keys().map(func(other): return [gangs.find(other), g.truces[other]]),
@@ -583,6 +586,9 @@ func _load_game(data: Dictionary) -> void:
 		gangs.append(gang)
 	event_log.load_entries(data.get("events", []))   # oudere spellen hebben geen log
 	for i in range(gangs.size()):
+		var target := int(data.gangs[i].get("revenge_on", -1))
+		if target >= 0:
+			gangs[i].revenge_on = gangs[target]   # de naam en kleur van rogues zijn al opgeslagen
 		for truce in data.gangs[i].get("truces", []) if Building.FIGHT_CLUB_OPEN else []:
 			gangs[i].truces[gangs[int(truce[0])]] = int(truce[1])
 
@@ -627,6 +633,7 @@ func _load_game(data: Dictionary) -> void:
 	_move_blocking_fight_club()
 	if int(data.version) < 5:
 		_add_missing_heirs()
+	_add_missing_faces()
 	randomize()
 
 	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
@@ -678,6 +685,17 @@ func _add_missing_dons() -> void:
 					home = node
 		if home.owner == gang and home.troop_count > 0:
 			home.add_troops([GangMember.create_don(_used_names(gang), GangDesign.of(gang.type).dons()[0])] as Array[GangMember])
+
+## Spellen van voor de extra mugshots: iedereen krijgt een eigen gezicht dat past bij hoe hij er al uitzag
+func _add_missing_faces() -> void:
+	for gang in gangs:
+		if not GangType.INFO.has(gang.type):
+			continue
+		var used := _used_faces(gang)
+		for m in _members_of(gang):
+			if m.face == 0 and m.character == "":
+				m.set_face(gang.type, GangDesign.of(gang.type).pick_face(m.is_woman, used, GrittyLook.number_of(m, gang.type)))
+				used.append(m.face)
 
 func _add_missing_heirs() -> void:
 	# In oudere spellen kon iedereen de Don opvolgen. Een bende zonder opvolger krijgt er een:
@@ -777,13 +795,15 @@ func _stats_of(gang: Gang) -> Dictionary:
 	var members := _members_of(gang)
 	var dons := members.filter(func(m): return m.is_don)
 	var owned := nodes.values().filter(func(n): return n.owner == gang)
+	var short := GangType.short_title(gang.type)
 	return {
 		"name": gang.gang_name,
-		"short": GangType.short_title(gang.type),
+		"short": Gang.ROGUE + short if gang.is_rogue and short != "" else short,
 		"color": gang.color,
 		"alive": not members.is_empty(),
 		"troops": members.size(),
 		"wounded": members.filter(func(m): return m.is_wounded).size(),
+		"rogue": gang.is_rogue,
 		"income": _income_of(gang),
 		"blocks": _count_blocks(owned),
 		"buildings": owned.filter(func(n): return n.building != "" and not n.is_plot).size(),
@@ -1076,7 +1096,7 @@ func _update_roster_button() -> void:
 
 # ---------- Invoer van de speler ----------
 
-func _on_tile_tapped(pos: Vector2i) -> void:
+func _on_tile_tapped(pos: Vector2i, spot: Vector2) -> void:
 	if not _player_can_act() or move_ui:
 		return
 	Sound.play("tap")
@@ -1088,6 +1108,13 @@ func _on_tile_tapped(pos: Vector2i) -> void:
 		_highlight_selection()
 		_update_info()
 		fight_club.open()
+		return
+	if _is_own_plot(pos) and city_map.is_on_sign(pos, spot) and not _moves_here(pos):
+		if pos != selected_pos:
+			viewed_pos = pos
+		_highlight_selection()
+		_update_info()
+		_open_build_screen(node)
 		return
 
 	if pos == selected_pos:
@@ -1104,6 +1131,16 @@ func _on_tile_tapped(pos: Vector2i) -> void:
 		viewed_pos = pos
 	_highlight_selection()
 	_update_info()
+
+## Of een tik op het hamertje van deze plot bedoeld is om de gekozen groep ernaartoe te sturen. Dat kan
+## alleen in kaartstijlen waar het hamertje midden op het blok staat.
+func _moves_here(pos: Vector2i) -> bool:
+	return selected_pos not in [Vector2i(-1, -1), pos] and city_map.sign_offset(nodes[pos].troop_count > 0) == Vector2.ZERO \
+		and pos in _reachable(current_gang, selected_pos)
+
+func _on_card_picture_tapped() -> void:
+	if _player_can_act() and not move_ui and _is_own_plot(_tapped()):
+		_open_build_screen(nodes[_tapped()])
 
 ## Tikken naast de stad heft de selectie op en haalt het kaartje weg
 func _on_water_tapped() -> void:
@@ -1433,6 +1470,7 @@ func _lost_without(gang: Gang, node: MapNode, amount: int) -> Array[MapNode]:
 ## Past de regels voor ingesloten, omringd en afgesneden gebied toe. Aanroepen na alles waardoor een tegel
 ## van eigenaar verandert of troepen ergens weggaan.
 func _settle_territory() -> void:
+	rogues.drop_empty()
 	_claim_territory()   # eerst, want dit kan een los stuk weer met de rest verbinden
 	_drop_cut_off()
 	_claim_territory()   # wat een ander net kwijtraakte, kan ingesloten of omringd zijn
@@ -1497,7 +1535,7 @@ func _claim_enclosed() -> bool:
 			continue
 		seen[start] = true
 		var area := _enclosed_area(start)
-		if area.is_empty():
+		if area.is_empty() or _neighbor_gang(area).is_rogue:
 			continue
 		for node in area:
 			seen[node.position] = true
@@ -1512,6 +1550,8 @@ func _claim_surrounded() -> bool:
 	# Wie aan de beurt is, gaat voor als twee bendes hetzelfde stuk kunnen krijgen
 	for i in range(gangs.size()):
 		var gang := gangs[(current_gang_index + i) % gangs.size()]
+		if gang.is_rogue:
+			continue
 		var area := _surrounded_area(gang, nodes.keys())
 		if not area.is_empty():
 			_claim_area(gang, area, "surrounded")
@@ -1712,8 +1752,8 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 		remarks.push_front("%s\n%s" % [winner.gang_name, "took this block!" if winner == attacker else "held this block!"])
 	if not remarks.is_empty():
 		_show_news({target.position: "\n".join(remarks)}, "")
-	for gang in [attacker, defender]:
-		_appoint_new_don(gang)
+	_appoint_new_don(attacker, defender)
+	_appoint_new_don(defender, attacker)
 
 func _cover_at(node: MapNode) -> float:
 	return home_rules.cover_at(node)
@@ -1781,7 +1821,7 @@ func _building_note(node: MapNode) -> String:
 		return " ".join(lines)
 	if node.is_plot:
 		var note := "It is by the water, so a harbor is possible too." if _is_waterside(node.position) else ""
-		return note + " Tap Build to choose one." if node.owner and node.owner.is_player else note
+		return note + " Tap the hammer or Build to choose one." if node.owner and node.owner.is_player else note
 	if node.owner == null:
 		return ""
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
@@ -1800,6 +1840,8 @@ func _owner_text(node: MapNode) -> String:
 	if node.owner == null:
 		return "Nobody owns this yet"
 	var text := "Yours" if node.owner.is_player else node.owner.gang_name
+	if node.owner.is_rogue:
+		text += ", out for revenge on %s" % event_log.who(node.owner.revenge_on)
 	if node.troop_count > 0:
 		text += ", 1 troop" if node.troop_count == 1 else ", %d troops" % node.troop_count
 		var leader := _highest(node.troops)
@@ -2238,17 +2280,23 @@ func _promote_ai(gang: Gang) -> void:
 
 ## Is de Don gevallen, dan volgt een Underboss of anders een Capo hem op. Op de plek van die
 ## Capo komt een Soldier, en ook als er na een Underboss geen Capo meer over is. Is er geen
-## opvolger, dan is de bende verslagen.
-func _appoint_new_don(gang: Gang) -> void:
+## opvolger, dan valt de bende uiteen. enemy is de bende waar ze net tegen vocht.
+func _appoint_new_don(gang: Gang, enemy: Gang) -> void:
+	if gang.is_defeated:
+		rogues.check_left(gang)
+		return
 	var members := _members_of(gang)
-	if members.is_empty() and not gang.is_defeated:
+	if members.any(func(m): return m.is_don):
+		return
+	if members.is_empty():
 		gang.is_defeated = true
 		event_log.gang_defeated(gang, "Nobody is left.")
-	if members.is_empty() or members.any(func(m): return m.is_don):
+		rogues.don_fell(gang)
 		return
 	var heirs := members.filter(func(m): return m.is_heir)
 	if heirs.is_empty():
-		_disband(gang)
+		_disband(gang, enemy)
+		rogues.don_fell(gang)
 		return
 	var heir := _highest(heirs)
 	var old_rank := heir.rank
@@ -2271,28 +2319,27 @@ func _appoint_new_don(gang: Gang) -> void:
 		news += "\nYou have no Capo left. If this Don falls too, you lose." if gang.is_player \
 			else "\nThey have no Capo left. If this Don falls too, they are defeated."
 	_notify(news)
+	rogues.don_fell(gang)
 
 ## De hoogste in rang. Bij gelijke rang gaat de meeste aura voor, en dan het hoogste level.
 func _highest(members: Array[GangMember]) -> GangMember:
 	return members.reduce(func(best, m):
 		return m if [m.rank, m.aura, m.level] > [best.rank, best.aura, best.level] else best)
 
-## Een bende zonder leider valt uit elkaar: iedereen vertrekt en alle tegels komen vrij
-func _disband(gang: Gang) -> void:
-	for node: MapNode in nodes.values():
-		if node.owner == gang:
-			node.troops = []
-			node.patients = []
-			_change_owner(node, null)
+## Een bende zonder leider valt uiteen, zie Rogues
+func _disband(gang: Gang, killer: Gang) -> void:
 	print(gang.gang_name, " has no heir and is defeated")
-	gang.is_defeated = true
-	event_log.gang_defeated(gang, "The Don has fallen and there was no Capo to take over. Everyone left.")
+	var whose := gang.name_with_the   # wie rogue gaat, krijgt een andere naam
+	var fates := rogues.break_up(gang, killer)
 	if gang.is_player:
 		lost_without_heir = true
 	else:
-		_notify("The Don of %s has fallen, and they have no Capo to take over.\nThe gang is defeated." % gang.name_with_the)
+		_notify("The Don of %s has fallen, and they have no Capo to take over.\nThe gang falls apart: %s" % [whose, fates])
 
+## Of deze bende nog meedoet. Alleen rogues tellen niet mee.
 func _gang_is_alive(gang: Gang) -> bool:
+	if gang.is_defeated:
+		return false
 	for n in nodes.values():
 		if n.owner == gang and (n.troop_count > 0 or not n.patients.is_empty()):
 			return true
@@ -2427,7 +2474,7 @@ func _update_info() -> void:
 			if not behind.is_empty():
 				text = "Guard this place! If you lose it, you also lose %s." % _blocks_text(behind)
 	var leader := _highest(node.defenders()) if node.troop_count > 0 else null
-	info_card.show_place(node, _owner_text(node), text, leader)
+	info_card.show_place(node, _owner_text(node), text, leader, _is_own_plot(pos))
 	_place_info_card(pos)
 
 ## Zet het kaartje links onder. Valt het daar over de aangetikte plek of de buren, dan komt het
@@ -2449,18 +2496,20 @@ func _regenerate(gang: Gang) -> void:
 			node.regenerate(REGEN_MIN + extra, REGEN_MAX + extra)
 
 func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
-	# Nieuwe personages, zoveel mogelijk met een voornaam die de bende nog niet heeft
+	# Nieuwe personages, zoveel mogelijk met een voornaam en een gezicht die de bende nog niet heeft
 	var used := _used_names(gang)
+	var faces := _used_faces(gang)
 	var members := _members_of(gang)
 	var women := members.filter(func(m): return m.is_woman).size()
 	var recruits: Array[GangMember] = []
 	for i in range(amount):
-		var recruit := GangMember.recruit(used, GangMember.next_is_woman(members.size() + i, women))
+		var recruit := GangMember.recruit(used, GangMember.next_is_woman(members.size() + i, women), gang.type, faces)
 		if recruit.is_woman:
 			women += 1
 		gang.shape_member(recruit)
 		home_rules.shape_recruit(gang, recruit)
 		used.append(recruit.first_name)
+		faces.append(recruit.face)
 		recruits.append(recruit)
 	return recruits
 
@@ -2468,6 +2517,13 @@ func _used_names(gang: Gang) -> Array[String]:
 	var used: Array[String] = []
 	for m in _members_of(gang):
 		used.append(m.first_name)
+	return used
+
+func _used_faces(gang: Gang) -> Array[int]:
+	var used: Array[int] = []
+	for m in _members_of(gang):
+		if m.face_gang == gang.type and m.character == "":
+			used.append(m.face)
 	return used
 
 func _members_of(gang: Gang) -> Array[GangMember]:
@@ -2485,22 +2541,22 @@ func _reset_unmoved_troops() -> void:
 func _start_turn() -> void:
 	if game_over:
 		return
-	# Bendes zonder tegels meer slaan we over
+	# Bendes zonder tegels meer slaan we over, maar rogues hebben nog een beurt
 	var tries := 0
-	while not _gang_is_alive(current_gang) and tries < gangs.size():
+	while not _gang_is_alive(current_gang) and not current_gang.is_rogue and tries < gangs.size():
 		current_gang_index = (current_gang_index + 1) % gangs.size()
 		tries += 1
 
 	fight_club.new_turn(current_gang)
 	_regenerate(current_gang)
-	var news := _use_buildings(current_gang)
+	var news := {} if current_gang.is_rogue else _use_buildings(current_gang)
 	for node: MapNode in nodes.values():
 		if node.owner == current_gang:
 			node.new_land = maxi(0, node.new_land - 1)
 	if current_gang.is_player:
 		_warn_cut_off(news)
 		_show_news(news)
-	if not current_gang.is_player:
+	if not current_gang.is_player and not current_gang.is_rogue:
 		_promote_ai(current_gang)
 	_reset_unmoved_troops()
 	_refresh_all_tiles()
@@ -2514,7 +2570,9 @@ func _start_turn() -> void:
 	if current_gang.is_player and turn_number > 1:
 		_autosave()
 
-	if not current_gang.is_player:
+	if current_gang.is_rogue:
+		_do_rogue_turn()
+	elif not current_gang.is_player:
 		_do_ai_turn()
 
 ## Zet bij het nieuws van deze beurt welke stukken van de speler alleen nog door troepen behouden blijven
@@ -2578,6 +2636,12 @@ func _do_ai_turn() -> void:
 			return
 		await get_tree().create_timer(0.4).timeout
 	_end_turn()
+
+func _do_rogue_turn() -> void:
+	await get_tree().create_timer(0.6).timeout
+	await rogues.take_turn(current_gang)
+	if not game_over:
+		_end_turn()
 
 ## Een grotere bende doet meer zetten, anders staat het grootste deel van haar leger stil
 func _ai_moves(gang: Gang) -> int:
