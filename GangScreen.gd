@@ -27,6 +27,10 @@ func add_standing(gang: Gang, stats: Dictionary) -> void:
 	if not stats.alive:
 		box.add_child(make_text("Defeated", 22, GRAY))
 		return
+	if gang.is_rogue:
+		box.add_child(make_text("Their gang fell apart. %s left, out for revenge on %s." % [
+			stats.troops, "you" if gang.revenge_on.is_player else gang.revenge_on.name_with_the], 22, GRAY))
+		return
 	if gang.is_player:
 		box.add_child(make_text("This is your gang", 22, Color("ffd76a")))
 

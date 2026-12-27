@@ -138,7 +138,7 @@ func design() -> GangDesign:
 func title() -> String:
 	if not is_home:
 		return Building.title(building)
-	return "%s %s" % [home.gang_name.trim_prefix("The "), design().base_name()] if home else "Home base"
+	return "%s %s" % [home.base_name, design().base_name()] if home else "Home base"
 
 ## De naam met hoe ver het gebouw is verbeterd, voor boven een kaartje
 func heading() -> String:

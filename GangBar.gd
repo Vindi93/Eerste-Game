@@ -71,7 +71,7 @@ func _draw_gang(entry: Dictionary, top: float, is_current: bool) -> void:
 	body.corner_radius_top_right = 5
 	draw_style_box(body, Rect2(left, baseline - 5.5, 10, 6))
 	var troops := str(entry.troops)
-	var income := "+$%d" % entry.income
+	var income := "+$%d" % entry.income if not entry.rogue else ""   # rogues verdienen niets
 	# Grote getallen worden iets kleiner geschreven, want een afgekapt bedrag zou niet kloppen
 	while font_size > 10 and 14 + _width(troops, font_size) + 10 + _width(income, font_size) > space:
 		font_size -= 1

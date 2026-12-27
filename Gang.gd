@@ -8,7 +8,8 @@ extends Resource
 @export var money: int = 100
 @export var members: Array[GangMember] = []
 @export var base_position: Vector2i
-var is_defeated := false    # voor de vermelding in EventLog, die komt er maar één keer
+var is_defeated := false    # doet niet meer mee, zie MapController._gang_is_alive
+var revenge_on: Gang = null   # op wie de rogues van deze gevallen bende uit zijn, zie Rogues
 # Afspraken uit de fight club, zie FightClub
 var challenge_wait := 0     # beurten tot deze bende weer iemand mag uitdagen
 var challenged_wait := 0    # beurten tot deze bende weer uitgedaagd mag worden
@@ -17,6 +18,29 @@ var truces := {}            # bende die ze niet mag aanvallen -> hoeveel beurten
 ## De naam met een lidwoord voor midden in een zin: "the Hooligans", maar niet "the The Irish"
 var name_with_the: String:
 	get: return "the " + gang_name.trim_prefix("The ")
+
+const ROGUE := "Rogue "
+const ROGUE_COLOR := Color("3a3540")   # zoveel donkerder dan de bende waren, zie go_rogue
+const ROGUE_SHADE := 0.45
+
+## De naam zonder lidwoord, ook als er alleen nog rogues over zijn
+var base_name: String:
+	get: return gang_name.trim_prefix(ROGUE).trim_prefix("The ")
+
+var is_rogue: bool:
+	get: return revenge_on != null
+
+## De bende is uiteengevallen, maar een deel zint op wraak. Op de kaart krijgen ze een eigen naam en kleur.
+func go_rogue(target: Gang) -> void:
+	revenge_on = target
+	gang_name = ROGUE + base_name
+	color = color.lerp(ROGUE_COLOR, ROGUE_SHADE)
+
+func end_revenge() -> void:
+	revenge_on = null
+	gang_name = GangType.title(type) if type != "" else base_name
+	if type != "":
+		color = GangType.INFO[type].color
 
 static func create(gang_type: String) -> Gang:
 	var gang := Gang.new()

@@ -386,8 +386,8 @@ func _settle(deal: Deal, winner: Gang, standing: Array[GangMember], killers: Dic
 		elif lost_aura > 0:
 			text += "\n%s %d aura." % ["Your fighters lose" if deal.size > 1 else "Your fighter loses", lost_aura]
 		map._notify(text)
-	for gang in [loser, winner]:
-		map._appoint_new_don(gang)
+	map._appoint_new_don(loser, winner)
+	map._appoint_new_don(winner, loser)
 	map._settle_territory()
 	map._update_roster_button()
 	map._refresh_all_tiles()
