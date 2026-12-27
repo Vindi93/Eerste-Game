@@ -291,6 +291,14 @@ func _fill() -> void:
 		Battle.BIG_FIGHT, "big fights and all fights in the fight club" if Building.FIGHT_CLUB_OPEN else "them", BattleRecording.MAX_PER_CITY,
 		" and the last %d of the fight club" % BattleRecording.MAX_CLUB_PER_CITY if Building.FIGHT_CLUB_OPEN else ""])
 
+	box = _add_section("Custom fights")
+	_add_text(box, "Tap Custom fight in the main menu to set up your own fight, with %d to %d gangs at the same time and up to %d people each. It has nothing to do with your saved games." % [
+		FightSetup.MIN_GANGS, FightSetup.MAX_GANGS, FightCrew.MAX_SIZE])
+	_add_point(box, "Tap a gang to choose how many people of each rank it brings, their weapons, extra levels and their health at the start.")
+	_add_point(box, "Choose the arena and the rules. In a raid between two gangs, the first one attacks and the other does not see it coming.")
+	_add_point(box, "Simulate works out the same fight many times and shows how often each gang wins.")
+	_add_point(box, "A tournament is for up to %d gangs. In a knockout the winner goes on to the next round, in a league everyone fights everyone. Watch every fight, or skip the ones you do not want to see." % FightSetup.MAX_ENTRANTS)
+
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")
 	for rank in Police.RANK_NAMES:

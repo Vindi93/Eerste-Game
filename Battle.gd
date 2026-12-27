@@ -97,6 +97,7 @@ var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
 var cage: Cage = null         # alleen in de fight club
 var knockout := 0.0           # bij dit deel van zijn gezondheid ligt iemand eruit, 0 = tot de dood
 var skipped := false          # niemand kijkt: zo snel mogelijk uitrekenen, zonder beeld en geluid
+var skip_budget := SKIP_BUDGET
 var _flights: Array[Tween] = []   # voorwerpen die door de lucht vliegen in een overgeslagen gevecht
 var alarm := false            # vanaf nu weten de verdedigers dat er wordt aangevallen
 var _is_prepared := false     # de verdedigers staan klaar in formatie
@@ -188,7 +189,7 @@ func _build_arena(place: String) -> void:
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
-	_title.text = attacker_gang.gang_name + "  vs  " + defender_gang.gang_name
+	_title.text = _title_text()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.size = Vector2(screen.x - title_space, 60)
 	_title.position = Vector2(0, 30)
@@ -216,6 +217,9 @@ func _build_arena(place: String) -> void:
 	add_child(_tactic_label)
 
 	_add_speed_bar()
+
+func _title_text() -> String:
+	return attacker_gang.gang_name + "  vs  " + defender_gang.gang_name
 
 func _add_cage() -> void:
 	cage = Cage.new(screen)
@@ -800,7 +804,7 @@ func _process(delta: float) -> void:
 ## Rekent door zolang er in dit beeld tijd voor is. De stapjes en dus de kansen zijn dezelfde als in
 ## een gevecht dat je wel ziet.
 func _run_unseen() -> void:
-	var until := Time.get_ticks_msec() + SKIP_BUDGET
+	var until := Time.get_ticks_msec() + skip_budget
 	Sound.skipping = true
 	while not _finished and Time.get_ticks_msec() < until:
 		if room:
@@ -815,7 +819,7 @@ func _step(delta: float) -> void:
 	_tactics_wait -= delta
 	if _somebody_fell():
 		units = units.filter(func(u): return is_instance_valid(u) and u.is_alive)
-	if not _anyone_left(_attackers) or not _anyone_left(_defenders):
+	if _is_decided():
 		_end_battle()
 		return
 	if not _flights.is_empty():
@@ -826,7 +830,10 @@ func _step(delta: float) -> void:
 	for unit in units:
 		unit.step(delta)
 
-# Deze twee worden bij elk stapje aangeroepen, dus ze maken geen nieuwe lijsten
+# Deze drie worden bij elk stapje aangeroepen, dus ze maken geen nieuwe lijsten
+
+func _is_decided() -> bool:
+	return not _anyone_left(_attackers) or not _anyone_left(_defenders)
 
 func _somebody_fell() -> bool:
 	for u in units:
