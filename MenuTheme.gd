@@ -4,7 +4,7 @@ extends RefCounted
 ## Hoe de knoppen en schuiven van het hoofdmenu eruitzien. Eén knop, zoals New game, mag goud zijn.
 
 const DARK := Color(0.05, 0.045, 0.1, 0.9)
-const EDGE := Color("ff2f78")
+const EDGE := Color("e3202b")
 const GOLD := Color("ffc23c")
 const INK := Color("07070d")
 const CREAM := Color("fff1da")

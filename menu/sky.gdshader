@@ -20,8 +20,8 @@ float noise(vec2 p) {
 void fragment() {
 	vec2 at = UV * area;
 	float height = clamp(at.y / horizon, 0.0, 1.0);
-	vec3 color = mix(vec3(0.022, 0.024, 0.07), vec3(0.11, 0.07, 0.23), smoothstep(0.0, 0.62, height));
-	color = mix(color, vec3(0.42, 0.13, 0.33), smoothstep(0.5, 1.0, height) * 0.8);
+	vec3 color = mix(vec3(0.028, 0.016, 0.04), vec3(0.17, 0.04, 0.09), smoothstep(0.0, 0.62, height));
+	color = mix(color, vec3(0.86, 0.24, 0.06), smoothstep(0.42, 1.0, height) * 0.85);
 	vec2 cell = floor(at / 26.0);
 	vec2 star = (vec2(hash(cell), hash(cell + 7.1)) * 0.8 + 0.1) * 26.0;
 	float twinkle = 0.55 + 0.45 * sin(TIME * (0.6 + hash(cell + 3.0) * 1.6) + hash(cell) * 40.0);
@@ -29,8 +29,8 @@ void fragment() {
 	vec2 drift = at * vec2(0.0042, 0.0105) + vec2(TIME * 0.022, 0.0);
 	float clouds = noise(drift) * 0.62 + noise(drift * 2.3 + 5.0) * 0.38;
 	clouds = smoothstep(0.42, 0.85, clouds);
-	color = mix(color, vec3(0.16, 0.12, 0.3) + flash * vec3(0.55, 0.55, 0.8), clouds * 0.62);
+	color = mix(color, vec3(0.27, 0.075, 0.09) + flash * vec3(0.55, 0.55, 0.8), clouds * 0.62);
 	float near_glow = clamp(1.0 - length((at - glow_at) / vec2(520.0, 470.0)), 0.0, 1.0);
-	color += glow.rgb * near_glow * near_glow * 0.62;
+	color += glow.rgb * near_glow * near_glow * 0.34;
 	COLOR = vec4(color + flash * vec3(0.16, 0.17, 0.3), 1.0);
 }
