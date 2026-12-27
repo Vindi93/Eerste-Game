@@ -39,6 +39,7 @@ const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van 
 # Wat een upgrade de computer per beurt waard is, naast het extra geld dat het gebouw opbrengt
 const AI_EXTRA_WORTH := {Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
 const AI_FIRST_WORTH := 1.4      # de eerste gym en het eerste ziekenhuis van een bende tellen zoveel zwaarder
+const AI_BUILD_TURNS := 25       # over zoveel beurten telt de computer wat een gebouw op een lege plot opbrengt
 const AI_TASTE := 0.3           # zoveel scheelt het hoogstens per bende hoe graag ze een soort gebouw bouwt
 const AI_GUARDED_DETOUR := 3    # zoveel stappen loopt de computer liever om dan door een bewaakte tegel van een ander
 const AI_LANDMARK_BONUS := 2.0  # zoveel liever verovert de computer een haven of casino
@@ -74,6 +75,7 @@ var current_gang: Gang:
 	get: return gangs[current_gang_index] if gangs.size() > 0 else null
 
 var city_map: CityMap
+var zoom_buttons: Array[Button] = []   # uitzoomen en inzoomen
 var map_view: MapView             # laat de kaart zien en regelt zoomen, slepen en tikken
 var city_seed := 0                # bepaalt welke gewone huizen waar staan
 var selected_pos: Vector2i = Vector2i(-1, -1)
@@ -233,7 +235,7 @@ func _fit_grid_to_screen() -> void:
 	var covers: Array[Rect2] = [
 		Rect2(Vector2.ZERO, gang_bar.position + gang_bar.size),
 		Rect2(right, 0, screen.x - right, SKIP_BOX_TOP + SKIP_BOX.y),
-		Rect2(right, _action_top(0), screen.x - right, screen.y - _action_top(0)),
+		Rect2(right, _action_top(-1), screen.x - right, screen.y - _action_top(-1)),   # met de zoomknoppen erboven
 	]
 	var fit := MapView.best_fit(grid_width, grid_height, _cells.keys(), screen, covers)
 	tile_size = int(fit.block)
@@ -253,6 +255,7 @@ func _fit_grid_to_screen() -> void:
 	map_view.tapped.connect(_on_tile_tapped)
 	map_view.tapped_water.connect(_on_water_tapped)
 	add_child(map_view)
+	map_view.start_at(nodes[gangs[0].base_position].middle())
 
 ## De bovenkant van de zoveelste knop rechts onder
 func _action_top(index: int) -> float:
@@ -296,6 +299,10 @@ func _create_ui() -> void:
 	log_button = _make_action_button("Event log", 3, _on_log_pressed)
 	end_turn_button = _make_action_button("End turn", 4, _on_end_turn_pressed)
 
+	zoom_buttons = [_make_zoom_button("−", false), _make_zoom_button("+", true)]
+	map_view.zoomed.connect(_update_zoom_buttons)
+	_update_zoom_buttons()
+
 	info_card = InfoCard.new(INFO_WIDTH, INFO_SCALE)
 	info_card.opened.connect(_on_card_opened)
 	add_child(info_card)
@@ -320,6 +327,27 @@ func _make_action_button(text: String, index: int, action: Callable) -> Button:
 	button.visible = false
 	add_child(button)
 	return button
+
+## De knoppen om te zoomen staan naast elkaar boven de andere knoppen
+func _make_zoom_button(text: String, zoom_in: bool) -> Button:
+	var button := _make_button(Color.WHITE, CityMap.INK)
+	button.text = text
+	button.add_theme_font_size_override("font_size", 44)
+	button.add_theme_color_override("font_disabled_color", Color(CityMap.INK, 0.3))
+	button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
+	button.size = Vector2((ACTION_BUTTON.x - GAP) / 2, ACTION_BUTTON.y)
+	button.position = Vector2(get_viewport_rect().size.x - SIDE_MARGIN - ACTION_BUTTON.x, _action_top(-1))
+	if zoom_in:
+		button.position.x += button.size.x + GAP
+	button.pressed.connect(func():
+		var pos := _tapped()
+		map_view.zoom_step(zoom_in, nodes[pos].middle() if nodes.has(pos) else Vector2.INF))
+	add_child(button)
+	return button
+
+func _update_zoom_buttons() -> void:
+	zoom_buttons[0].disabled = not map_view.can_zoom(false)
+	zoom_buttons[1].disabled = not map_view.can_zoom(true)
 
 func _on_skip_toggled(ticked: bool) -> void:
 	skip_fights = ticked
@@ -2084,8 +2112,8 @@ func _build(gang: Gang, node: MapNode, type: String, look: int) -> bool:
 	return true
 
 ## Hoeveel dit gebouw de computer per beurt ongeveer waard is. Elke bende heeft per stad een eigen smaak.
-func _build_worth(gang: Gang, type: String) -> float:
-	var worth := float(Building.income(type, 1, gang) + AI_EXTRA_WORTH.get(type, 0))
+func _build_worth(gang: Gang, type: String, level := 1) -> float:
+	var worth := float(Building.income(type, level, gang) + AI_EXTRA_WORTH.get(type, 0) * level)
 	if type in [Building.GYM, Building.HOSPITAL] and _owned_of(gang, type) == 0:
 		worth *= AI_FIRST_WORTH
 	return worth * (1.0 + AI_TASTE * (absi(hash([city_seed, gang.type, type])) % 101 / 50.0 - 1.0))
@@ -2179,13 +2207,12 @@ func _best_upgrade(gang: Gang) -> Callable:
 					best = _buy_part.bind(gang, node, part)
 					best_turns = turns
 		elif node.is_plot:
-			for type in Building.buildable():
-				var cost := _build_cost(gang, type)
-				# Lang sparen terwijl de plot leeg blijft, kost ook geld
-				var turns := cost / _build_worth(gang, type) + maxi(0, cost - gang.money) / income
-				if turns < best_turns and _why_not_build(gang, node, type) == "":
-					best = _build.bind(gang, node, type, randi() % BuildingArt.looks(gang.type, type))
-					best_turns = turns
+			var type := _best_building(gang, node, income)
+			var cost := _build_cost(gang, type)
+			var turns := cost / _build_worth(gang, type) + _saving_turns(gang, cost, income)
+			if turns < best_turns:
+				best = _build.bind(gang, node, type, randi() % BuildingArt.looks(gang.type, type))
+				best_turns = turns
 		elif node.level < Building.MAX_LEVEL:
 			var gain: int = Building.income(node.building, node.level + 1, gang) - _income_at(node, gang)
 			gain += AI_EXTRA_WORTH.get(node.building, 0)
@@ -2194,6 +2221,29 @@ func _best_upgrade(gang: Gang) -> Callable:
 				best = _buy_upgrade.bind(gang, node)
 				best_turns = turns
 	return best
+
+## Wat de computer op deze lege plot wil zetten. Slopen kan niet, dus hij kiest wat over een langere tijd,
+## met alle levels erbij, het meeste oplevert, en niet wat zich het snelst terugverdient.
+func _best_building(gang: Gang, node: MapNode, income: float) -> String:
+	var best := ""
+	var most := -INF
+	for type in Building.buildable():
+		if _why_not_build(gang, node, type) != "":
+			continue
+		var cost := _build_cost(gang, type)
+		# Lang sparen terwijl de plot leeg blijft, kost ook geld
+		var turns := maxf(0, AI_BUILD_TURNS - _saving_turns(gang, cost, income))
+		var total := _build_worth(gang, type, Building.MAX_LEVEL) * turns - cost
+		for level in range(1, Building.MAX_LEVEL):
+			total -= Building.upgrade_cost(type, level, gang)
+		if total > most:
+			most = total
+			best = type
+	return best
+
+## Hoeveel beurten deze bende ongeveer moet sparen om dit te betalen
+func _saving_turns(gang: Gang, cost: int, income: float) -> float:
+	return maxi(0, cost - gang.money) / income
 
 ## Een eigen thuisbasis waar vlakbij een groep vijanden staat die sterker is dan de verdediging, of null
 func _threatened_villa(gang: Gang) -> MapNode:

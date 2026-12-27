@@ -22,12 +22,24 @@ const MIN_GAP := HomeBase.SIZE + 1   # er ligt altijd minstens één blok tussen
 const ALWAYS_FIT := 2           # zoveel bendes passen in elke stad...
 const TILES_PER_GANG := 24      # ...en met meer moet het veld zoveel tegels per bende hebben
 
+# Aantal bendes -> hoe lang en hoe breed de stad vanzelf wordt. Op kleinere kaarten vallen de eerste
+# bendes al na een paar beurten uit, op grotere duurt het lang voordat er een winnaar is.
+const GOOD_SIZES := {
+	2: Vector2i(12, 10), 3: Vector2i(14, 12), 4: Vector2i(15, 13), 5: Vector2i(16, 14),
+	6: Vector2i(16, 15), 7: Vector2i(18, 16), 8: Vector2i(20, 16),
+}
+
 var tiles: Dictionary = {}      # positie -> true als het een brug is, anders false
 var _size: Vector2i
 
 ## Hoeveel bendes er hoogstens in een stad van deze grootte kunnen beginnen
 static func max_gangs(columns: int, rows: int) -> int:
 	return maxi(ALWAYS_FIT, columns * rows / TILES_PER_GANG)
+
+## De grootte die bij dit aantal bendes past, met de lange kant langs de lange kant van het scherm
+static func good_size(gang_count: int, screen: Vector2) -> Vector2i:
+	var good: Vector2i = GOOD_SIZES[clampi(gang_count, 2, GOOD_SIZES.size() + 1)]
+	return good if screen.x > screen.y else Vector2i(good.y, good.x)
 
 func _init(columns: int, rows: int) -> void:
 	_size = Vector2i(columns, rows)
