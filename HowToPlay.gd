@@ -52,7 +52,7 @@ func _ready() -> void:
 
 func _fill() -> void:
 	var box := _add_section("Goal")
-	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every other gang to win. If your own gang is defeated, you lose.")
+	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every other gang to win. If your own gang is defeated, you lose. Rogues do not count, you can win while some are still around.")
 	_add_text(box, "A gang is defeated when it has nobody left, or when its Don falls and there is no Capo or Underboss to take over.")
 
 	box = _add_section("The gangs")
@@ -273,7 +273,11 @@ func _fill() -> void:
 	box = _add_section("The Don")
 	_add_row(box, _make_figure({"rank": GangMember.Rank.DON}), "Every gang has one Don: the boss, and the strongest fighter at the start. A Don starts at level %d, with %s." % [GangMember.DON_START_LEVEL, _bonus_text(GangMember.Rank.DON)])
 	_add_text(box, "If a Don falls, the Underboss takes over and gets the Don's bonuses. Without an Underboss, the Capo with the most aura takes over, and a Soldier becomes Capo in their place. The same happens if an Underboss takes over and there is no Capo left. Without Soldiers, a Runner of level %d or higher can become Capo." % GangMember.RANK_LEVELS[GangMember.Rank.SOLDIER])
-	_add_text(box, "Without an Underboss or Capo, nobody can take over. The gang falls apart: everyone leaves and all its blocks become free. This counts for rivals and for you, so always keep a Capo alive.")
+	_add_text(box, "Without an Underboss or Capo, nobody can take over. The gang is defeated and falls apart. This counts for rivals and for you, so always keep a Capo alive.")
+	_add_text(box, "When a gang falls apart, its people choose for themselves:")
+	_add_point(box, "Some join the closest gang. They bring the block they stand on, unless rogues hold it.")
+	_add_point(box, "Some go rogue and swear revenge on the gang that killed their Don. The more loyal they are, the bigger the chance. They hold only the block they stand on, earn nothing, and attack until they are dead or that gang's Don falls.")
+	_add_point(box, "The rest flee the city. Blocks where nobody is left become free.")
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
 	box = _add_section("The event log")

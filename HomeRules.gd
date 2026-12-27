@@ -465,7 +465,7 @@ func after_battle(attacker: Gang, target: MapNode, attackers: Array[GangMember],
 	var loser := defender if attacker_won else attacker
 	var winners := att_left if attacker_won else def_left
 	var losers := own_defenders if attacker_won else attackers
-	if randf() < best(winner, "poach"):
+	if not winner.is_rogue and randf() < best(winner, "poach"):
 		var willing: Array = losers.filter(func(m): return m.health <= 0 and m.rank < GangMember.Rank.CAPO)
 		if not willing.is_empty():
 			var recruit: GangMember = willing.pick_random()

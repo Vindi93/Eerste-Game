@@ -900,6 +900,8 @@ func _end_battle() -> void:
 ## Wie van de verliezers bij de winnaar gaat horen, of null. Alleen een Runner of Soldier doet dat.
 func _pick_turncoat(winner: Gang) -> GangMember:
 	var loser := defender_gang if winner == attacker_gang else attacker_gang
+	if winner.is_rogue:
+		return null   # bij een bende die niet meer bestaat, sluit niemand zich aan
 	if cage or randf() >= GangType.defect_chance(loser.type) * (1.0 - perk(loser, "loyalty_gifts")):
 		return null
 	var losers := _defenders if winner == attacker_gang else _attackers
