@@ -79,7 +79,7 @@ const FACTORS := {
 	"income": ["Buildings earn %d%% more", "Buildings earn %d%% less", true],
 	"recruit_cost": ["Recruits cost %d%% more", "Recruits cost %d%% less", false],
 	"weapon_cost": ["Weapons cost %d%% more", "Weapons cost %d%% less", false],
-	"upgrade_cost": ["Building upgrades cost %d%% more", "Building upgrades cost %d%% less", false],
+	"upgrade_cost": ["Building and upgrading cost %d%% more", "Building and upgrading cost %d%% less", false],
 	"start_troops": ["Starts with %d%% more troops", "Starts with %d%% fewer troops", true],
 	"start_money": ["Starts with %d%% more money", "Starts with %d%% less money", true],
 }

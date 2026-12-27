@@ -61,5 +61,11 @@ func add_home(node: MapNode, note: String, gang: Gang, on_build: Callable) -> vo
 		box.add_child(make_text("%s: %s" % [part.name, HomeBase.describe(part, gang)], 22, Color("7ee08a")))
 		box.add_child(make_button("Build for $%d" % cost, on_build.bind(node, part), gang.money >= cost))
 
+## Een lege bouwplot, met een knop om te kiezen wat er komt
+func add_plot(node: MapNode, note: String, gang: Gang, on_choose: Callable) -> void:
+	var box := add_box(node.title(), node.building, gang.color)
+	box.add_child(make_text(note, 22, GRAY))
+	box.add_child(make_button("Choose a building", on_choose.bind(node)))
+
 func add_note(text: String) -> void:
 	list.add_child(make_text(text, 24, GRAY))

@@ -38,8 +38,10 @@ const AI_ARMY_CHANCE_OUTNUMBERED := 0.7   # hetzelfde als een andere bende meer 
 const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van een thuisbasis is een bedreiging
 # Wat een upgrade de computer per beurt waard is, naast het extra geld dat het gebouw opbrengt
 const AI_EXTRA_WORTH := {Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
+const AI_FIRST_WORTH := 1.4      # de eerste gym en het eerste ziekenhuis van een bende tellen zoveel zwaarder
+const AI_TASTE := 0.3           # zoveel scheelt het hoogstens per bende hoe graag ze een soort gebouw bouwt
 const AI_GUARDED_DETOUR := 3    # zoveel stappen loopt de computer liever om dan door een bewaakte tegel van een ander
-const AI_LANDMARK_BONUS := 2.0  # zoveel liever verovert de computer de haven of het casino
+const AI_LANDMARK_BONUS := 2.0  # zoveel liever verovert de computer een haven of casino
 const AI_CUT_OFF_WORTH := 0.5   # zoveel is elke tegel waard die een vijand door een zet kwijtraakt...
 const AI_CUT_OFF_MAX := 4.0     # ...tot dit maximum
 const AI_ENCLOSE_WORTH := 0.5   # zoveel is elke tegel waard die de computer met een zet insluit...
@@ -371,40 +373,62 @@ func _give_start_ranks(crew: Array[GangMember]) -> void:
 		crew[i].start_as(GangMember.Rank.CAPO if i < capos else GangMember.Rank.SOLDIER)
 
 func _place_buildings() -> void:
-	# Elke bende heeft een thuisbasis op de startplek. De andere gebouwen komen verspreid over de
-	# stad, nooit vlak naast een thuisbasis en het liefst ver van een gebouw van dezelfde soort.
-	var free: Array[Vector2i] = []
+	# Elke bende heeft een thuisbasis op de startplek. De rest van de stad heeft alleen lege bouwplots,
+	# nooit vlak naast een thuisbasis.
 	for gang in gangs:
 		nodes[gang.base_position].building = Building.VILLA
 		nodes[gang.base_position].home = gang
 	for type in Building.landmarks():
 		_place_landmark(type)
+	_place_plots()
+
+## Verspreidt de lege bouwplots over de stad. Elke bende krijgt er eerst twee bij haar in de buurt,
+## waarvan een aan het water, zodat iedereen ongeveer dezelfde kansen heeft.
+func _place_plots() -> void:
 	var next_to_home := _around_homes()
+	var free: Array[Vector2i] = []
 	for pos in nodes:
 		if nodes[pos].building == "" and not nodes[pos].is_bridge and not next_to_home.has(pos):
 			free.append(pos)
 
-	var counts := Building.counts_for(nodes.size())
-	for type in counts:
-		var same: Array[Vector2i] = []
-		for i in range(counts[type]):
-			if free.is_empty():
-				return
-			var best := free[0]
-			var best_score := -INF
-			var to_same := _steps_from(same)
-			for attempt in range(12):
-				var pos: Vector2i = free.pick_random()
-				var score := minf(to_same.get(pos, INF), 8)
-				for side in _links[pos]:
-					if nodes[side].building != "":
-						score -= 2
-				if score > best_score:
-					best = pos
-					best_score = score
-			nodes[best].building = type
-			free.erase(best)
-			same.append(best)
+	var wanted := maxi(1, roundi(float(nodes.size()) / Building.TILES_PER_PLOT))
+	var by_water := free.filter(_is_waterside)
+	var inland := free.filter(func(pos): return pos not in by_water)
+	var plots: Array[Vector2i] = []
+	for gang in gangs:
+		var near := _steps_from([gang.base_position])
+		_place_plot(by_water, plots, near)
+		if not _place_plot(inland, plots, near):
+			_place_plot(by_water, plots, near)
+	while plots.size() < wanted and plots.size() < free.size():
+		var wet := plots.filter(_is_waterside).size() < wanted * Building.WATER_PLOTS
+		if not _place_plot(by_water if wet else inland, plots):
+			_place_plot(free, plots)
+
+## Maakt een van deze plekken een bouwplot, het liefst ver van de andere plots, en met near ook dicht
+## bij een thuisbasis. Geeft false als er geen plek meer is.
+func _place_plot(places: Array, plots: Array[Vector2i], near := {}) -> bool:
+	var to_plots := _steps_from(plots)
+	var best := Vector2i(-1, -1)
+	var best_score := -INF
+	for pos: Vector2i in places:
+		if pos in plots:
+			continue
+		var score: float = randf() * 1.5 + minf(to_plots.get(pos, INF), 3) * 2.0 - near.get(pos, 0)
+		if score > best_score:
+			best = pos
+			best_score = score
+	if best_score == -INF:
+		return false
+	var waterside := _is_waterside(best)
+	nodes[best].building = Building.PLOT
+	nodes[best].look = 2 if waterside else randi() % 2   # de derde tekening in res://gangs/shared ligt aan het water
+	plots.append(best)
+	return true
+
+## Of dit blok aan het water ligt. Rond de stad is overal water.
+func _is_waterside(pos: Vector2i) -> bool:
+	return DIRECTIONS.any(func(d): return not _cells.has(pos + d))
 
 ## Zet een gebouw neer waar er maar één van is, zie "spot" in Building.INFO. De twee dichtstbijzijnde
 ## bendes moeten er ongeveer even ver vandaan zitten, zodat niemand het cadeau krijgt.
@@ -421,7 +445,6 @@ func _place_landmark(type: String) -> void:
 	# In een spel dat al bezig is, het liefst op een plek die nog van niemand is
 	for wish: Callable in [
 			func(n): return not diagonal.has(n.position),
-			func(n): return Building.INFO[type].spot != "waterside" or DIRECTIONS.any(func(d): return not _cells.has(n.position + d)),
 			func(n): return n.owner == null]:
 		var fitting := spots.filter(wish)
 		if not fitting.is_empty():
@@ -509,6 +532,8 @@ func _to_save_data() -> Dictionary:
 			"owner": gangs.find(n.owner),   # -1 = van niemand
 			"troops": n.troops.map(func(m): return m.to_save_data()),
 			"building": n.building,
+			"builder": n.builder,
+			"look": n.look,
 			"bridge": n.is_bridge,
 			"wide": n.wide,
 			"parts": n.parts,
@@ -567,6 +592,8 @@ func _load_game(data: Dictionary) -> void:
 		if int(n.owner) >= 0:
 			map_node.owner = gangs[int(n.owner)]
 		map_node.building = n.get("building", "")
+		map_node.builder = n.get("builder", "")   # in oudere spellen stonden de gebouwen er al
+		map_node.look = int(n.get("look", -1))
 		map_node.is_bridge = n.get("bridge", false)
 		map_node.progress = int(n.get("progress", 0))
 		map_node.new_land = mini(int(n.get("new_land", 0)), NEW_LAND_TURNS)   # in oudere spellen bleef gebied langer nieuw
@@ -594,11 +621,6 @@ func _load_game(data: Dictionary) -> void:
 		_add_missing_dons()
 	if int(data.version) < 4:
 		_place_buildings()   # spellen van voor de stad
-	elif int(data.version) < 7:
-		# Haven en casino kwamen in versie 6, de fight club in versie 7
-		for type in Building.landmarks():
-			if not nodes.values().any(func(n): return n.building == type):
-				_place_landmark(type)
 	_move_blocking_fight_club()
 	if int(data.version) < 5:
 		_add_missing_heirs()
@@ -758,7 +780,7 @@ func _stats_of(gang: Gang) -> Dictionary:
 		"wounded": members.filter(func(m): return m.is_wounded).size(),
 		"income": _income_of(gang),
 		"blocks": _count_blocks(owned),
-		"buildings": owned.filter(func(n): return n.building != "").size(),
+		"buildings": owned.filter(func(n): return n.building != "" and not n.is_plot).size(),
 		"don": null if dons.is_empty() else dons[0],
 		"heirs": members.filter(func(m): return m.is_heir),
 	}
@@ -956,10 +978,13 @@ func _on_money_pressed() -> void:
 	if not _player_can_act() or move_ui:
 		return
 	var gang := current_gang
+	var tapped := _tapped()
+	if _is_own_plot(tapped):
+		_open_build_screen(nodes[tapped])
+		return
 	var screen := MoneyScreen.new("Money", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 
 	# Een gebouw dat je hebt aangetikt staat bovenaan, met een eigen thuisbasis komen troepen daar aan
-	var tapped := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
 	var owned: Array[MapNode] = []
 	for node in nodes.values():
 		if node.owner == gang and node.building != "":
@@ -982,19 +1007,40 @@ func _on_money_pressed() -> void:
 	for node in owned:
 		_add_building_to(screen, node)
 	if owned.is_empty() and screen.list.get_child_count() == 2:
-		screen.add_note("Capture buildings to upgrade them here.")
+		screen.add_note("Take an empty plot to put up a building there, or capture a building from another gang.")
 	_open_list(screen)
 
 func _add_building_to(screen: MoneyScreen, node: MapNode) -> void:
 	if node.is_home:
 		screen.add_home(node, _building_note(node), current_gang, _on_part_pressed)
+	elif node.is_plot:
+		screen.add_plot(node, Building.description(node.building, 1), current_gang, func(plot: MapNode):
+			_hide_menu()
+			_open_build_screen(plot))
 	else:
 		screen.add_building(node, _building_note(node), current_gang, _on_upgrade_pressed)
 
+## De plek die de speler heeft aangetikt, of (-1, -1)
+func _tapped() -> Vector2i:
+	return viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
+
+func _is_own_plot(pos: Vector2i) -> bool:
+	return nodes.has(pos) and nodes[pos].is_plot and nodes[pos].owner == current_gang
+
+## Het scherm waar de speler kiest wat er op zijn plot komt
+func _open_build_screen(node: MapNode) -> void:
+	var screen := BuildScreen.new("What will you build here?", Figure.GOLD, get_viewport_rect().size, _hide_menu)
+	for type in Building.buildable():
+		screen.add_option(type, current_gang, _build_cost(current_gang, type), _why_not_build(current_gang, node, type),
+			_owned_of(current_gang, type), func(look: int):
+				_hide_menu()
+				_build(current_gang, node, type, look)
+				_after_purchase())
+	_open_list(screen)
+
 func _on_recruit_pressed(amount: int) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical
-	var tapped := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
-	_buy_recruits(current_gang, _recruit_post(current_gang, tapped), amount)
+	_buy_recruits(current_gang, _recruit_post(current_gang, _tapped()), amount)
 	_after_purchase()
 	_reopen(_on_money_pressed, scroll_value)
 
@@ -1581,7 +1627,7 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	battle.title_space = money_badge.space()
 	var defenders := target.defenders()
 	var patients := target.patients
-	battle.start_battle(attacker, defender, attacker_troops, defenders, _cover_at(target), target.building, patients)
+	battle.start_battle(attacker, defender, attacker_troops, defenders, _cover_at(target), Building.arena(target.building), patients)
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
 	var result = await battle.battle_finished
@@ -1665,6 +1711,9 @@ func _building_text(node: MapNode) -> String:
 func _building_note(node: MapNode) -> String:
 	if node.building == Building.VILLA and villa_troops > 0:
 		return "Brings %s per turn." % _new_troops_text(villa_troops)
+	if node.is_plot:
+		var note := "It is by the water, so a harbor is possible too." if _is_waterside(node.position) else ""
+		return note + " Tap Build to choose one." if node.owner and node.owner.is_player else note
 	if node.owner == null:
 		return ""
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
@@ -1864,6 +1913,39 @@ func _buy_upgrade(gang: Gang, node: MapNode) -> bool:
 	node.level += 1
 	return true
 
+func _owned_of(gang: Gang, type: String) -> int:
+	return nodes.values().filter(func(n): return n.owner == gang and n.building == type).size()
+
+func _build_cost(gang: Gang, type: String) -> int:
+	return Building.build_cost(type, _owned_of(gang, type), gang)
+
+## Waarom deze bende dit hier niet kan bouwen, ook al heeft ze genoeg geld, of "" als het wel kan
+func _why_not_build(gang: Gang, node: MapNode, type: String) -> String:
+	if Building.INFO[type].has("waterside") and not _is_waterside(node.position):
+		return "Only on a plot by the water."
+	if Building.INFO[type].has("limit") and _owned_of(gang, type) >= Building.INFO[type].limit:
+		return "You already own one."
+	return ""
+
+## Zet een gebouw op een lege plot, in de stijl van deze bende. look is welk ontwerp, zie BuildingArt.
+func _build(gang: Gang, node: MapNode, type: String, look: int) -> bool:
+	if not node.is_plot or node.owner != gang or _why_not_build(gang, node, type) != "" or not _pay(gang, _build_cost(gang, type)):
+		return false
+	node.building = type
+	node.builder = gang.type
+	node.look = look
+	node.level = 1
+	node.progress = 0
+	_show_news({node.position: "New: %s" % node.title().to_lower()}, "")
+	return true
+
+## Hoeveel dit gebouw de computer per beurt ongeveer waard is. Elke bende heeft per stad een eigen smaak.
+func _build_worth(gang: Gang, type: String) -> float:
+	var worth := float(Building.income(type, 1, gang) + AI_EXTRA_WORTH.get(type, 0))
+	if type in [Building.GYM, Building.HOSPITAL] and _owned_of(gang, type) == 0:
+		worth *= AI_FIRST_WORTH
+	return worth * (1.0 + AI_TASTE * (absi(hash([city_seed, gang.type, type])) % 101 / 50.0 - 1.0))
+
 ## Bouwt een onderdeel aan een thuisbasis, zie GangDesign.parts
 func _buy_part(gang: Gang, node: MapNode, part: Dictionary) -> bool:
 	if part.id in node.parts or not _pay(gang, HomeBase.cost(part, gang)):
@@ -1873,7 +1955,8 @@ func _buy_part(gang: Gang, node: MapNode, part: Dictionary) -> bool:
 
 ## De computer verdeelt zijn geld over zijn leger en zijn gebouwen. Eerst maakt hij een thuisbasis die
 ## gevaar loopt weer veilig. Daarna spaart hij de ene beurt voor de upgrade of het onderdeel dat zich het snelst
-## terugverdient, en geeft hij de andere beurt ongeveer één beurt inkomsten uit aan zijn leger.
+## terugverdient, en geeft hij de andere beurt ongeveer één beurt inkomsten uit aan zijn leger. Heeft
+## hij een lege bouwplot, dan gaat bouwen altijd voor.
 func _spend_ai(gang: Gang) -> void:
 	for i in range(AI_PURCHASES):
 		var villa := _threatened_villa(gang)
@@ -1883,7 +1966,7 @@ func _spend_ai(gang: Gang) -> void:
 	var upgrade := _best_upgrade(gang)
 	var army_chance := AI_ARMY_CHANCE_OUTNUMBERED if _is_outnumbered(gang) else AI_ARMY_CHANCE
 	var budget := _income_of(gang)
-	if randf() >= army_chance:
+	if _owned_of(gang, Building.PLOT) > 0 or randf() >= army_chance:
 		while upgrade.is_valid() and upgrade.call():
 			upgrade = _best_upgrade(gang)
 		if upgrade.is_valid():
@@ -1934,11 +2017,12 @@ func _strengthen_ai(gang: Gang, limit: int, place: MapNode = null) -> bool:
 				best_value = value
 	return best.is_valid() and best.call()
 
-## De aankoop van de upgrade of het onderdeel van een thuisbasis die zich het snelst terugverdient.
+## De aankoop van het gebouw, de upgrade of het onderdeel van een thuisbasis die zich het snelst terugverdient.
 ## Ongeldig als alles er al is.
 func _best_upgrade(gang: Gang) -> Callable:
 	var best := Callable()
 	var best_turns := INF
+	var income := maxf(1, _income_of(gang))
 	for node: MapNode in nodes.values():
 		if node.owner != gang or node.building == "":
 			continue
@@ -1947,6 +2031,14 @@ func _best_upgrade(gang: Gang) -> Callable:
 				var turns := HomeBase.cost(part, gang) / maxf(0.1, HomeBase.worth(part, gang))
 				if turns < best_turns:
 					best = _buy_part.bind(gang, node, part)
+					best_turns = turns
+		elif node.is_plot:
+			for type in Building.buildable():
+				var cost := _build_cost(gang, type)
+				# Lang sparen terwijl de plot leeg blijft, kost ook geld
+				var turns := cost / _build_worth(gang, type) + maxi(0, cost - gang.money) / income
+				if turns < best_turns and _why_not_build(gang, node, type) == "":
+					best = _build.bind(gang, node, type, randi() % BuildingArt.looks(gang.type, type))
 					best_turns = turns
 		elif node.level < Building.MAX_LEVEL:
 			var gain: int = Building.income(node.building, node.level + 1, gang) - node.income(gang)
@@ -2195,6 +2287,8 @@ func _update_tile_visual(pos: Vector2i) -> void:
 	city_map.change(pos, {
 		"building": node.building,
 		"bridge": node.is_bridge,
+		"builder": node.builder,
+		"art": node.look,
 		"level": node.level,
 		"look": look,
 		"owner": node.owner.color if node.owner else Color.TRANSPARENT,
@@ -2217,7 +2311,8 @@ static func crown_points(radius: float) -> PackedVector2Array:
 func _update_info() -> void:
 	if game_over or current_gang == null:
 		return
-	var pos := viewed_pos if viewed_pos != Vector2i(-1, -1) else selected_pos
+	var pos := _tapped()
+	money_button.text = "Build" if current_gang.is_player and _is_own_plot(pos) else "Money"
 	if not current_gang.is_player or pos == Vector2i(-1, -1):
 		info_card.hide()
 		return
@@ -2454,7 +2549,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 						continue
 					score += 3.0
 				score += 1.0 if target.building == "" else 6.0
-				if target.building in Building.landmarks():
+				if Building.INFO.get(target.building, {}).has("limit"):
 					score += AI_LANDMARK_BONUS
 				score += _enclose_worth(to)
 				if target.owner != null:

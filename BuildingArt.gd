@@ -16,6 +16,7 @@ const COMMON := [Building.CAFE, Building.SHOP, Building.GYM, Building.HOSPITAL, 
 	Building.NIGHTCLUB, Building.FIGHT_CLUB, Building.CASINO, Building.VILLA, Building.HARBOR]
 const COMMON_LOOKS := 3
 
+static var _common: Texture2D
 static var _places := {}   # gang -> inhoud van buildings.json, leeg als ze die niet heeft
 
 ## Uit hoeveel tekeningen je kunt kiezen als deze gang dit gebouw bouwt
@@ -34,8 +35,10 @@ static func draw(canvas: CanvasItem, gang_type: String, building: String, look: 
 	var number := look % looks(gang_type, building)
 	var by := ground.size.x / GROUND
 	if folder == "":
+		if _common == null:
+			_common = load(COMMON_PICTURE)   # vasthouden, anders is de tekening weg voor hij op het scherm staat
 		var source := Rect2(Vector2(COMMON.find(building), number) * COMMON_CELL, COMMON_CELL)
-		canvas.draw_texture_rect_region(load(COMMON_PICTURE), Rect2(ground.position - COMMON_CORNER * by, COMMON_CELL * by), source, tint)
+		canvas.draw_texture_rect_region(_common, Rect2(ground.position - COMMON_CORNER * by, COMMON_CELL * by), source, tint)
 		return
 	var place: Array = _places_of(folder)["%s_%d" % [building, number + 1]]
 	var part := Rect2(place[0], place[1], place[2], place[3])

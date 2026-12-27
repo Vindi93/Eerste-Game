@@ -40,6 +40,8 @@ const NO_HOME := Vector2i(-1, -1)
 
 const DEFAULTS := {
 	"building": "",             # zie Building, leeg = gewone huizen
+	"builder": "",              # het type van de bende die het gebouwd heeft, zie BuildingArt
+	"art": -1,                  # welk ontwerp het heeft, -1 = de kaart wisselt ze af
 	"level": 1,                 # level van het gebouw, vanaf 2 staan er zoveel stippen bij
 	"bridge": false,            # een brug, met links en rechts of boven en onder land
 	"look": 0,                  # willekeurig getal dat bepaalt welke huizen er staan
