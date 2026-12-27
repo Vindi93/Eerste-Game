@@ -24,7 +24,10 @@ const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten ter
 const MEMBERS_PER_CAPO := 5     # tijdens het spel mag een bende één Capo hebben per zoveel leden
 const START_MEMBERS_PER_CAPO := 10   # een bende begint met één Capo per zoveel leden, de Don meegeteld...
 const START_SOLDIERS_PER_CAPO := 2   # ...en met zoveel Soldiers per Capo
-const AI_MOVES := 2             # zetten per beurt voor de computer
+const AI_MOVES := 2             # zetten per beurt voor de computer...
+const AI_TROOPS_PER_MOVE := 15  # ...en een extra zet voor elke zoveel leden...
+const AI_MAX_MOVES := 6         # ...tot dit maximum
+const AI_VILLA_GUARDS := 0.25   # zoveel van wie aan het begin van de beurt in een villa staat, blijft daar
 const AI_TRAINEES := 2          # zoveel leden laat de computer in een gym trainen
 const AI_WOUNDED := 0.5         # onder dit deel van zijn gezondheid gaat iemand naar het ziekenhuis
 const AI_ATTACK_RATIO := 1.2    # zoveel sterker wil de computer zijn voor hij aanvalt
@@ -74,6 +77,7 @@ var amount_label: Label
 var loss_label: Label        # waarschuwing dat je met deze aanval gebied kunt kwijtraken
 var confirm_button: Button
 var _pending_move = {}
+var _villa_guards := {}      # villa -> zoveel troepen houdt de computer daar deze beurt
 var end_turn_button: Button
 var turn_label: Label         # wie er aan de beurt is, op de plek van de menuknop
 var info_card: InfoCard
@@ -2220,7 +2224,11 @@ func _do_ai_turn() -> void:
 	await fight_club.ai_turn(current_gang)
 	if game_over:
 		return
-	for i in range(AI_MOVES):
+	_villa_guards.clear()
+	for node: MapNode in nodes.values():
+		if node.owner == current_gang and node.building == Building.VILLA:
+			_villa_guards[node.position] = ceili(node.troop_count * AI_VILLA_GUARDS)
+	for i in range(_ai_moves(current_gang)):
 		var move := _ai_pick_move(current_gang)
 		if move.is_empty():
 			break
@@ -2229,6 +2237,10 @@ func _do_ai_turn() -> void:
 			return
 		await get_tree().create_timer(0.4).timeout
 	_end_turn()
+
+## Een grotere bende doet meer zetten, anders staat het grootste deel van haar leger stil
+func _ai_moves(gang: Gang) -> int:
+	return mini(AI_MAX_MOVES, AI_MOVES + _members_of(gang).size() / AI_TROOPS_PER_MOVE)
 
 ## Kiest de beste zet: gebouwen veroveren, in de gym trainen en vijanden aanvallen als dat kansrijk is.
 ## Geeft een lege Dictionary als blijven staan beter is.
@@ -2264,7 +2276,9 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			continue
 		var group := movable
 		if node.building == Building.VILLA:
-			group = movable.slice(0, maxi(1, movable.size() / 2))   # een deel bewaakt de villa
+			# Een deel bewaakt de villa, ook als er in één beurt meer groepen vertrekken
+			var can_leave: int = maxi(0, node.troop_count - _villa_guards.get(from, 0))
+			group = movable.slice(0, mini(can_leave, maxi(1, movable.size() / 2)))
 		elif node.building != "" and movable.size() == node.troop_count:
 			group = movable.slice(0, -1)   # er blijft iemand achter om het gebouw te bewaken
 
