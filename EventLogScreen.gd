@@ -33,6 +33,8 @@ func _init(entries: Array[Dictionary], colors: Array, screen: Vector2, on_close:
 	row.add_theme_constant_override("v_separation", 8)
 	add_header(row)
 	for tab in TABS:
+		if tab == EventLog.CLUB and not Building.FIGHT_CLUB_OPEN and not entries.any(func(entry): return tab in entry.tags):
+			continue
 		var button := make_button(TABS[tab], _show_tab.bind(tab))
 		button.add_theme_font_size_override("font_size", 22)
 		button.focus_mode = Control.FOCUS_NONE

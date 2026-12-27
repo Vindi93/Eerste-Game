@@ -18,6 +18,7 @@ const CAFE := "cafe"
 const SHOP := "shop"
 const NIGHTCLUB := "nightclub"
 const FIGHT_CLUB := "fight_club"   # neutraal: niemand kan haar bezitten of erop staan, zie FightClub
+const FIGHT_CLUB_OPEN := false     # voorlopig dicht: ze komt niet in de stad en niet in de uitleg
 const HARBOR := "harbor"
 const CASINO := "casino"
 
@@ -113,7 +114,11 @@ static func casino_night(level: int, gang: Gang) -> Array:
 
 ## De gebouwen waar er precies één van in de stad staat
 static func landmarks() -> Array:
-	return INFO.keys().filter(func(type): return INFO[type].has("spot"))
+	return in_city().filter(func(type): return INFO[type].has("spot"))
+
+## De gebouwen die nu in een stad kunnen staan
+static func in_city() -> Array:
+	return INFO.keys().filter(func(type): return type != FIGHT_CLUB or FIGHT_CLUB_OPEN)
 
 static func _every(turns: int) -> String:
 	return "every turn" if turns == 1 else "every %d turns" % turns

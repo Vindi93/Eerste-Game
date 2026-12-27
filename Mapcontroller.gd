@@ -30,8 +30,9 @@ const AI_MAX_MOVES := 6         # ...tot dit maximum
 const AI_VILLA_GUARDS := 0.25   # zoveel van wie aan het begin van de beurt in een villa staat, blijft daar
 const AI_TRAINEES := 2          # zoveel leden laat de computer in een gym trainen
 const AI_WOUNDED := 0.5         # onder dit deel van zijn gezondheid gaat iemand naar het ziekenhuis
-const AI_ATTACK_RATIO := 1.2    # zoveel sterker wil de computer zijn voor hij aanvalt
-const AI_PURCHASES := 12        # zoveel troepen en wapens koopt de computer hoogstens per beurt
+const AI_ATTACK_RATIO := 1.2    # zoveel sterker wil de computer zijn voor hij aanvalt...
+const AI_VILLA_RATIO := 2.0     # ...en voor een villa, want daar verliest hij anders bijna iedereen
+const AI_PURCHASES := 40        # zoveel troepen en wapens koopt de computer hoogstens per beurt
 const AI_ARMY_CHANCE := 0.5     # kans dat de computer deze beurt aan zijn leger besteedt in plaats van spaart
 const AI_ARMY_CHANCE_OUTNUMBERED := 0.7   # hetzelfde als een andere bende meer troepen heeft
 const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van een villa is een bedreiging
@@ -401,14 +402,16 @@ func _is_passage(pos: Vector2i) -> bool:
 			return true
 	return false
 
-## In spellen van voor deze regel kan de fight club een brug blokkeren. Dan verhuist ze.
+## In spellen van voor deze regel kan de fight club een brug blokkeren. Dan verhuist ze. Is ze dicht,
+## dan wordt het een gewoon blok, en gaat ze weer open, dan krijgt ook een opgeslagen spel haar terug.
 func _move_blocking_fight_club() -> void:
 	var club := fight_club.place()
-	if club != null and not _is_passage(club.position):
+	if club != null and Building.FIGHT_CLUB_OPEN and not _is_passage(club.position):
 		return
 	if club != null:
 		club.building = ""
-	_place_landmark(Building.FIGHT_CLUB)
+	if Building.FIGHT_CLUB_OPEN:
+		_place_landmark(Building.FIGHT_CLUB)
 
 # ---------- Opslaan en laden ----------
 
@@ -479,7 +482,7 @@ func _load_game(data: Dictionary) -> void:
 		gangs.append(gang)
 	event_log.load_entries(data.get("events", []))   # oudere spellen hebben geen log
 	for i in range(gangs.size()):
-		for truce in data.gangs[i].get("truces", []):
+		for truce in data.gangs[i].get("truces", []) if Building.FIGHT_CLUB_OPEN else []:
 			gangs[i].truces[gangs[int(truce[0])]] = int(truce[1])
 
 	# Bij het omzetten van oude spellen zorgt het vaste begingetal ervoor dat je bij
@@ -1776,19 +1779,24 @@ func _strengthen_ai(gang: Gang, limit: int, place: MapNode = null) -> bool:
 			# Een extra lid telt twee keer: de groep houdt het langer vol en slaat vaker
 			best = _buy_recruits.bind(gang, post, 1)
 			best_value = 2.0 / maxi(1, group.size()) / cost
-	var fighter := _best_unarmed(group)
-	if fighter:
-		var total := 0.0
-		for m in group:
-			total += _damage_of(m)
-		var unarmed := _damage_of(fighter)
-		for type in Weapon.INFO:
-			var cost := _weapon_cost(gang, fighter, type)
+	var total := 0.0
+	for m in group:
+		total += _damage_of(m)
+	# Eerst krijgt iedereen een wapen, daarna ruilt hij wapens in voor betere
+	var unarmed := _best_unarmed(group)
+	var costs := {}   # [oud wapen, nieuw wapen] -> prijs, want die is voor iedereen gelijk
+	for fighter: GangMember in [unarmed] if unarmed else group:
+		var old := fighter.weapon
+		var damage := _damage_of(fighter)
+		for type in Weapon.better_than(old):
+			if not costs.has([old, type]):
+				costs[[old, type]] = maxi(1, _weapon_cost(gang, fighter, type))
+			var cost: int = costs[[old, type]]
 			if cost > limit:
 				continue
 			fighter.weapon = type
-			var value := (_damage_of(fighter) - unarmed) / total / cost
-			fighter.weapon = ""
+			var value := (_damage_of(fighter) - damage) / total / cost
+			fighter.weapon = old
 			if value > best_value:
 				best = _buy_weapon.bind(gang, fighter, type)
 				best_value = value
@@ -2295,7 +2303,8 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			var score: float = randf() + mini(closer, 1) * 2.0 + maxi(closer - 1, 0) * 0.5
 			if target.owner != gang:
 				if guarded:
-					if _fighting_power(group) < _fighting_power(target.defenders()) / (1.0 - _cover_at(target)) * AI_ATTACK_RATIO:
+					var ratio := AI_VILLA_RATIO if target.building == Building.VILLA else AI_ATTACK_RATIO
+					if _fighting_power(group) < _fighting_power(target.defenders()) / (1.0 - _cover_at(target)) * ratio:
 						continue
 					score += 3.0
 				score += 1.0 if target.building == "" else 6.0
