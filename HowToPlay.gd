@@ -85,7 +85,7 @@ func _fill() -> void:
 	_add_text(box, "The list under the Menu button compares the gangs: how many troops each one has, and how much money it earns per turn. Tap it to see more, like their money, buildings and Don.")
 
 	box = _add_section("Buildings")
-	_add_text(box, "A new city has no special buildings, only home bases and empty plots. Take a plot and you decide what comes there. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the card or the water to close it.")
+	_add_text(box, "A new city has no special buildings, only home bases and empty plots. Take a plot and you decide what comes there. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the cross or the water to close it. If there is a building, tap the card to open it: you see everything it does, also when it belongs to another gang. Of a home base you see which parts it has, what they do and what can still be added. What is yours, you can improve right there.")
 	_add_row(box, _make_tile({"building": Building.PLOT, "art": 0}), "An empty plot. Take it like any other block, and tap its hammer to see what you can build. You choose the building and how it looks. Every gang builds in its own style. It works for you from your next turn on.")
 	_add_text(box, "This is what you can build. The prices are for your first one:")
 	for type in Building.in_city():
@@ -99,7 +99,7 @@ func _fill() -> void:
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
 
 	box = _add_section("Building up your home base")
-	_add_text(box, "A home base starts small and has no levels. Instead you add parts to it, and each part does something of its own. Tap your base and then Money to see what you can build. Every gang has its own base, its own parts and its own way to build:")
+	_add_text(box, "A home base starts small and has no levels. Instead you add parts to it, and each part does something of its own. Tap your base and then its card, or Money, to see what you can build. Every gang has its own base, its own parts and its own way to build:")
 	for type in GangType.INFO:
 		_add_row(box, _make_tile({"owner": GangType.INFO[type].color, "home": type, "building": Building.VILLA}),
 			"%s. %s" % [GangType.title(type), HomeBase.GROWTH[GangDesign.of(type).growth()]])
@@ -107,7 +107,7 @@ func _fill() -> void:
 	_add_text(box, "The parts stay when another gang takes the base and work for them. The new owner can build more of them, in the same way as the gang it was built for. Loans are not passed on.")
 
 	box = _add_section("Upgrading buildings")
-	_add_text(box, "Every other building has %d levels. Tap a building you own and then Money to see what the next level does and what it costs. Your other buildings are listed below it." % Building.MAX_LEVEL)
+	_add_text(box, "Every other building has %d levels. Tap a building you own and then its card to see what the next level does and what it costs. Tap Money to see all your buildings in one list." % Building.MAX_LEVEL)
 	for type in Building.INFO.keys().filter(func(t): return Building.INFO[t].has("costs")):
 		var costs: Array = Building.INFO[type].costs
 		_add_row(box, _make_tile({"building": type, "level": Building.MAX_LEVEL}), "%s: $%d for level 2, $%d for level 3. At level 3: %s" % [
