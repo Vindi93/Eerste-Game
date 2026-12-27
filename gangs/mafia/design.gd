@@ -2,6 +2,11 @@ extends GangDesign
 
 ## Villa La Rosa Nera: een Siciliaans landgoed dat begint als een klein huis met lege bouwplekken.
 
+func dons() -> Array[Dictionary]:
+	return [
+		{"id": "salvatore", "name": "Salvatore Nerone", "figure": 0, "story": "Says little. When he does, the whole room listens."},
+	]
+
 func base_name() -> String:
 	return "villa"
 
