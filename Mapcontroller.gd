@@ -39,6 +39,7 @@ const AI_THREAT_DISTANCE := 2   # een sterkere vijand binnen zoveel stappen van 
 # Wat een upgrade de computer per beurt waard is, naast het extra geld dat het gebouw opbrengt
 const AI_EXTRA_WORTH := {Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
 const AI_FIRST_WORTH := 1.4      # de eerste gym en het eerste ziekenhuis van een bende tellen zoveel zwaarder
+const AI_BUILD_TURNS := 25       # over zoveel beurten telt de computer wat een gebouw op een lege plot opbrengt
 const AI_TASTE := 0.3           # zoveel scheelt het hoogstens per bende hoe graag ze een soort gebouw bouwt
 const AI_GUARDED_DETOUR := 3    # zoveel stappen loopt de computer liever om dan door een bewaakte tegel van een ander
 const AI_LANDMARK_BONUS := 2.0  # zoveel liever verovert de computer een haven of casino
@@ -2006,8 +2007,8 @@ func _build(gang: Gang, node: MapNode, type: String, look: int) -> bool:
 	return true
 
 ## Hoeveel dit gebouw de computer per beurt ongeveer waard is. Elke bende heeft per stad een eigen smaak.
-func _build_worth(gang: Gang, type: String) -> float:
-	var worth := float(Building.income(type, 1, gang) + AI_EXTRA_WORTH.get(type, 0))
+func _build_worth(gang: Gang, type: String, level := 1) -> float:
+	var worth := float(Building.income(type, level, gang) + AI_EXTRA_WORTH.get(type, 0) * level)
 	if type in [Building.GYM, Building.HOSPITAL] and _owned_of(gang, type) == 0:
 		worth *= AI_FIRST_WORTH
 	return worth * (1.0 + AI_TASTE * (absi(hash([city_seed, gang.type, type])) % 101 / 50.0 - 1.0))
@@ -2101,13 +2102,12 @@ func _best_upgrade(gang: Gang) -> Callable:
 					best = _buy_part.bind(gang, node, part)
 					best_turns = turns
 		elif node.is_plot:
-			for type in Building.buildable():
-				var cost := _build_cost(gang, type)
-				# Lang sparen terwijl de plot leeg blijft, kost ook geld
-				var turns := cost / _build_worth(gang, type) + maxi(0, cost - gang.money) / income
-				if turns < best_turns and _why_not_build(gang, node, type) == "":
-					best = _build.bind(gang, node, type, randi() % BuildingArt.looks(gang.type, type))
-					best_turns = turns
+			var type := _best_building(gang, node, income)
+			var cost := _build_cost(gang, type)
+			var turns := cost / _build_worth(gang, type) + _saving_turns(gang, cost, income)
+			if turns < best_turns:
+				best = _build.bind(gang, node, type, randi() % BuildingArt.looks(gang.type, type))
+				best_turns = turns
 		elif node.level < Building.MAX_LEVEL:
 			var gain: int = Building.income(node.building, node.level + 1, gang) - _income_at(node, gang)
 			gain += AI_EXTRA_WORTH.get(node.building, 0)
@@ -2116,6 +2116,29 @@ func _best_upgrade(gang: Gang) -> Callable:
 				best = _buy_upgrade.bind(gang, node)
 				best_turns = turns
 	return best
+
+## Wat de computer op deze lege plot wil zetten. Slopen kan niet, dus hij kiest wat over een langere tijd,
+## met alle levels erbij, het meeste oplevert, en niet wat zich het snelst terugverdient.
+func _best_building(gang: Gang, node: MapNode, income: float) -> String:
+	var best := ""
+	var most := -INF
+	for type in Building.buildable():
+		if _why_not_build(gang, node, type) != "":
+			continue
+		var cost := _build_cost(gang, type)
+		# Lang sparen terwijl de plot leeg blijft, kost ook geld
+		var turns := maxf(0, AI_BUILD_TURNS - _saving_turns(gang, cost, income))
+		var total := _build_worth(gang, type, Building.MAX_LEVEL) * turns - cost
+		for level in range(1, Building.MAX_LEVEL):
+			total -= Building.upgrade_cost(type, level, gang)
+		if total > most:
+			most = total
+			best = type
+	return best
+
+## Hoeveel beurten deze bende ongeveer moet sparen om dit te betalen
+func _saving_turns(gang: Gang, cost: int, income: float) -> float:
+	return maxi(0, cost - gang.money) / income
 
 ## Een eigen thuisbasis waar vlakbij een groep vijanden staat die sterker is dan de verdediging, of null
 func _threatened_villa(gang: Gang) -> MapNode:
