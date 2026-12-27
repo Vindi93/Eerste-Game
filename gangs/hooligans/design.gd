@@ -13,8 +13,8 @@ func growth() -> String:
 
 func parts() -> Array[Dictionary]:
 	return [
-		{"id": "stand", "name": "Main Stand", "cost": 600, "needs": 25, "per_member": 4},
-		{"id": "shop", "name": "Fan Shop", "cost": 300, "needs": 15, "win_money": 50},
+		{"id": "stand", "name": "Main Stand", "cost": 500, "needs": 18, "per_member": 4},
+		{"id": "shop", "name": "Fan Shop", "cost": 250, "needs": 15, "win_money": 60},
 		{"id": "ultras", "name": "Ultras End", "cost": 350, "needs": 18, "recruit_turns": 3},
 		{"id": "lights", "name": "Floodlights", "cost": 200, "needs": 20, "match": 0.5},
 		{"id": "coach", "name": "Away Coach", "cost": 150, "group_discount": 0.25},
