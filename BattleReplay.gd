@@ -145,6 +145,7 @@ func _show_frame() -> void:
 		if _recording.flags_at(after, i) & BattleRecording.PRESENT:
 			place = place.lerp(_recording.place_at(after, i), part)
 		unit.position = place
+		unit.follow_ground(get_process_delta_time())
 		unit.show_in_bed(flags & BattleRecording.IN_BED != 0)
 		unit.figure.walking = flags & BattleRecording.WALKING != 0
 		unit.figure.guard = flags & BattleRecording.GUARD != 0

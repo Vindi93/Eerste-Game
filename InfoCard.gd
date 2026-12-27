@@ -60,7 +60,7 @@ func show_message(title: String, text: String) -> void:
 ## link is wat er gebeurt als je op het kaartje tikt, of "" als er niets opengaat.
 func show_place(node: MapNode, details: String, text: String, leader: GangMember = null, link := "") -> void:
 	_opens = link != ""
-	var title := "Bridge" if node.is_bridge else "Houses" if node.building == "" else node.heading()
+	var title := "Bridge" if node.is_bridge else "Park" if node.is_park else "Houses" if node.building == "" else node.heading()
 	_face = [node.owner.type, Mugshot.key_of(leader, node.owner.type)] if leader else []
 	var icon := CityPlan.BRIDGE if node.is_bridge else GangType.icon(node.home.type) if node.home else node.building
 	_show([title, details, text, link], icon, node.owner.color if node.owner else NOBODY)

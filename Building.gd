@@ -134,9 +134,9 @@ static func in_city() -> Array:
 static func buildable() -> Array:
 	return INFO.keys().filter(func(type): return INFO[type].has("build"))
 
-## Waar een gevecht om dit blok is: in het gebouw, of "" voor op straat
-static func arena(type: String) -> String:
-	return "" if type == PLOT else type
+## Waar een gevecht om dit blok is: in het gebouw, op de lege bouwplot, in het park of op straat, zie Outside
+static func arena(node: MapNode) -> String:
+	return Outside.PARK if node.is_park else node.building
 
 static func _every(turns: int) -> String:
 	return "every turn" if turns == 1 else "every %d turns" % turns

@@ -152,7 +152,10 @@ func _areas() -> Dictionary:
 	return areas
 
 func _is_park(block: Dictionary) -> bool:
-	return block.look % PARK_EVERY == 0
+	return is_park(block.look)
+
+static func is_park(look: int) -> bool:
+	return look % PARK_EVERY == 0
 
 ## Alle plekken van achter naar voor. Een grote thuisbasis telt als één plek, en komt voor de huizen
 ## naast haar voorste rij.

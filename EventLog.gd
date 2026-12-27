@@ -126,7 +126,7 @@ func who(gang: Gang) -> String:
 
 func place_name(node: MapNode) -> String:
 	if node.building == "":
-		return "a bridge" if node.is_bridge else "a block"
+		return "a bridge" if node.is_bridge else "a park" if node.is_park else "a block"
 	if node.is_home:
 		return "the " + node.title()
 	if node.is_plot:

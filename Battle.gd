@@ -91,7 +91,7 @@ var _shout_wait := 0.0
 var _unit_scale := 1.0
 var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
 var blood: Blood
-var room: Room = null         # het gebouw met de meubels of de straat (Street), null in de kooi
+var room: Room = null         # het gebouw met de meubels of een plek buiten (Outside), null in de kooi
 var debris: Debris
 var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
 var cage: Cage = null         # alleen in de fight club
@@ -107,6 +107,7 @@ var perks := {}               # bende -> wat haar thuisbasis in dit gevecht doet
 var killers := {}             # wie er sneuvelde -> door wie
 var _ground: BattleGround
 var _pieces: Array[Furniture] = []   # alle meubels van het begin, ook wat intussen is opgepakt
+var _terrain: Array[Furniture] = []  # de heuvels en kuilen
 var _dropped := 0             # zoveel voorwerpen lagen er al op de grond
 
 var unit_scene: PackedScene = load("res://Unit.tscn")   # preload gaat mis, Unit verwijst ook naar Battle
@@ -145,12 +146,12 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		alarm = true
 		_spawn_in_cage(attacker, attackers, true)
 		_spawn_in_cage(defender, defenders, false)
-	elif place == "":
-		alarm = true   # op straat zie je elkaar aankomen
-		var street := Street.new(Rect2(0, TOP + 20, screen.x, screen.y - STREET_BOTTOM - TOP - 20), _unit_scale)
-		_ground.road = street.road
-		_enter_room(street)
-		_spawn_on_street(street)
+	elif place in Outside.PLACES:
+		alarm = true   # buiten zie je elkaar aankomen
+		var field := Outside.create(place, Rect2(0, TOP + 20, screen.x, screen.y - STREET_BOTTOM - TOP - 20), _unit_scale)
+		_ground.road = field.road
+		_enter_room(field)
+		_spawn_outside(field)
 	else:
 		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
 		var area := Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20)
@@ -181,7 +182,7 @@ func _start_sound() -> void:
 
 ## De vloer en muren, de teksten erboven en de knoppen
 func _build_arena(place: String) -> void:
-	var front := screen.y if place in ["", Building.FIGHT_CLUB] else screen.y - STREET_HEIGHT
+	var front := screen.y if place in Outside.PLACES or place == Building.FIGHT_CLUB else screen.y - STREET_HEIGHT
 	_ground = BattleGround.new(screen, TOP - 70, front, place)
 	add_child(_ground)
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
@@ -197,6 +198,7 @@ func _build_arena(place: String) -> void:
 	_title.add_theme_font_size_override("font_size", title_size)
 	_title.add_theme_color_override("font_outline_color", Color.BLACK)
 	_title.add_theme_constant_override("outline_size", 8)
+	_title.z_index = 1   # voor boomkronen en bouwlampen langs
 	add_child(_title)
 
 	if _cover > 0:
@@ -204,11 +206,13 @@ func _build_arena(place: String) -> void:
 			"The home base" if place == Building.VILLA else "Their home base nearby", defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
 		_cover_label.position = Vector2(20, 82)
 		_cover_label.size.x = screen.x - 40
+		_cover_label.z_index = 1
 		add_child(_cover_label)
 
 	_tactic_label = _make_summary_label("", Color.WHITE)
 	_tactic_label.position = Vector2(20, 114 if _cover > 0 else 82)
 	_tactic_label.size.x = screen.x - 40
+	_tactic_label.z_index = 1
 	add_child(_tactic_label)
 
 	_add_speed_bar()
@@ -276,6 +280,7 @@ func _spawn_unit(member: GangMember, gang: Gang, place: Vector2) -> Unit:
 	unit.number = units.size()
 	add_child(unit)                  # eerst toevoegen
 	unit.setup(member, gang, self)   # daarna setup
+	unit.follow_ground(INF)
 	units.append(unit)
 	if recording:   # een kopie, want tijdens het gevecht verandert het personage
 		recording.fighters.append({"member": member.to_save_data().duplicate(true), "attacks": gang == attacker_gang})
@@ -288,20 +293,32 @@ func _enter_room(new_room: Room) -> void:
 
 func _place_furniture() -> void:
 	for piece in _pieces:
+		if piece.is_terrain():   # hoort bij de vloer, onder het bloed en de scherven
+			_terrain.append(piece)
+			_ground.add_child(piece)
+			_ground.move_child(piece, 0)
+			continue
 		add_child(piece)
-		if piece.type == "lamp_post":
+		if piece.type in ["lamp_post", "site_light"]:
 			_ground.lamps.append(piece.footprint.get_center())
 
-## De verdedigers staan los bij elkaar midden op straat, de aanvallers komen allemaal van links of van rechts
-func _spawn_on_street(street: Street) -> void:
+## Hoeveel hoger de grond hier is dan de gewone vloer, op het scherm. In een kuil is dat minder dan 0.
+func height_at(place: Vector2) -> float:
+	var height := 0.0
+	for piece in _terrain:
+		height += piece.height_at(place)
+	return height
+
+## De verdedigers staan los bij elkaar in het midden, de aanvallers komen allemaal van links of van rechts
+func _spawn_outside(field: Outside) -> void:
 	var to_middle := Vector2(0, Figure.FEET * _unit_scale)
 	var attackers := _by_rank(_attackers)
 	attackers.reverse()   # de laatste komt achteraan
 	_outside = attackers.size()
-	var starts := street.ways_in(attackers.size())
+	var starts := field.ways_in(attackers.size())
 	# De hoogste rangen van de verdedigers staan aan de kant waar geen aanvallers komen
 	var defenders := _by_rank(_defenders)
-	var places := street.around_middle(defenders.size(), starts.map(func(start): return start.place))
+	var places := field.around_middle(defenders.size(), starts.map(func(start): return start.place))
 	for i in range(defenders.size()):
 		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle)
 	for i in range(attackers.size()):
@@ -340,7 +357,7 @@ func _spawn_in_room() -> void:
 ## Er komt een aanvaller binnen. Bij de eerste gaat het alarm.
 func has_entered(by: Unit) -> void:
 	_outside -= 1
-	if not _is_entered and not room.is_street:
+	if not _is_entered and not room.is_outside:
 		_is_entered = true
 		alarm = true
 		play_sound("door")
@@ -501,8 +518,8 @@ func _scatter_props(place: String) -> void:
 	var kinds: Array = Prop.PLACES[place]
 	var first := randi()
 	_offer_furniture()
-	# Op straat staat er weinig op de meubels, dus daar slingert er meer rond
-	for i in range(pairs * (3 if room.is_street else 2)):
+	# Buiten staat er weinig op de meubels, dus daar slingert er meer rond
+	for i in range(pairs * (3 if room.is_outside else 2)):
 		drop_prop(Prop.new(kinds[(first + i) % kinds.size()]), room.random_spot())
 
 ## Krukken, stoelen en wat er op de tafels en achter de bar staat, kan iemand ook pakken. Daarvoor ligt
@@ -531,6 +548,7 @@ func drop_prop(prop: Prop, place: Vector2) -> void:
 	prop.position = place
 	prop.scale = Vector2.ONE * _unit_scale
 	prop.claimed_by = null
+	prop.lift = height_at(place) / _unit_scale
 	add_child(prop)
 	props.append(prop)
 	_dropped += 1
@@ -563,7 +581,7 @@ func _use_up(piece: Furniture, type: String, spot: float) -> void:
 func throw_prop(prop: Prop, from: Unit, target: Unit) -> void:
 	note(BattleRecording.Event.THROW, [prop.type, from.number, target.number])
 	var start := from.position
-	fly_prop(prop, start, target, func(landing: Vector2):
+	fly_prop(prop, start - Vector2(0, from.height), target, func(landing: Vector2):
 		if is_instance_valid(from) and is_instance_valid(target) and target.is_alive and not _finished:
 			play_hit(prop.type)
 			from.hit_with_throw(target, Prop.INFO[prop.type].throw, start)
@@ -579,12 +597,13 @@ func fly_prop(prop: Prop, start: Vector2, target: Unit, on_landing: Callable) ->
 	add_child(prop)
 	prop.scale = Vector2.ONE * _unit_scale
 	prop.z_index = 2
+	prop.lift = 0
 	var flight := clampf(start.distance_to(target.position) / THROW_SPEED, 0.15, 0.8)
 	var landing := [target.feet()]   # het doel kan onderweg verdwijnen
 	var tween := prop.create_tween()
 	tween.tween_method(func(f: float):
 		if is_instance_valid(target):
-			var place := start.lerp(target.position, f)
+			var place := start.lerp(target.position - Vector2(0, target.height), f)
 			prop.position = place + Vector2(0, -sin(f * PI) * 50 * _unit_scale)
 			landing[0] = target.feet()
 		prop.rotation = f * TAU * 1.5, 0.0, 1.0, flight)
@@ -610,7 +629,7 @@ func wear_out(prop: Prop, place: Vector2) -> Prop:
 func show_break(place: Vector2, color: Color) -> void:
 	note(BattleRecording.Event.BREAK, [place, color])
 	Sound.play("smash")
-	debris.burst(place, color)
+	debris.burst(place - Vector2(0, height_at(place)), color)
 
 ## Een plek vlak naast deze, waar iemand bij kan
 func _near_on_floor(place: Vector2) -> Vector2:
@@ -641,11 +660,11 @@ func home_direction(gang: Gang) -> Vector2:
 
 ## Of de aanvallers met te veel zijn om samen door de deur te gaan
 func comes_as_crowd() -> bool:
-	return not room.is_street and _attackers.size() > Room.CROWD
+	return not room.is_outside and _attackers.size() > Room.CROWD
 
 ## Zolang een groot deel van de aanvallers nog buiten is, wachten de eersten bij de deur op de rest
 func waits_for_others(gang: Gang) -> bool:
-	return not (room and room.is_street) and gang == attacker_gang and _outside > _attackers.size() * WAIT_UNTIL_INSIDE
+	return not (room and room.is_outside) and gang == attacker_gang and _outside > _attackers.size() * WAIT_UNTIL_INSIDE
 
 ## Wie klaarstaat in formatie, blijft staan tot er genoeg aanvallers binnen zijn
 func holds_formation(gang: Gang) -> bool:

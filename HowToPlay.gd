@@ -188,7 +188,9 @@ func _fill() -> void:
 	_add_text(box, "Attackers cannot all get through the door at once. They come in one or two at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time. Only in a home base do the defenders see you coming: they stand ready in rows and hold their ground while the first attackers come in.")
 	_add_text(box, "In every fight the highest ranks start at the back. A Don with others by his side never starts in the front row.")
 	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group.")
-	_add_text(box, "On any other block you fight in the street, between parked cars, bike racks, lamp posts and piles of trash. No two streets look the same. The defenders stand together on the road. The attackers arrive all together from the left or the right, along the road or one of the sidewalks. A bigger gang splits up and uses two or all three of them at once.")
+	_add_text(box, "On a block with houses you fight in the street, between parked cars, bike racks, lamp posts and piles of trash. No two streets look the same. The defenders stand together on the road. The attackers arrive all together from the left or the right, along the road or one of the sidewalks. A bigger gang splits up and uses two or all three of them at once.")
+	_add_text(box, "A fight for a park is between the trees, benches and hedges, around a pond, a fountain, a statue or a playground. An empty plot is a building site, and a real mess: mounds of dirt, muddy pits, boulders, beams and broken concrete. In both places the attackers also come from the left or the right.")
+	_add_text(box, "You can walk over a hill, a mound or a wooden platform, and through a pit. Whoever stands higher than their enemy hits %d%% harder." % roundi(Unit.HIGH_GROUND * 100))
 	_add_row(box, _make_props(["trash_can", "stone"]), "The trash cans can be picked up too, to throw or to swing. Stones, bricks and glass bottles lie around everywhere.")
 	_add_text(box, "Almost anything can be a weapon. Fighters grab what lies on the floor, the glasses and bottles from the tables and from behind the bar, and even the stools, chairs and plants. Whoever takes a stool also clears the way.")
 	_add_row(box, _make_props(["glass", "stool"]), "They throw it at an enemy, or swing it to hit harder than with their fists. Things that survive a throw stay on the floor for the next person.")
@@ -204,7 +206,7 @@ func _fill() -> void:
 			if Prop.is_swingable(kind):
 				uses.append("swing, +%d strength" % Prop.INFO[kind].strength)
 			lines.append("%s (%s)" % [Prop.title(kind).to_lower(), " or ".join(uses)])
-		_add_row(box, _make_props(kinds), "%s: %s." % [Building.title(place) if place != "" else "Any other block", ", ".join(lines)])
+		_add_row(box, _make_props(kinds), "%s: %s." % [{Outside.STREET: "Street", Outside.PARK: "Park"}.get(place, Building.INFO.get(place, {}).get("name", "")), ", ".join(lines)])
 	_add_text(box, "People with a better weapon of their own keep using that, but they still throw things.")
 
 	box = _add_section("Your troops")

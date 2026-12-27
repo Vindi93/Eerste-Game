@@ -23,7 +23,19 @@ const SIZES := {
 	"cocktail_bar": Vector2(104, 24),
 	"car": Vector2(150, 38), "bike": Vector2(58, 10), "lamp_post": Vector2(12, 8), "trash_can": Vector2(24, 14),
 	"bike_rack": Vector2(136, 18), "bike_down": Vector2(64, 18), "trash_bags": Vector2(40, 16),
+	"tree": Vector2(24, 14), "young_tree": Vector2(14, 10), "bush": Vector2(50, 22), "hedge": Vector2(110, 16),
+	"flower_bed": Vector2(84, 28), "park_bench": Vector2(82, 16), "picnic_table": Vector2(92, 44), "log": Vector2(78, 16),
+	"pond": Vector2(196, 84), "fountain": Vector2(118, 58), "statue": Vector2(50, 30),
+	"swing": Vector2(108, 20), "slide": Vector2(104, 24), "seesaw": Vector2(104, 14), "grass_hill": Vector2(196, 88),
+	"mound": Vector2(178, 80), "small_mound": Vector2(118, 54), "pit": Vector2(150, 70), "platform": Vector2(136, 56),
+	"rocks": Vector2(62, 26), "rubble": Vector2(86, 30), "pipes": Vector2(88, 30), "beams": Vector2(128, 24),
+	"rebar": Vector2(60, 24), "bricks": Vector2(50, 24), "mixer": Vector2(50, 22), "barrier": Vector2(78, 12),
+	"wheelbarrow": Vector2(52, 16), "toilet": Vector2(36, 26), "digger": Vector2(150, 46), "shaft": Vector2(124, 54),
+	"site_hut": Vector2(120, 34), "site_light": Vector2(26, 14),
 }
+# Hier staat niemand omheen maar bovenop: zo hoog is het midden, of zo diep als het een kuil is. Een
+# vlonder is overal even hoog, de rest loopt schuin af naar de rand.
+const TERRAIN := {"mound": 25.0, "small_mound": 16.0, "grass_hill": 23.0, "pit": -16.0, "platform": 15.0}
 # Meubels die iemand in hun geheel kan oppakken, en als welk voorwerp uit Prop
 const LOOSE := {
 	"stool": "stool", "chair_left": "chair", "chair_right": "chair", "chair_back": "chair", "plant": "plant",
@@ -48,6 +60,10 @@ const STOCK := {
 	"weight_stack": {"kinds": ["plate"], "every": 30.0, "height": 34.0},
 	"arcade": {"kinds": ["can"], "every": 80.0, "height": 58.0},
 	"roulette": {"kinds": ["chips"], "every": 55.0, "height": 24.0},
+	"picnic_table": {"kinds": ["bottle", "can"], "every": 40.0, "height": 24.0},
+	"bricks": {"kinds": ["brick"], "every": 24.0, "height": 31.0},
+	"rebar": {"kinds": ["iron_bar"], "every": 30.0, "height": 14.0},
+	"wheelbarrow": {"kinds": ["shovel"], "every": 50.0, "height": 24.0},
 }
 # De tekeningen voor Style.GRITTY staan in res://gritty/furniture. Van sommige meubels zijn er
 # verschillende kleuren (naam met een nummer) of breedtes (naam met de breedte).
@@ -55,7 +71,8 @@ const PICTURES := "res://gritty/furniture/"
 const PICTURE_SCALE := 1 / 2.6
 const PICTURE_WIDTHS := [220, 320]
 const COLORED := ["sofa", "beanbag", "car", "bike", "bike_down", "bike_rack", "container", "container_stack"]
-const MIRRORED := ["car", "bike", "bike_down", "bike_rack"]   # staan de ene of de andere kant op
+const MIRRORED := ["car", "bike", "bike_down", "bike_rack", "bush", "log", "slide", "seesaw", "pond", "rocks", "rubble", "beams",
+	"mixer", "wheelbarrow", "digger", "tree", "young_tree"]   # staan de ene of de andere kant op
 # Hoe vol een fietsenrek is, per kleur: 1 = fiets, < = andersom, . = leeg
 const RACKS := ["1.1<", ".11.", "1<1.", "11<1"]
 const TINTS: Array[Color] = [Color("a3434d"), Color("4a6f9c"), Color("5a8a63"), Color("8a5f9e")]
@@ -127,6 +144,17 @@ func _load_picture() -> void:
 	var by := Vector2(stretch, 1) * PICTURE_SCALE
 	_picture_corner = Vector2(_corners[picture][0], _corners[picture][1]) * by
 	_picture_size = _picture.get_size() * by
+
+## Of je hier overheen loopt, zie TERRAIN
+func is_terrain() -> bool:
+	return TERRAIN.has(type)
+
+## Hoeveel hoger de grond op deze plek is door deze heuvel, op het scherm
+func height_at(place: Vector2) -> float:
+	var away := (place - footprint.get_center()) / (footprint.size / 2)
+	if type == "platform":
+		return TERRAIN[type] * scale.y if absf(away.x) < 1 and absf(away.y) < 1 else 0.0
+	return TERRAIN[type] * scale.y * maxf(0, 1 - away.length_squared())
 
 ## Zet een auto of fiets met de neus naar links (-1) of naar rechts (1)
 func face(side: float) -> void:
@@ -367,6 +395,11 @@ func _draw() -> void:
 				_pen.draw_line(mid + Vector2(x, -22), mid + Vector2(x, 0), DARK, 2)
 			_oval(mid - Vector2(0, 28), Vector2(13, 6), Prop.METAL)
 			_rect(Rect2(mid.x - 4, mid.y - 36, 8, 3), DARK)
+		"grass_hill", "mound", "small_mound", "pit", "platform": _draw_terrain(b)
+		"tree", "young_tree", "bush", "hedge", "flower_bed", "log", "pond", "fountain", "statue", "park_bench", "picnic_table", "swing", "slide", "seesaw":
+			_draw_park_piece(b)
+		"rocks", "rubble", "pipes", "beams", "rebar", "bricks", "mixer", "barrier", "wheelbarrow", "toilet", "digger", "shaft", "site_hut", "site_light":
+			_draw_site_piece(b)
 		"forklift":
 			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
 			_rect(Rect2(b.end.x - 20, b.end.y - 5, 22, 4), STEEL)   # vorken
@@ -558,6 +591,217 @@ func _draw_bar(b: Rect2) -> void:
 	var mid := b.get_center().x
 	_rect(Rect2(mid - 3, top - 18, 6, 24), Figure.GOLD)
 	_rect(Rect2(mid - 13, top - 22, 26, 6), Figure.GOLD)
+
+# ---------- Park en bouwplot ----------
+
+## Een heuvel of kuil is een stapel ovalen, elk een stukje hoger of lager dan de vorige
+func _draw_terrain(b: Rect2) -> void:
+	var mid := b.get_center()
+	var height: float = TERRAIN[type]
+	if type == "platform":
+		_block(b, height, height, LIGHT_WOOD, WOOD)
+		for i in range(1, 6):
+			_pen.draw_line(Vector2(b.position.x, b.position.y - height + b.size.y * i / 6), Vector2(b.end.x, b.position.y - height + b.size.y * i / 6), WOOD, 2)
+		for x in [b.position.x + 8, mid.x - 5, b.end.x - 18]:
+			_rect(Rect2(x, b.end.y - 8, 10, 7), DARK)
+		return
+	var color := Color("6fa05a") if type == "grass_hill" else Color("a87f54")
+	if height < 0:
+		color = Color("7d5a3a")
+	_oval(mid, b.size / 2, color)
+	const RINGS := 6
+	for i in range(1, RINGS + 1):
+		var reach := 1.0 - i / (RINGS + 1.0)
+		var place := mid - Vector2(0, height * (1 - reach * reach))
+		_pen.draw_set_transform(place, 0, Vector2(1, b.size.y / b.size.x))
+		_pen.draw_circle(Vector2.ZERO, b.size.x / 2 * reach, color.lightened(i * 0.035) if height > 0 else color.darkened(i * 0.08))
+	_pen.draw_set_transform(Vector2.ZERO)
+	for i in range(9):   # pollen gras of steentjes
+		var spot := Vector2.from_angle(i * 2.4) * sqrt((i + 0.5) / 9) * 0.85
+		var place := mid + spot * b.size / 2 - Vector2(0, height * (1 - spot.length_squared()))
+		if type == "grass_hill":
+			_pen.draw_line(place, place + Vector2(-3, -7), color.darkened(0.3), 2)
+			_pen.draw_line(place, place + Vector2(3, -7), color.darkened(0.3), 2)
+		else:
+			_pen.draw_circle(place, 2.5 + i % 3, color.darkened(0.25))
+	if height < 0:
+		_pen.draw_set_transform(mid - Vector2(0, height * 0.9), 0, Vector2(1, 0.4))
+		_pen.draw_circle(Vector2.ZERO, b.size.x * 0.2, Color("5f7f8f"))
+		_pen.draw_set_transform(Vector2.ZERO)
+
+func _draw_park_piece(b: Rect2) -> void:
+	var mid := b.get_center()
+	var leaf := Color("4f8f55")
+	match type:
+		"tree", "young_tree":
+			var big := type == "tree"
+			var top := 78.0 if big else 58.0
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			_rect(Rect2(mid.x - (7.0 if big else 2.5), mid.y - top, 14 if big else 5, top), WOOD)
+			var size := 30.0 if big else 14.0
+			for spot: Vector2 in [Vector2(-0.8, 0), Vector2(0.8, -0.1), Vector2(0, -0.9), Vector2(0, 0.1)]:
+				_oval(mid + Vector2(0, -top) + spot * size, Vector2(size, size * 0.9), leaf.lightened(-spot.y * 0.12))
+		"bush":
+			for spot: Vector2 in [Vector2(-14, -10), Vector2(14, -10), Vector2(0, -20)]:
+				_oval(mid + spot, Vector2(17, 14), leaf.lightened(-spot.y * 0.005))
+		"hedge":
+			_block(b, 30, 30, leaf.lightened(0.15), leaf)
+			for i in range(8):
+				_pen.draw_circle(Vector2(b.position.x + 8 + i * 13.5, b.end.y - 10 - i % 3 * 6), 3, leaf.darkened(0.2))
+		"flower_bed":
+			_oval(mid, b.size / 2, Color("6e5a4a"))
+			for i in range(14):
+				var spot := Vector2.from_angle(i * 2.4) * sqrt((i + 0.5) / 14) * 0.85 * b.size / 2
+				_pen.draw_line(mid + spot, mid + spot - Vector2(0, 9), leaf, 2)
+				_oval(mid + spot - Vector2(0, 10), Vector2(3.5, 3), GOODS[i % GOODS.size()])
+		"log":
+			_rect(Rect2(b.position.x, b.end.y - 18, b.size.x, 18), WOOD)
+			_oval(Vector2(b.end.x, b.end.y - 9), Vector2(6, 9), LIGHT_WOOD)
+			for y in [6, 12]:
+				_pen.draw_line(Vector2(b.position.x + 8, b.end.y - y), Vector2(b.end.x - 16, b.end.y - y), WOOD.darkened(0.3), 1.5)
+		"pond":
+			_oval(mid, b.size / 2, Color("a5a0b8"))
+			_oval(mid + Vector2(0, 2), b.size / 2 - Vector2(8, 6), Color("4f8fb0"))
+			for spot: Vector2 in [Vector2(-40, -8), Vector2(30, 14), Vector2(48, -10)]:
+				_oval(mid + spot, Vector2(11, 5), leaf)
+			for spot: Vector2 in [Vector2(-10, 12), Vector2(6, -14)]:
+				_pen.draw_line(mid + spot, mid + spot + Vector2(26, 0), Color(1, 1, 1, 0.5), 2)
+		"fountain":
+			_oval(mid + Vector2(0, 2), b.size / 2, STEEL)
+			_oval(mid - Vector2(0, 10), b.size / 2, Color("b9b4c9"))
+			_oval(mid - Vector2(0, 9), b.size / 2 - Vector2(8, 6), Color("4f8fb0"))
+			_rect(Rect2(mid.x - 5, mid.y - 50, 10, 42), Color("b9b4c9"))
+			_oval(mid - Vector2(0, 50), Vector2(22, 8), Color("b9b4c9"))
+			for side: int in [-1, 1]:
+				_pen.draw_line(mid + Vector2(0, -62), mid + Vector2(18 * side, -14), Color(0.8, 0.93, 1, 0.8), 3)
+		"statue":
+			_block(b, 26, 26, Color("b9b4c9"), Color("8d88a0"))
+			var bronze := Color("5f8f7f")
+			_rect(Rect2(mid.x - 8, mid.y - 62, 16, 38), bronze)
+			_rect(Rect2(mid.x + 6, mid.y - 78, 5, 24), bronze)
+			_oval(mid - Vector2(0, 70), Vector2(8, 9), bronze)
+		"park_bench":
+			_legs(b, 14)
+			_rect(Rect2(b.position.x, b.position.y - 32, b.size.x, 8), WOOD)
+			_rect(Rect2(b.position.x, b.position.y - 21, b.size.x, 6), WOOD)
+			_block(b, 16, 5, LIGHT_WOOD, WOOD)
+		"picnic_table":
+			_block(Rect2(b.position, Vector2(b.size.x, 9)), 13, 4, LIGHT_WOOD, WOOD)
+			_legs(b, 14)
+			_block(b.grow_individual(-4, -12, -4, -12), 24, 5, LIGHT_WOOD, WOOD)
+			_block(Rect2(b.position.x, b.end.y - 9, b.size.x, 9), 13, 4, LIGHT_WOOD, WOOD)
+		"swing":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			for x in [b.position.x, b.end.x - 5]:
+				_rect(Rect2(x, b.end.y - 86, 5, 86), Color("d8453e"))
+			_rect(Rect2(b.position.x, b.end.y - 90, b.size.x, 6), Color("d8453e"))
+			for x in [-26, 26]:
+				for side in [-8, 8]:
+					_pen.draw_line(Vector2(mid.x + x + side, b.end.y - 84), Vector2(mid.x + x + side, b.end.y - 22), DARK, 2)
+				_rect(Rect2(mid.x + x - 10, b.end.y - 24, 20, 4), Color("4f86c6"))
+		"slide":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			for x in [-50, -34]:
+				_rect(Rect2(x, b.end.y - 76, 4, 76), STEEL)
+			for y in range(5):
+				_rect(Rect2(-48, b.end.y - 12 - y * 12, 14, 2), STEEL)
+			_shape([Vector2(-32, b.end.y - 60), Vector2(-20, b.end.y - 60), Vector2(50, b.end.y - 6), Vector2(38, b.end.y)], Color("e9b93a"))
+			_pen.draw_set_transform(Vector2.ZERO)
+		"seesaw":
+			_rect(Rect2(mid.x - 6, b.end.y - 18, 12, 18), DARK)
+			_shape([Vector2(b.position.x, mid.y - 4 * _facing - 14), Vector2(b.end.x, mid.y + 4 * _facing - 14), Vector2(b.end.x, mid.y + 4 * _facing - 8), Vector2(b.position.x, mid.y - 4 * _facing - 8)], Color("d8453e"))
+
+func _draw_site_piece(b: Rect2) -> void:
+	var mid := b.get_center()
+	var concrete := Color("a3a0ad")
+	var yellow := Color("f2c23a")
+	match type:
+		"rocks", "rubble":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			var count := 3 if type == "rocks" else 5
+			for i in range(count):
+				var size := Vector2(24, 26 if type == "rocks" else 20) * (1.0 - i % 2 * 0.25)
+				var place := Vector2(b.position.x + (i + 0.5) * b.size.x / count, b.end.y - i % 2 * 8)
+				_shape([place + size * Vector2(-0.6, 0), place + size * Vector2(-0.45, -0.7), place + size * Vector2(0.1, -1), place + size * Vector2(0.6, -0.5), place + size * Vector2(0.5, 0)], concrete.darkened(i % 3 * 0.1))
+			if type == "rubble":
+				for i in range(4):
+					_pen.draw_line(Vector2(mid.x - 24 + i * 15, mid.y - 8), Vector2(mid.x - 32 + i * 20, mid.y - 38 + i % 2 * 8), Color("8a5a45"), 3)
+		"pipes":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			for spot: Vector2 in [Vector2(-29, -12), Vector2(0, -12), Vector2(29, -12), Vector2(-14, -36), Vector2(15, -36)]:
+				_oval(Vector2(mid.x, b.end.y) + spot, Vector2(14, 13), concrete)
+				_oval(Vector2(mid.x, b.end.y) + spot, Vector2(8, 7.5), DARK)
+		"beams":
+			for i in range(3):
+				var beam := Rect2(b.position.x + i * 6, b.position.y, b.size.x - i * 12, b.size.y - i * 3)
+				_block(Rect2(beam.position - Vector2(0, i * 9), beam.size), 9, 9, Color("b5533c"), Color("8f4030"))
+		"rebar":
+			_block(b, 14, 14, concrete, concrete.darkened(0.2))
+			for i in range(6):
+				var x := b.position.x + 7 + i * 9
+				_pen.draw_line(Vector2(x, mid.y - 14), Vector2(x + (i % 3 - 1) * 4, mid.y - 50 + i % 2 * 8), Color("8a5a45"), 3)
+		"bricks":
+			_block(b, 30, 30, Color("c9664c"), Color("b5533c"))
+			for y in range(1, 4):
+				_pen.draw_line(Vector2(b.position.x, b.end.y - y * 7.5), Vector2(b.end.x, b.end.y - y * 7.5), Color("8f4030"), 1.5)
+		"mixer":
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			for x in [-18, 14]:
+				_rect(Rect2(x, b.end.y - 26, 4, 26), STEEL)
+			_oval(Vector2(-14, b.end.y - 6), Vector2(8, 8), DARK)
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			_shape([Vector2(-20, b.end.y - 26), Vector2(-14, b.end.y - 48), Vector2(16, b.end.y - 62), Vector2(24, b.end.y - 48), Vector2(8, b.end.y - 22)], Color("e8843a"))
+			_pen.draw_set_transform(Vector2.ZERO)
+		"barrier":
+			for x in [b.position.x + 8, b.end.x - 14]:
+				_rect(Rect2(x, b.end.y - 40, 6, 40), STEEL)
+			_rect(Rect2(b.position.x, b.end.y - 40, b.size.x, 14), Color.WHITE)
+			for i in range(4):
+				_pen.draw_rect(Rect2(b.position.x + 2 + i * 20, b.end.y - 40, 10, 14), Color("d8453e"))
+		"wheelbarrow":
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			_pen.draw_line(Vector2(-30, b.end.y - 22), Vector2(20, b.end.y - 8), DARK, 4)
+			_shape([Vector2(-16, b.end.y - 26), Vector2(22, b.end.y - 26), Vector2(12, b.end.y - 9), Vector2(-8, b.end.y - 9)], Color("5a8a63"))
+			_pen.draw_circle(Vector2(20, b.end.y - 6), 8, DARK)
+			_pen.draw_set_transform(Vector2.ZERO)
+		"toilet":
+			_block(b, 72, 72, Color.WHITE, Color("4f86c6"))
+			_rect(Rect2(b.position.x + 6, b.end.y - 64, b.size.x - 12, 60), Color("6b9ed6"))
+			_pen.draw_circle(Vector2(b.end.x - 11, b.end.y - 34), 2.5, Figure.INK)
+		"site_hut":
+			_block(b, 58, 58, Color("e8e2cc"), Color("d8d3b8"))
+			_rect(Rect2(b.position.x + 10, b.end.y - 48, 22, 46), Color("4f86c6"))
+			_rect(Rect2(b.position.x + 46, b.end.y - 46, 58, 24), Color("ffe58a"))
+		"shaft":
+			_block(b, 4, 4, Color("c9a37a"), Color("8a6a48"))
+			_rect(b.grow_individual(-8, -6, -8, -8), Color("221d2a"))
+			_pen.draw_rect(Rect2(b.position.x + 10, b.position.y + 8, b.size.x - 20, 12), Color("5a4430"))
+			for x in [b.end.x - 34, b.end.x - 20]:
+				_rect(Rect2(x, b.position.y - 16, 3, 44), yellow)
+			for y in range(4):
+				_rect(Rect2(b.end.x - 32, b.position.y - 10 + y * 10, 13, 2), yellow)
+		"digger":
+			_pen.draw_rect(b, Color(0, 0, 0, 0.18))
+			_pen.draw_set_transform(Vector2(mid.x, 0), 0, Vector2(_facing, 1))
+			_rect(Rect2(-72, b.end.y - 20, 88, 20), DARK)
+			for i in range(5):
+				_pen.draw_circle(Vector2(-62 + i * 17, b.end.y - 10), 6, STEEL)
+			_rect(Rect2(-74, b.end.y - 54, 60, 32), yellow)
+			_rect(Rect2(-14, b.end.y - 80, 30, 58), yellow)
+			_rect(Rect2(-9, b.end.y - 75, 20, 26), Color("bfe0ec"))
+			_shape([Vector2(14, b.end.y - 42), Vector2(44, b.end.y - 92), Vector2(56, b.end.y - 88), Vector2(24, b.end.y - 34)], yellow)
+			_shape([Vector2(46, b.end.y - 92), Vector2(58, b.end.y - 92), Vector2(70, b.end.y - 32), Vector2(62, b.end.y - 30)], yellow)
+			_shape([Vector2(52, b.end.y - 32), Vector2(76, b.end.y - 34), Vector2(74, b.end.y - 8), Vector2(54, b.end.y - 6)], STEEL)
+			_pen.draw_set_transform(Vector2.ZERO)
+		"site_light":
+			for side: int in [-1, 1]:
+				_pen.draw_line(Vector2(mid.x, mid.y - 40), Vector2(mid.x + 14 * side, b.end.y), Figure.INK, 5)
+				_pen.draw_line(Vector2(mid.x, mid.y - 40), Vector2(mid.x + 14 * side, b.end.y), yellow, 2)
+			_rect(Rect2(mid.x - 2, mid.y - 104, 4, 100), STEEL)
+			for x in [-19, 3]:
+				_rect(Rect2(mid.x + x, mid.y - 116, 16, 14), DARK)
+				_pen.draw_rect(Rect2(mid.x + x + 2, mid.y - 113, 12, 9), Color("fff3c0"))
 
 # ---------- Vormen ----------
 

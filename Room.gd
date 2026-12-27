@@ -3,7 +3,7 @@ extends RefCounted
 
 ## De binnenkant van een gebouw waar gevochten wordt: waar de meubels staan, waar je kunt lopen
 ## en hoe je ergens komt. Elk gevecht krijgt een andere inrichting. Alle plekken zijn plekken op
-## de vloer, dus waar iemands voeten staan. Vechten ze op straat, dan is dat een Street.
+## de vloer, dus waar iemands voeten staan. Vechten ze buiten, dan is dat een Outside.
 ##
 ## Een nieuw soort gebouw inrichten: zet in LAYOUTS wat er achterin staat ("back") en welke
 ## groepjes meubels er in de zaak kunnen staan ("groups"). Maten zijn in de schaal van de
@@ -67,7 +67,7 @@ const LAYOUTS := {
 var floor_rect: Rect2
 var door: Vector2             # midden van de ingang
 var door_width: float
-var is_street := false        # dan is er geen deur, zie Street
+var is_outside := false       # dan is er geen deur, zie Outside
 var furniture: Array[Furniture] = []
 
 var _scale: float
@@ -166,6 +166,8 @@ func _build_grid() -> void:
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
 	for piece in furniture:
+		if piece.is_terrain():
+			continue   # daar loop je overheen
 		for cell in _cells_under(piece):
 			_grid.set_point_solid(cell)
 	_close_off_corners(size)
