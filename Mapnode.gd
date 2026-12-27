@@ -6,6 +6,7 @@ extends Resource
 	set(value):
 		if value != owner:
 			progress = 0   # een nieuwe eigenaar begint opnieuw te tellen
+			tallies = HomeBase.after_capture(tallies)
 		owner = value
 @export var troops: Array[GangMember] = []   # de personages op deze tegel
 @export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
@@ -16,6 +17,7 @@ extends Resource
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
 @export var home: Gang               # de bende die hier haar thuisbasis heeft, ook als een ander die nu bezit
 @export var parts: Array[String] = []   # welke onderdelen er aan de thuisbasis zijn gebouwd, zie HomeBase
+@export var tallies: Dictionary = {}     # wat deze thuisbasis verder onthoudt, zie HomeBase.WON en verder
 @export var patients: Array[GangMember] = []   # opgenomen in dit ziekenhuis, zij bewegen niet mee
 @export var progress: int = 0       # beurten die de eigenaar al op een nieuwe rekruut wacht
 @export var new_land: int = 0       # zoveel beurten van de eigenaar is dit nog nieuw gebied, zie MapController._reachable
@@ -141,9 +143,3 @@ func title() -> String:
 ## De naam met hoe ver het gebouw is verbeterd, voor boven een kaartje
 func heading() -> String:
 	return title() if is_home or is_plot or Building.is_neutral(building) else "%s, level %d" % [title(), level]
-
-func description(gang: Gang) -> String:
-	return HomeBase.description(self, gang) if is_home else Building.description(building, level, gang)
-
-func income(gang: Gang = null) -> int:
-	return HomeBase.income(self, gang) if is_home else Building.income(building, level, gang)

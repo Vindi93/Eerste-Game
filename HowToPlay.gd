@@ -78,7 +78,7 @@ func _fill() -> void:
 	_add_row(box, _make_tile({"bridge": true}, true), "The city is an island, and nobody can cross the water on foot. In most cities a river runs through the middle, and a bridge is the only way to the other side. You can own and guard a bridge like any other block.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The mugshot is the leader of the group that stands there: the highest in rank. The number is how many troops there are.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "home": GangType.MAFIA, "parts": ["wall", "office"], "building": Building.VILLA}), "A home base is where a gang started. On the map it is %d by %d blocks big. The sign shows whose base it was, and the color of the sign who owns it now." % [HomeBase.SIZE, HomeBase.SIZE])
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "home": GangType.MAFIA, "parts": ["wall", "palazzo"], "building": Building.VILLA}), "A home base is where a gang started. On the map it is %d by %d blocks big. The sign shows whose base it was, and the color of the sign who owns it now." % [HomeBase.SIZE, HomeBase.SIZE])
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
@@ -99,9 +99,12 @@ func _fill() -> void:
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
 
 	box = _add_section("Building up your home base")
-	_add_text(box, "A home base starts small and has no levels. Instead you add parts to it, in any order you like, and each part does something of its own. Tap your base and then Money to see what you can build. Every gang has its own base.")
-	_add_text(box, "It starts with $%d per turn, and its defenders take %d%% less damage. Parts can bring money, protection, troops, healing, training or discounts." % [HomeBase.START_INCOME, roundi(HomeBase.START_COVER * 100)])
-	_add_text(box, "The parts stay when another gang takes the base, and the new owner can build more of them.")
+	_add_text(box, "A home base starts small and has no levels. Instead you add parts to it, and each part does something of its own. Tap your base and then Money to see what you can build. Every gang has its own base, its own parts and its own way to build:")
+	for type in GangType.INFO:
+		_add_row(box, _make_tile({"owner": GangType.INFO[type].color, "home": type, "building": Building.VILLA}),
+			"%s. %s" % [GangType.title(type), HomeBase.GROWTH[GangDesign.of(type).growth()]])
+	_add_text(box, "It starts with $%d per turn, and its defenders take %d%% less damage. Parts that earn money or help everyone in your gang do so wherever your people are. You only need to own the base." % [HomeBase.START_INCOME, roundi(HomeBase.START_COVER * 100)])
+	_add_text(box, "The parts stay when another gang takes the base and work for them. The new owner can build more of them, in the same way as the gang it was built for. Loans are not passed on.")
 
 	box = _add_section("Upgrading buildings")
 	_add_text(box, "Every other building has %d levels. Tap a building you own and then Money to see what the next level does and what it costs. Your other buildings are listed below it." % Building.MAX_LEVEL)
@@ -125,7 +128,7 @@ func _fill() -> void:
 
 	box = _add_section("Melee weapons")
 	_add_text(box, "Tap Troops and then Buy weapon. Everyone can carry one weapon. For a better one you only pay the difference. If the owner falls, the weapon is lost.")
-	for type in Weapon.INFO:
+	for type in Weapon.for_sale():
 		_add_row(box, _make_figure({"weapon": type}), "%s, $%d: %s." % [Weapon.title(type), Weapon.price(type), Weapon.bonus_text(type)])
 
 	box = _add_section("Moving")

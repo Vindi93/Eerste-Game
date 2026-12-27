@@ -103,6 +103,7 @@ var _is_prepared := false     # de verdedigers staan klaar in formatie
 var _is_entered := false      # de eerste aanvaller is binnen
 var screen: Vector2           # zo groot is het beeld waarin gevochten wordt
 var recording: BattleRecording = null   # van grote gevechten en de fight club, om later terug te kijken
+var perks := {}               # bende -> wat haar thuisbasis in dit gevecht doet, zie HomeRules.battle_perks
 var killers := {}             # wie er sneuvelde -> door wie
 var _ground: BattleGround
 var _pieces: Array[Furniture] = []   # alle meubels van het begin, ook wat intussen is opgepakt
@@ -199,8 +200,8 @@ func _build_arena(place: String) -> void:
 	add_child(_title)
 
 	if _cover > 0:
-		_cover_label = _make_summary_label("The home base protects %s: %d%% less damage" % [
-			defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
+		_cover_label = _make_summary_label("%s protects %s: %d%% less damage" % [
+			"The home base" if place == Building.VILLA else "Their home base nearby", defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
 		_cover_label.position = Vector2(20, 82)
 		_cover_label.size.x = screen.x - 40
 		add_child(_cover_label)
@@ -347,11 +348,26 @@ func has_entered(by: Unit) -> void:
 
 ## Er is iemand gevallen. Sommige bendes slaan dan terug, zie GangType.
 func call_for_revenge(fallen: Unit) -> void:
-	if GangType.revenge(fallen.gang.type) <= 0:
+	if revenge(fallen.gang) <= 0:
 		return
 	for u in units:
 		if is_instance_valid(u) and u.is_alive and u.gang == fallen.gang:
 			u.seek_revenge(fallen)
+
+## Wat een onderdeel van de thuisbasis deze bende in dit gevecht geeft, 0 = niets
+func perk(gang: Gang, effect: String) -> float:
+	return perks.get(gang, {}).get(effect, 0.0)
+
+## Wat dit lid op de thuisbasis meekreeg voor zijn volgende gevecht. In de kooi telt dat niet.
+func boost(member: GangMember, effect: String) -> float:
+	return 0.0 if cage else member.boost.get(effect, 0.0)
+
+## Zoveel harder slaat iemand van deze bende die een vriend zag vallen
+func revenge(gang: Gang) -> float:
+	return maxf(GangType.revenge(gang.type), perk(gang, "vendetta"))
+
+func revenge_time(gang: Gang) -> float:
+	return HomeBase.VENDETTA_TIME if perk(gang, "vendetta") > 0 else GangType.REVENGE_TIME
 
 ## Welk deel van de schade bij deze bende aankomt
 func damage_factor(gang: Gang) -> float:
@@ -825,7 +841,10 @@ func count_damage(from: GangMember, to: GangMember, amount: int) -> void:
 func _share_xp() -> void:
 	for gang in [attacker_gang, defender_gang]:
 		var factor := xp_factor(gang)
-		for m in _attackers if gang == attacker_gang else _defenders:
+		var own := _attackers if gang == attacker_gang else _defenders
+		if own.size() * 2 < _attackers.size() + _defenders.size():
+			factor *= 1.0 + perk(gang, "underdog_xp")
+		for m in own:
 			if m.health > 0:
 				m.finish_fight(_damage_dealt.get(m, 0), _damage_taken.get(m, 0), factor)
 
@@ -881,10 +900,10 @@ func _end_battle() -> void:
 ## Wie van de verliezers bij de winnaar gaat horen, of null. Alleen een Runner of Soldier doet dat.
 func _pick_turncoat(winner: Gang) -> GangMember:
 	var loser := defender_gang if winner == attacker_gang else attacker_gang
-	if cage or randf() >= GangType.defect_chance(loser.type):
+	if cage or randf() >= GangType.defect_chance(loser.type) * (1.0 - perk(loser, "loyalty_gifts")):
 		return null
 	var losers := _defenders if winner == attacker_gang else _attackers
-	var willing := losers.filter(func(m): return not m.is_don and m.rank < GangMember.Rank.CAPO)
+	var willing := losers.filter(func(m): return not m.is_hired and m.rank < GangMember.Rank.CAPO)
 	return null if willing.is_empty() else willing.pick_random()
 
 ## Laat zien wie de speler voorgoed kwijt is en wie er een level steeg.
@@ -892,7 +911,7 @@ func _pick_turncoat(winner: Gang) -> GangMember:
 func _show_summary() -> bool:
 	if not attacker_gang.is_player and not defender_gang.is_player:
 		return false
-	var own := _attackers if attacker_gang.is_player else _defenders
+	var own := (_attackers if attacker_gang.is_player else _defenders).filter(func(m): return not m.is_hired)
 	var fallen := own.filter(func(m): return m.health <= 0)
 	var risen := own.filter(func(m): return m.health > 0 and m != _turncoat and m.level > _start_levels[m])
 

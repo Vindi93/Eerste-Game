@@ -3,13 +3,17 @@ extends RefCounted
 
 ## Slagwapens die je voor een personage kunt kopen, van goedkoop naar duur.
 ## strength telt op bij elke klap, speed laat het personage sneller slaan (niet sneller lopen).
+## Een wapen met forged is niet te koop, dat maakt een smederij, zie HomeRules.
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
+
+const KATANA := "katana"
 
 const INFO := {
 	"knuckles": {"name": "Brass knuckles", "price": 15, "strength": 3, "speed": 0},
 	"knife": {"name": "Knife", "price": 30, "strength": 3, "speed": 5},
 	"bat": {"name": "Baseball bat", "price": 45, "strength": 8, "speed": 0},
 	"machete": {"name": "Machete", "price": 75, "strength": 9, "speed": 4},
+	KATANA: {"name": "Katana", "price": 110, "strength": 12, "speed": 5, "forged": true},
 }
 
 static func title(type: String) -> String:
@@ -31,6 +35,10 @@ static func bonus_text(type: String) -> String:
 		text += ", +%d attack speed" % speed(type)
 	return text
 
-## Welke wapens beter zijn dan dit, de goedkoopste eerst
+## Welke wapens je kunt kopen, de goedkoopste eerst
+static func for_sale() -> Array:
+	return INFO.keys().filter(func(type): return not INFO[type].has("forged"))
+
+## Welke wapens je kunt kopen die beter zijn dan dit, de goedkoopste eerst
 static func better_than(type: String) -> Array:
-	return INFO.keys().filter(func(other): return price(other) > price(type))
+	return for_sale().filter(func(other): return price(other) > price(type))

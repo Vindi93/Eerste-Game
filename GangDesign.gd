@@ -39,10 +39,16 @@ func dons() -> Array[Dictionary]:
 func base_name() -> String:
 	return "home base"
 
-## Wat je aan de thuisbasis kunt bouwen. Elk onderdeel kan één keer en in elke volgorde. Voorbeeld:
+## Hoe de thuisbasis groeit: een van de manieren uit HomeBase.GROWTH
+func growth() -> String:
+	return HomeBase.FREE
+
+## Wat je aan de thuisbasis kunt bouwen. Elk onderdeel kan één keer. Voorbeeld:
 ## {"id": "workshop", "name": "Workshop", "cost": 300, "weapon_discount": 0.15}
 ## id = staat in opgeslagen spellen en in base.json, dus niet meer veranderen
 ## cost = de gewone prijs. "upgrade_cost" uit GangType telt daar nog overheen.
+## after = alleen bij HomeBase.PATHS: wat er al moet staan. Elke lijst met id's is genoeg.
+## needs = alleen bij HomeBase.CREW en HomeBase.LAND: zoveel leden of blokken zijn er nodig
 ## Verder één of meer effecten uit HomeBase.EFFECTS.
 func parts() -> Array[Dictionary]:
 	return [
