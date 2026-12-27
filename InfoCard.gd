@@ -12,6 +12,7 @@ const NOBODY := Color("8a8496")
 
 var _scale := 1.0
 var _type := ""
+var _face := []                   # het type van de bende en het gezicht, zie Mugshot. Leeg = een pictogram
 var _color := Color.TRANSPARENT   # doorzichtig = geen plaatje
 var _labels: Array[Label] = []    # titel, eigenaar en uitleg
 
@@ -41,14 +42,15 @@ func _gui_input(event: InputEvent) -> void:
 
 ## Alleen tekst, zonder plaatje
 func show_message(title: String, text: String) -> void:
+	_face = []
 	_show([title, "", text], "", Color.TRANSPARENT)
 
-## Een plek op de kaart. type is een gebouw uit Building, CityPlan.BRIDGE of "" voor gewone huizen.
-func show_place(type: String, level: int, owner_color: Color, details: String, text: String) -> void:
-	var title := "Houses" if type == "" else "Bridge" if type == CityPlan.BRIDGE \
-		else Building.title(type) if Building.is_neutral(type) \
-		else "%s, level %d" % [Building.title(type), level]
-	_show([title, details, text], type, owner_color if owner_color.a > 0 else NOBODY)
+## Een plek op de kaart. Staat er een groep, dan zie je op het plaatje haar leider.
+func show_place(node: MapNode, details: String, text: String, leader: GangMember = null) -> void:
+	var title := "Bridge" if node.is_bridge else "Houses" if node.building == "" else node.heading()
+	_face = [node.owner.type, Mugshot.key_of(leader, node.owner.type)] if leader else []
+	var icon := CityPlan.BRIDGE if node.is_bridge else GangType.icon(node.home.type) if node.home else node.building
+	_show([title, details, text], icon, node.owner.color if node.owner else NOBODY)
 
 func _show(texts: Array, type: String, color: Color) -> void:
 	_type = type
@@ -86,4 +88,7 @@ func _draw() -> void:
 	style.bg_color = _color
 	style.set_corner_radius_all(roundi(14 * _scale))
 	draw_style_box(style, rect)
+	if not _face.is_empty():
+		Mugshot.draw(self, _face[0], _face[1], rect.grow(-4 * _scale), _color)
+		return
 	BuildingIcon.draw(self, _type, rect.get_center(), 36 * _scale, Color.WHITE, _color)
