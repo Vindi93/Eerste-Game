@@ -11,6 +11,8 @@ extends RefCounted
 ##                  nummer van het lid in res://gritty/gangs (1 tot en met 7) of de id van een Don.
 ##                  Zonder bestand komt het gezicht uit de tekening voor de gevechten.
 ## base.webp en base.json  de tekeningen van de thuisbasis, zie HomeArt.
+## buildings.webp en buildings.json  hoe een café, haven of ander gebouw eruitziet als deze gang het
+##                  op een bouwplot zet, zie BuildingArt.
 
 const FOLDER := "res://gangs/"
 const SHARED := "shared"             # voor wat een gang zelf nog niet heeft

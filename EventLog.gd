@@ -125,6 +125,8 @@ func place_name(node: MapNode) -> String:
 		return "a bridge" if node.is_bridge else "a block"
 	if node.is_home:
 		return "the " + node.title()
+	if node.is_plot:
+		return "an empty plot"
 	return ("the " if node.building in Building.landmarks() else "a ") + Building.title(node.building).to_lower()
 
 func _full_name(m: GangMember) -> String:

@@ -12,6 +12,11 @@ static func draw(canvas: CanvasItem, type: String, center: Vector2, size: float,
 			canvas.draw_colored_polygon([Vector2(-10, 0.5), Vector2(0, -8.5), Vector2(10, 0.5)], color)
 			canvas.draw_rect(Rect2(-7, 0, 14, 8), color)
 			canvas.draw_rect(Rect2(-1.8, 3, 3.6, 5), hole)
+		Building.PLOT:   # hamer
+			canvas.draw_set_transform(center, 0.7, Vector2.ONE * size / 20.0)
+			canvas.draw_rect(Rect2(-1.5, -4, 3, 13.5), color)
+			canvas.draw_rect(Rect2(-6, -9, 12.5, 5.6), color)
+			canvas.draw_colored_polygon([Vector2(-6, -9), Vector2(-6, -3.4), Vector2(-9.6, -4.4)], color)
 		Building.GYM:
 			canvas.draw_rect(Rect2(-6, -1.4, 12, 2.8), color)
 			for side in [-1, 1]:

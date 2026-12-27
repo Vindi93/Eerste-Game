@@ -1,16 +1,20 @@
 class_name Building
 extends RefCounted
 
-## De speciale gebouwen in de stad en wat ze doen. Een nieuw gebouw toevoegen:
-## 1. zet het hier in INFO (tiles_per = één per zoveel tegels, spot = één per stad, op zo'n plek,
-##    neutral = niemand kan het bezitten),
-## 2. geef het een tekening in BuildingIcon.draw(),
+## De speciale gebouwen in de stad en wat ze doen. Een nieuwe stad heeft alleen thuisbasissen en lege
+## bouwplots. Wie een plot bezit, kiest zelf wat erop komt, zie MapController._build. Een nieuw gebouw
+## toevoegen:
+## 1. zet het hier in INFO (build = wat het kost om te bouwen, limit = zoveel mag een bende er hoogstens
+##    hebben om er nog een te bouwen, waterside = alleen aan het water, spot = één per stad op zo'n plek
+##    en niet te bouwen, neutral = niemand kan het bezitten),
+## 2. geef het een pictogram in BuildingIcon.draw() en een tekening, zie BuildingArt,
 ## 3. doet het meer dan geld opbrengen, voeg dat dan toe in MapController._use_buildings().
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
 ##
 ## Een lijst met drie waarden geldt voor level 1, 2 en 3.
 
 const VILLA := "villa"             # een thuisbasis, met eigen regels in HomeBase
+const PLOT := "plot"               # een lege bouwplot
 const GYM := "gym"
 const HOSPITAL := "hospital"
 const YOUTH_CENTER := "youth_center"
@@ -23,6 +27,9 @@ const HARBOR := "harbor"
 const CASINO := "casino"
 
 const MAX_LEVEL := 3
+const TILES_PER_PLOT := 6           # één bouwplot per zoveel tegels
+const WATER_PLOTS := 0.35           # zoveel daarvan ligt ongeveer aan het water
+const SAME_EXTRA := 0.5             # elk gebouw dat je al van een soort hebt, maakt het volgende zoveel duurder
 const MAX_TRAINED := 8               # zoveel verbeteringen kan één personage in de gym halen
 const GYM_SPOTS := [4, 5, 6]         # zoveel personages kunnen tegelijk trainen
 const TRAINING_TURNS := [3, 2, 1]    # beurten training voor één verbetering
@@ -37,18 +44,19 @@ const HARBOR_DISCOUNT := [0.2, 0.3, 0.4]   # zoveel goedkoper zijn wapens voor d
 const CASINO_NIGHTS := [[0.3, 0.2, "Bad night"], [0.6, 0.9, ""], [0.1, 4.0, "Jackpot!"]]
 const RECRUIT_TURNS := [3, 2, 1]     # het jeugdhuis levert om de zoveel beurten iemand
 
-# costs = de prijs van level 2 en van level 3
+# build = de prijs om het te bouwen, costs = de prijs van level 2 en van level 3
 const INFO := {
 	VILLA: {"name": "Home base"},   # staat alleen op de startplekken
-	GYM: {"name": "Gym", "tiles_per": 40, "costs": [100, 200]},
-	HOSPITAL: {"name": "Hospital", "tiles_per": 40, "costs": [100, 200]},
-	YOUTH_CENTER: {"name": "Youth center", "tiles_per": 40, "costs": [120, 250]},
-	CAFE: {"name": "Café", "tiles_per": 30, "income": [10, 20, 35], "costs": [50, 100]},
-	SHOP: {"name": "Shop", "tiles_per": 30, "income": [15, 30, 50], "costs": [70, 140]},
-	NIGHTCLUB: {"name": "Nightclub", "tiles_per": 80, "income": [30, 55, 90], "costs": [120, 250]},
+	PLOT: {"name": "Empty plot"},
+	GYM: {"name": "Gym", "build": 60, "costs": [100, 200]},
+	HOSPITAL: {"name": "Hospital", "build": 60, "costs": [100, 200]},
+	YOUTH_CENTER: {"name": "Youth center", "build": 80, "costs": [120, 250]},
+	CAFE: {"name": "Café", "build": 30, "income": [10, 20, 35], "costs": [50, 100]},
+	SHOP: {"name": "Shop", "build": 45, "income": [15, 30, 50], "costs": [70, 140]},
+	NIGHTCLUB: {"name": "Nightclub", "build": 110, "income": [30, 55, 90], "costs": [120, 250]},
 	FIGHT_CLUB: {"name": "Fight club", "spot": "center", "neutral": true},
-	HARBOR: {"name": "Harbor", "spot": "waterside", "income": [60, 110, 180], "costs": [160, 320]},
-	CASINO: {"name": "Casino", "spot": "center", "income": [50, 100, 170], "costs": [150, 300]},   # gemiddeld, zie CASINO_NIGHTS
+	HARBOR: {"name": "Harbor", "build": 200, "limit": 1, "waterside": true, "income": [60, 110, 180], "costs": [160, 320]},
+	CASINO: {"name": "Casino", "build": 180, "limit": 1, "income": [50, 100, 170], "costs": [150, 300]},   # gemiddeld, zie CASINO_NIGHTS
 }
 
 static func title(type: String) -> String:
@@ -73,8 +81,14 @@ static func income(type: String, level: int, gang: Gang = null) -> int:
 static func upgrade_cost(type: String, level: int, gang: Gang) -> int:
 	return gang.adjusted(INFO[type].costs[level - 1], "upgrade_cost")
 
+## Wat het deze bende kost om dit te bouwen, als ze er al zoveel van heeft
+static func build_cost(type: String, owned: int, gang: Gang) -> int:
+	return gang.adjusted(roundi(INFO[type].build * (1.0 + SAME_EXTRA * owned)), "upgrade_cost")
+
 static func description(type: String, level: int, gang: Gang = null) -> String:
 	match type:
+		PLOT:
+			return "Whoever owns this can put up a building here."
 		GYM:
 			return "Up to %d people here train. They gain a stat point %s." % [
 				at_level(GYM_SPOTS, level), _every(at_level(TRAINING_TURNS, level))]
@@ -112,17 +126,17 @@ static func casino_night(level: int, gang: Gang) -> Array:
 static func landmarks() -> Array:
 	return in_city().filter(func(type): return INFO[type].has("spot"))
 
-## De gebouwen die nu in een stad kunnen staan, naast de thuisbasissen
+## De gebouwen die nu in een stad kunnen staan, naast de thuisbasissen en de lege plots
 static func in_city() -> Array:
-	return INFO.keys().filter(func(type): return type != VILLA and (type != FIGHT_CLUB or FIGHT_CLUB_OPEN))
+	return INFO.keys().filter(func(type): return type not in [VILLA, PLOT] and (type != FIGHT_CLUB or FIGHT_CLUB_OPEN))
+
+## Wat je op een lege plot kunt bouwen
+static func buildable() -> Array:
+	return INFO.keys().filter(func(type): return INFO[type].has("build"))
+
+## Waar een gevecht om dit blok is: in het gebouw, of "" voor op straat
+static func arena(type: String) -> String:
+	return "" if type == PLOT else type
 
 static func _every(turns: int) -> String:
 	return "every turn" if turns == 1 else "every %d turns" % turns
-
-## Hoeveel er van elk gewoon gebouw in een stad van deze grootte komen, minstens één
-static func counts_for(tile_count: int) -> Dictionary:
-	var counts := {}
-	for type in INFO:
-		if INFO[type].has("tiles_per"):
-			counts[type] = maxi(1, roundi(float(tile_count) / INFO[type].tiles_per))
-	return counts

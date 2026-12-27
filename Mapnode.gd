@@ -9,6 +9,8 @@ extends Resource
 		owner = value
 @export var troops: Array[GangMember] = []   # de personages op deze tegel
 @export var building: String = ""   # welk speciaal gebouw hier staat, zie Building
+@export var builder: String = ""    # het type van de bende die dit gebouwd heeft, blijft bij een nieuwe eigenaar
+@export var look := -1              # welk ontwerp van BuildingArt, -1 = de kaart wisselt ze af (oude spellen)
 @export var wide := false            # een thuisbasis van HomeBase.SIZE bij HomeBase.SIZE blokken, met position linksboven
 @export var is_bridge := false       # een brug over de rivier, hier komt nooit een gebouw
 @export var level: int = 1          # level van het gebouw, blijft bij een nieuwe eigenaar
@@ -116,6 +118,9 @@ func average_health_ratio() -> float:
 var is_home: bool:
 	get: return building == Building.VILLA
 
+var is_plot: bool:
+	get: return building == Building.PLOT
+
 ## De blokken die deze plek inneemt. In spellen van voor de grote thuisbasis is dat er altijd één.
 func cells() -> Array[Vector2i]:
 	return CityPlan.home_cells(position) if wide else [position] as Array[Vector2i]
@@ -135,7 +140,7 @@ func title() -> String:
 
 ## De naam met hoe ver het gebouw is verbeterd, voor boven een kaartje
 func heading() -> String:
-	return title() if is_home or Building.is_neutral(building) else "%s, level %d" % [title(), level]
+	return title() if is_home or is_plot or Building.is_neutral(building) else "%s, level %d" % [title(), level]
 
 func description(gang: Gang) -> String:
 	return HomeBase.description(self, gang) if is_home else Building.description(building, level, gang)

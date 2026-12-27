@@ -85,12 +85,15 @@ func _fill() -> void:
 	_add_text(box, "The list under the Menu button compares the gangs: how many troops each one has, and how much money it earns per turn. Tap it to see more, like their money, buildings and Don.")
 
 	box = _add_section("Buildings")
-	_add_text(box, "Some blocks have a special building. Own the block to use it. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the card or the water to close it.")
-	_add_text(box, "A white circle with a picture is a building:")
+	_add_text(box, "A new city has no special buildings, only home bases and empty plots. Take a plot and you decide what comes there. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the card or the water to close it.")
+	_add_row(box, _make_tile({"building": Building.PLOT, "art": 0}), "An empty plot. Take it like any other block, tap it and then Build. You choose the building and how it looks. Every gang builds in its own style. It works for you from your next turn on.")
+	_add_text(box, "This is what you can build. The prices are for your first one:")
 	for type in Building.in_city():
-		_add_row(box, _make_tile({"building": type}), "%s: %s" % [Building.title(type), Building.description(type, 1)])
-	_add_text(box, "Every gang starts with a home base. It earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy base and you get its money and troops as well as your own, while your enemy gets none. Right next to a home base there are only houses and parks.")
-	_add_text(box, "A city has only one harbor and one casino. The harbor is always by the water and earns the same every turn. The casino is near the center and depends on luck: most nights are normal, some are bad, and about 1 in %d is a jackpot." % roundi(1 / Building.CASINO_NIGHTS[-1][0]))
+		_add_row(box, _make_tile({"building": type}), ("%s, $%d: %s" % [Building.title(type), Building.INFO[type].build, Building.description(type, 1)])
+			if Building.INFO[type].has("build") else "%s: %s" % [Building.title(type), Building.description(type, 1)])
+	_add_text(box, "Every building you already own of the same kind makes the next one %d%% of its normal price more expensive, also if you captured it. A building stays where it is: you cannot tear it down. If another gang takes it, they get it with its level, and it keeps the look of the gang that built it." % roundi(Building.SAME_EXTRA * 100))
+	_add_text(box, "Every gang starts with a home base. It earns its owner money every turn and brings new troops: 1, unless you chose another number when you started the game. They can move right away. Capture an enemy base and you get its money and troops as well as your own, while your enemy gets none. Right next to a home base there are only houses and parks, never a plot.")
+	_add_text(box, "You can build only one harbor and one casino, and not while you own another one. To get more, capture them. A harbor has to be on a plot by the water, and earns the same every turn. The casino depends on luck: most nights are normal, some are bad, and about 1 in %d is a jackpot." % roundi(1 / Building.CASINO_NIGHTS[-1][0]))
 	_add_text(box, "At the gym, whoever arrived first gets a spot. Training adds 1 strength, speed, defense or agility, or some health, up to %d times per person. Training that is not finished is kept when someone leaves." % Building.MAX_TRAINED)
 	_add_text(box, "At the nightclub, people get noticed. Whoever arrived first gains 1 aura per turn, or 2 with a charisma of %d or more. An upgrade makes room for more people and raises the limit: %d, %d or %d aura. More than that must be earned in battle." % ([GangMember.HIGH_CHARISMA] + Building.CLUB_MAX_AURA))
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
@@ -115,10 +118,10 @@ func _fill() -> void:
 	_add_text(box, "If the hospital is attacked, the patients are lying in their beds. Those with at least %d%% health get up and fight. The others stay in bed, until someone hits them. If the hospital falls, all patients die with it, so guard it well. It cannot bring back the dead." % roundi(Battle.PATIENT_FIGHTS_FROM * 100))
 
 	box = _add_section("Money")
-	_add_text(box, "Your money is always at the top right, also during fights, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs also save up to upgrade their buildings, and spend extra on troops and weapons when their home base is in danger.")
+	_add_text(box, "Your money is always at the top right, also during fights, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs also save up to build and upgrade, and spend extra on troops and weapons when their home base is in danger.")
 	_add_point(box, "Recruit troops. Each one costs $%d, plus $%d for every member your gang already has. They arrive at your home base and can move next turn. Without a home base you cannot recruit, but a captured one works too." % [MapController.RECRUIT_PRICE, MapController.RECRUIT_PRICE_PER_MEMBER])
 	_add_point(box, "Buy melee weapons for your troops.")
-	_add_point(box, "Upgrade the buildings you own, and add parts to your home base.")
+	_add_point(box, "Put up buildings on your empty plots, upgrade them, and add parts to your home base.")
 
 	box = _add_section("Melee weapons")
 	_add_text(box, "Tap Troops and then Buy weapon. Everyone can carry one weapon. For a better one you only pay the difference. If the owner falls, the weapon is lost.")
