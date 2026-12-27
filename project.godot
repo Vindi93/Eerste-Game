@@ -14,6 +14,9 @@ config/name="Eerste Game"
 run/main_scene="uid://byi7ori2ygis"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://app_icon.png"
+boot_splash/bg_color=Color(0.027451, 0.027451, 0.062745, 1)
+boot_splash/stretch_mode=1
+boot_splash/image="res://menu/splash.png"
 
 [display]
 

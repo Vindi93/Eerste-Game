@@ -36,9 +36,13 @@ const MAP_SIZES := 2   # maak dit hoger om de bewaarde kaartgrootte één keer d
 var before_drag := {}   # de stand van alle schuiven toen je er één vastpakte
 var gang_screen: GangScreen
 var gang_type := GangType.MAFIA   # de gang waarmee je een nieuw spel begint
+var backdrop := TitleBackdrop.new()
+
+static var intro_seen := false   # de intro speelt alleen als je het spel opent, niet als je uit een spel terugkomt
 
 func _ready() -> void:
 	Sound.music("menu")
+	_dress_up()
 	ai_slider.max_value = GangType.INFO.size() - 1   # elke gang doet hoogstens één keer mee
 	_load_settings()
 	for slider: HSlider in sliders.values():
@@ -53,9 +57,28 @@ func _ready() -> void:
 	_update_labels(0)
 	_update_gang()
 
+## Het bewegende beeld achter het menu en de stijl van de knoppen
+func _dress_up() -> void:
+	add_child(backdrop)
+	move_child(backdrop, 0)
+	var style := MenuTheme.create()
+	for panel in get_children():
+		if panel is VBoxContainer:
+			panel.theme = style
+			if panel.has_node("Title"):
+				panel.get_node("Title").theme_type_variation = "Heading"
+	if intro_seen:
+		return
+	intro_seen = true
+	backdrop.play_intro()
+	main_panel.modulate.a = 0
+	create_tween().tween_property(main_panel, "modulate:a", 1.0, 0.4).set_delay(0.5)
+
 func _show_panel(panel: Control) -> void:
 	for p in [main_panel, new_game_panel, load_panel, settings_panel]:
 		p.visible = p == panel
+	backdrop.show()
+	backdrop.set_dimmed(panel != main_panel)
 
 func _show_main() -> void:
 	_show_panel(main_panel)
@@ -68,8 +91,15 @@ func _on_autosave_pressed() -> void:
 	SaveGame.set_autosave(not SaveGame.autosave_on())
 	autosave_button.text = SaveGame.autosave_text()
 
+func _on_credits_pressed() -> void:
+	settings_panel.hide()
+	var screen := CreditsScreen.new(get_viewport_rect().size, func(): _show_panel(settings_panel))
+	screen.close_button.pressed.connect(screen.queue_free)
+	add_child(screen)
+
 func _on_how_to_play_pressed() -> void:
 	main_panel.hide()
+	backdrop.set_dimmed(true)
 	var help := HowToPlay.create()
 	help.closed.connect(func():
 		help.queue_free()
@@ -78,6 +108,7 @@ func _on_how_to_play_pressed() -> void:
 
 func _on_custom_fight_pressed() -> void:
 	main_panel.hide()
+	backdrop.hide()   # tijdens een gevecht hoeft de telefoon dit niet ook nog te tekenen
 	var fights := CustomFight.new()
 	fights.closed.connect(func():
 		fights.queue_free()
@@ -121,6 +152,7 @@ func _update_gang() -> void:
 	gang_button.text = "Gang: %s" % GangType.title(gang_type)
 	gang_button.add_theme_color_override("font_color", GangType.INFO[gang_type].color.lightened(0.3))
 	gang_text.text = GangType.INFO[gang_type].motto
+	backdrop.show_gang(gang_type)
 
 func _remember_sliders() -> void:
 	for key in sliders:
