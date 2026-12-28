@@ -390,7 +390,10 @@ func _make_tile(values: Dictionary, on_water := false) -> Control:
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if on_water:
 		map.sea = Rect2(0, 0, TILE, TILE)
-	map.change(Vector2i.ZERO, {"look": 1}.merged(values, true))
+	var block := {"look": 1}
+	if values.has("text"):
+		block.gang = GangType.MAFIA   # waar een groep staat, tekent de kaart het gezicht van een lid van die bende
+	map.change(Vector2i.ZERO, block.merged(values, true))
 	frame.add_child(map)
 	return frame
 
