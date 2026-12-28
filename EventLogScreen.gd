@@ -14,18 +14,19 @@ const EMPTY_TEXTS := {
 }
 const PAGE := 50               # zoveel vermeldingen tegelijk, een lange lijst is traag op een telefoon
 const GRAY := MenuTheme.DIM
+const SMALL_FACE := Vector2(56, 70)
 const NO_GANG := Color(0.5, 0.5, 0.55)
 
 var _entries: Array[Dictionary]
-var _colors: Array             # kleur van elke bende
+var _gangs: Array[Gang]
 var _on_watch: Callable        # krijgt de naam van een opname
 var _tab := ""
 var _shown := PAGE
 
-func _init(entries: Array[Dictionary], colors: Array, screen: Vector2, on_close: Callable, on_watch: Callable) -> void:
+func _init(entries: Array[Dictionary], gangs: Array[Gang], screen: Vector2, on_close: Callable, on_watch: Callable) -> void:
 	super("Event log", Figure.GOLD, screen, on_close)
 	_entries = entries
-	_colors = colors
+	_gangs = gangs
 	_on_watch = on_watch
 	var titles := TABS.duplicate()
 	if not Building.FIGHT_CLUB_OPEN and not entries.any(func(entry): return EventLog.CLUB in entry.tags):
@@ -52,7 +53,7 @@ func _fill() -> void:
 	for entry in found.slice(0, _shown):
 		if entry.turn != turn:
 			turn = entry.turn
-			list.add_child(make_label("Turn %d" % turn, 26, Figure.GOLD))
+			add_section("Turn %d" % turn)
 		_add_entry(entry)
 	if found.size() > _shown:
 		list.add_child(make_button("Show older", func():
@@ -60,18 +61,26 @@ func _fill() -> void:
 			_fill()))
 
 func _add_entry(entry: Dictionary) -> void:
-	var panel := make_panel()
-	# Een rand in de kleur van de bende waar het om gaat
-	var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
-	style.border_color = _colors[entry.gang] if entry.gang >= 0 else NO_GANG
-	style.border_width_left = 8
-	style.content_margin_left = 22
+	var gang: Gang = _gangs[entry.gang] if entry.gang >= 0 else null
+	var color := gang.color if gang else NO_GANG
+	var panel := make_panel(color)
 	list.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+	if gang:
+		row.add_child(make_face(gang.type, don_of(gang.type), color, SMALL_FACE))
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	panel.add_child(box)
-	box.add_child(make_text(entry.title, 25))
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 0)
+	row.add_child(box)
+	box.add_child(make_text(entry.title, 22))
 	if entry.text != "":
-		box.add_child(make_text(entry.text, 21, GRAY))
+		box.add_child(make_text(entry.text, 19, GRAY))
 	if BattleRecording.exists(entry.replay):
-		box.add_child(make_button("Watch replay", _on_watch.bind(entry.replay), true, true))
+		var watch := make_button("Replay", _on_watch.bind(entry.replay), true, true)
+		watch.custom_minimum_size = Vector2(124, 60)
+		watch.size_flags_horizontal = Control.SIZE_SHRINK_END
+		watch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(watch)

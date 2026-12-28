@@ -8,71 +8,57 @@ signal skip_pressed
 signal finish_pressed
 
 const GRAY := MenuTheme.DIM
-const DIM := Color(0.5, 0.5, 0.56)
+const SMALL_FACE := Vector2(40, 50)
 
 var tournament: Tournament
-var _buttons := HBoxContainer.new()
-var _again: Button
+var _watch: HBoxContainer
+var _skip: HBoxContainer
+var _again: HBoxContainer
 
 func _init(shown: Tournament, screen: Vector2, on_close: Callable, on_again: Callable) -> void:
 	super("Tournament", Figure.GOLD, screen, on_close)
 	tournament = shown
-	show_close("Leave the tournament", true)
-	_add_settings_button()
-	_buttons.add_theme_constant_override("separation", 8)
-	scroll.add_sibling(_buttons)
-	_again = add_main_button("Play it again", on_again)
-	var watch := make_button("Watch next fight", watch_pressed.emit, true, true)
-	watch.size_flags_stretch_ratio = 1.5
-	for button in [watch, make_button("Skip it", skip_pressed.emit), make_button("Skip all", finish_pressed.emit)]:
-		button.custom_minimum_size.y = 90
-		_buttons.add_child(button)
+	# Komt over het schema heen, zodat gevechten die worden uitgerekend gewoon doorgaan
+	bar.add_action("settings", func(): open_over(SettingsScreen.new(SettingsScreen.Place.FIGHTS, size, func(): pass)))
+	_again = add_actions([["Change", close_button.pressed.emit, false], ["Play it again", on_again, true]])
+	_skip = add_actions([["Skip this one", skip_pressed.emit, false], ["Skip all", finish_pressed.emit, false]])
+	_watch = add_actions([["Watch fight", watch_pressed.emit, true]])
 
-## Naast de knop om het toernooi te verlaten
-func _add_settings_button() -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	close_button.add_sibling(row)
-	close_button.reparent(row, false)
-	close_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close_button.size_flags_stretch_ratio = 2.0
-	var button := make_button("Settings", _show_settings)
-	button.custom_minimum_size.y = 90
-	row.add_child(button)
-
-## Komt over het schema heen, zodat gevechten die worden uitgerekend gewoon doorgaan
-func _show_settings() -> void:
-	var settings := SettingsScreen.new(SettingsScreen.Place.FIGHTS, size, func(): pass)
-	open_over(settings)
+func _go_back() -> void:
+	if tournament.champion() or tournament.matches.all(func(m): return m.note == ""):
+		super()
+	else:
+		ask("Leave this tournament? The results so far will be lost.", "Leave", close_button.pressed.emit)
 
 ## busy = er wordt nu een gevecht uitgerekend
 func refresh(busy := false) -> void:
-	for child in list.get_children():
-		list.remove_child(child)
-		child.queue_free()
+	clear_list()
 	var champion := tournament.champion()
-	_buttons.visible = champion == null
+	_watch.visible = champion == null
+	_skip.visible = champion == null
 	_again.visible = champion != null
-	for button: Button in _buttons.get_children():
+	for button: Button in _watch.get_children() + _skip.get_children():
 		button.disabled = busy
 	if champion:
-		show_close("Change the tournament", true)
 		_add_champion(champion)
+	var next_panel: Control = null
+	var view: BracketView = null
 	if tournament.setup.league:
 		_add_table()
-	var next := tournament.next_match()
-	var next_panel: Control = null
-	for round in range(1, tournament.rounds + 1):
-		list.add_child(make_label(tournament.round_title(round), 28, Figure.GOLD))
-		for fight in tournament.matches_in(round):
-			var panel := _add_match(fight, fight == next, busy)
-			if fight == next:
-				next_panel = panel
-	if is_inside_tree():
-		if champion:
-			scroll_to(0)
-		elif next_panel:
-			_show_panel(next_panel)
+		next_panel = _add_rounds()
+	else:
+		view = BracketView.new(tournament)
+		list.add_child(view)
+	if champion == null:
+		_add_next(busy)
+	if not is_inside_tree():
+		return
+	if champion:
+		scroll_to(0)
+	elif view:
+		scroll_to(roundi(view.next_position()) - 60)
+	elif next_panel:
+		_show_panel(next_panel)
 
 func _show_panel(panel: Control) -> void:
 	await get_tree().process_frame
@@ -81,57 +67,99 @@ func _show_panel(panel: Control) -> void:
 		scroll.ensure_control_visible(panel)
 
 func _add_champion(champion: FightSide) -> void:
-	var box := add_box("%s win the tournament!" % champion.gang.gang_name, GangType.icon(champion.gang.type), champion.gang.color)
+	list.add_child(FightResultScreen.make_winner(champion, champion.gang.gang_name, "win the tournament!", 380))
 	var top := tournament.top_fighter()
 	if not top.is_empty() and top[2] > 0:
-		var member: GangMember = top[0]
-		box.add_child(FightResultScreen.make_fighter(member, top[1], "Most %s: %s\n%s of %s\n%d in total" % [
-			"kills" if tournament.setup.deadly else "knockouts", member.name, member.rank_name, top[1].name_with_the, top[2]]))
+		add_box("Most kills" if tournament.setup.deadly else "Most knockouts").add_child(FightResultScreen.make_fighter(top[0], top[1], top[2]))
+
+## Wie er nu tegen elkaar moeten
+func _add_next(busy: bool) -> void:
+	var fight := tournament.next_match()
+	var box := add_box("Next fight" if not busy else "Fighting...")
+	box.get_child(0).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	for i in fight.who:
+		if row.get_child_count() > 0:
+			row.add_child(make_heading("VS", MenuTheme.EDGE, 40 if fight.who.size() == 2 else 26))
+		var side := tournament.entrants[i]
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 0)
+		var face := make_face(side.gang.type, don_of(side.gang.type), side.gang.color)
+		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cell.add_child(face)
+		for label: Label in [make_heading(side.gang.gang_name, MenuTheme.CREAM, 26 if fight.who.size() == 2 else 20), make_label("%d fighters" % side.members.size(), 18, GRAY)]:
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cell.add_child(label)
+		row.add_child(cell)
+	var fought := tournament.matches.filter(func(m): return m.note != "")
+	if not fought.is_empty():
+		var last := make_text("Last fight: %s" % fought[-1].note, 19, GRAY)
+		last.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(last)
+
+# ---------- Competitie ----------
 
 func _add_table() -> void:
 	var box := add_box("Standings")
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
-	for title in ["Gang", "Won", "Lost", "Left", "Kills" if tournament.setup.deadly else "KOs"]:
-		grid.add_child(make_label(title, 20, GRAY))
+	for title in ["", "Gang", "Won", "Lost", "Left", "Kills" if tournament.setup.deadly else "KOs"]:
+		grid.add_child(make_label(title, 18, GRAY))
 	for i in tournament.ranking():
 		var gang := tournament.entrants[i].gang
-		var name_label := make_label(gang.gang_name, 24, gang.color.lightened(0.35))
+		grid.add_child(make_face(gang.type, don_of(gang.type), gang.color, SMALL_FACE))
+		var name_label := make_label(gang.gang_name, 22)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(name_label)
 		for key in ["won", "lost", "standing", "kills"]:
-			grid.add_child(make_label(str(tournament.table[i][key]), 24))
+			var number := make_heading(str(tournament.table[i][key]), MenuTheme.GOLD if key == "won" else MenuTheme.CREAM, 24)
+			number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			grid.add_child(number)
 
-func _add_match(fight: Tournament.Match, is_next: bool, busy: bool) -> PanelContainer:
+## Geeft het kaartje terug van het gevecht dat nu aan de beurt is
+func _add_rounds() -> Control:
+	var next := tournament.next_match()
+	var next_panel: Control = null
+	for round in range(1, tournament.rounds + 1):
+		add_section(tournament.round_title(round))
+		for fight in tournament.matches_in(round):
+			var panel := _add_match(fight)
+			if fight == next:
+				next_panel = panel
+				var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
+				style.border_color = MenuTheme.GOLD
+				style.set_border_width_all(3)
+	return next_panel
+
+func _add_match(fight: Tournament.Match) -> PanelContainer:
 	var panel := make_panel()
 	list.add_child(panel)
-	var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
-	if is_next:
-		style.border_color = Figure.GOLD
-		style.set_border_width_all(3)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	panel.add_child(box)
-	for i in fight.who:
-		var entrant := tournament.entrants[i]
-		var row := HBoxContainer.new()
-		box.add_child(row)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	panel.add_child(row)
+	for side in range(2):
+		var i := fight.who[side]
+		var gang := tournament.entrants[i].gang
 		var is_out := fight.winner >= 0 and fight.winner != i
-		var name_label := make_label(entrant.gang.gang_name, 25, DIM if is_out else entrant.gang.color.lightened(0.35))
+		var face := make_face(gang.type, don_of(gang.type), gang.color, SMALL_FACE)
+		var name_label := make_label(gang.gang_name, 21)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_label)
-		var right := ""
-		if tournament.wins_needed() > 1 and fight.who.size() > 1:
-			right = str(fight.wins[i])
-		elif fight.winner == i:
-			right = "through" if fight.who.size() == 1 else "won"
-		elif fight.winner < 0:
-			right = "%d people" % entrant.members.size()
-		row.add_child(make_label(right, 22, DIM if is_out else Color.WHITE))
-	if is_next and busy:
-		box.add_child(make_text("Fighting...", 20, Figure.GOLD))
-	elif fight.note != "":
-		box.add_child(make_text(fight.note, 20, GRAY))
+		name_label.clip_text = true
+		for part: Control in [face, name_label]:
+			part.modulate.a = 0.4 if is_out else 1.0
+		if side == 0:
+			row.add_child(face)
+			row.add_child(name_label)
+			row.add_child(make_heading("VS" if fight.wins.values().max() == 0 else "%d - %d" % [fight.wins[fight.who[0]], fight.wins[fight.who[1]]],
+				MenuTheme.GOLD, 24))
+		else:
+			name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			row.add_child(name_label)
+			row.add_child(face)
 	return panel

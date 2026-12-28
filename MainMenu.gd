@@ -42,13 +42,7 @@ func _on_stats_pressed() -> void:
 	_open(StatsScreen.new(get_viewport_rect().size, _show_main))
 
 func _on_how_to_play_pressed() -> void:
-	main_panel.hide()
-	backdrop.set_dimmed(true)
-	var help := HowToPlay.create()
-	help.closed.connect(func():
-		help.queue_free()
-		_show_main())
-	add_child(help)
+	_open(HowToPlay.new(get_viewport_rect().size, _show_main))
 
 func _on_custom_fight_pressed() -> void:
 	main_panel.hide()

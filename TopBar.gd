@@ -35,6 +35,17 @@ func _init(icon: String, text: String, color: Color, width: float) -> void:
 	resized.connect(_place_title)
 	_place_title()
 
+## Zet rechts nog een knop met een icoon
+func add_action(icon: String, action: Callable) -> void:
+	var other := Button.new()
+	other.size = Vector2.ONE * BUTTON
+	other.position = Vector2(size.x - MARGIN - BUTTON, 16)
+	other.focus_mode = Control.FOCUS_NONE
+	other.draw.connect(func(): MenuIcon.draw(other, icon, other.size / 2 + Vector2(2, 0), 32, MenuTheme.CREAM))
+	other.pressed.connect(action)
+	add_child(other)
+	keep_right_free(BUTTON + MARGIN * 2)
+
 ## Laat rechts naast de titel zoveel ruimte vrij, gemeten vanaf de rand van het scherm
 func keep_right_free(width: float) -> void:
 	_right = maxf(MARGIN, width)

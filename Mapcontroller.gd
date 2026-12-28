@@ -860,7 +860,7 @@ func _on_log_pressed() -> void:
 
 func _show_event_log() -> void:
 	_hide_menu()
-	_open_list(EventLogScreen.new(event_log.entries, gangs.map(func(g): return g.color), get_viewport_rect().size, _hide_menu, _watch_replay), "" if game_over else "log")
+	_open_list(EventLogScreen.new(event_log.entries, gangs, get_viewport_rect().size, _hide_menu, _watch_replay), "" if game_over else "log")
 
 ## Speelt de opname van een gevecht af. Daarna is het log er weer, op dezelfde plek.
 func _watch_replay(id: String) -> void:

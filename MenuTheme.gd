@@ -62,6 +62,12 @@ static func create() -> Theme:
 		theme.set_stylebox(state, "HSlider", filled)
 	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
 		theme.set_icon(state, "HSlider", _make_grabber())
+	for state in ["normal", "hover", "pressed", "disabled"]:   # een vak dat een lijstje opent
+		var choice := box(FIELD, FIELD_EDGE, 2)
+		choice.set_content_margin_all(10)
+		theme.set_stylebox(state, "OptionButton", choice)
+	theme.set_stylebox("focus", "OptionButton", StyleBoxEmpty.new())
+	theme.set_font("font", "OptionButton", ThemeDB.fallback_font)
 	theme.set_constant("scrollbar_h_separation", "ScrollContainer", 8)
 	var rail := StyleBoxFlat.new()
 	rail.bg_color = Color.TRANSPARENT

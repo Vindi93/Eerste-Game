@@ -1,57 +1,82 @@
 class_name FightResultScreen
 extends ListScreen
 
-## De uitslag van een eigen gevecht: wie won, en hoe elke bende het deed.
+## De uitslag van een eigen gevecht: wie won, hoe elke bende het deed en wie de meesten uitschakelde.
 
-const FACE := Vector2(84, 105)
 const GRAY := MenuTheme.DIM
+const TOP := 3                 # zoveel vechters staan er in de lijst
+const SMALL_FACE := Vector2(54, 67)
 
 func _init(sides: Array[FightSide], winner: FightSide, deadly: bool, screen: Vector2, on_close: Callable, on_again: Callable) -> void:
-	super("%s win!" % winner.gang.gang_name, winner.gang.color.lightened(0.35), screen, on_close)
-	show_close("Change the fight")
-	add_main_button("Fight again", on_again)
+	super("Result", Figure.GOLD, screen, on_close)
+	add_actions([["Change fight", _go_back, false], ["Rematch", on_again, true]])
+	list.add_child(make_winner(winner, "%s win" % winner.gang.gang_name,
+		"%d of %d still standing" % [winner.standing.size(), winner.members.size()], clampf(screen.y - 800, 380, 520)))
 	var order := sides.duplicate()
 	order.sort_custom(func(a, b): return _score(a, winner) > _score(b, winner))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	list.add_child(row)
 	for side: FightSide in order:
-		_add_side(side, deadly)
+		row.add_child(_make_side(side, deadly))
+	_add_top(sides, deadly)
 
 static func _score(side: FightSide, winner: FightSide) -> int:
 	return 1000000000 if side == winner else side.total_kills() * 100000 + side.total_damage()
 
-func _add_side(side: FightSide, deadly: bool) -> void:
-	var box := add_box(side.gang.gang_name, GangType.icon(side.gang.type), side.gang.color)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	box.add_child(grid)
-	for entry in [["%d of %d" % [side.standing.size(), side.members.size()], "Still standing"],
-			[str(side.total_kills()), "Kills" if deadly else "Knockouts"], [str(side.total_damage()), "Damage done"]]:
-		var cell := VBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", -4)
-		cell.add_child(make_label(entry[0], 28))
-		cell.add_child(make_label(entry[1], 20, GRAY))
-		grid.add_child(cell)
-	var best := side.best()
-	box.add_child(make_fighter(best, side.gang, "Best fighter: %s\n%s, level %d\n%s, %d damage" % [
-		best.name, best.rank_name, best.level, kills_text(side.kills[best], deadly), side.damage[best]]))
-	if not side.standing.is_empty() and side.standing.size() < side.members.size():
-		var names := side.standing.map(func(m): return m.short_name)
-		box.add_child(make_text("Standing: " + ", ".join(names), 20, GRAY))
+## De winnaar groot in beeld
+static func make_winner(side: FightSide, title: String, text: String, height: float) -> GangTile:
+	var don := don_of(side.gang.type)
+	for m in side.members:
+		if m.is_don and m.character != "":
+			don = m.character
+	var tile := GangTile.new(side.gang.type, don, side.gang.color, height)
+	tile.add_title(title, 60 if title.length() < 16 else 40, MenuTheme.GOLD)
+	tile.add_line(text, 22)
+	return tile
+
+func _make_side(side: FightSide, deadly: bool) -> PanelContainer:
+	var panel := make_panel()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.draw.connect(func(): panel.draw_rect(Rect2(0, 0, panel.size.x, 5), side.gang.color))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	panel.add_child(box)
+	var title := make_heading(side.gang.gang_name, MenuTheme.CREAM, 25)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(title)
+	box.add_child(make_text("%d of %d standing" % [side.standing.size(), side.members.size()], 19))
+	box.add_child(make_bar(float(side.standing.size()) / side.members.size(), side.gang.color, 10))
+	box.add_child(make_text("%s\n%d damage" % [kills_text(side.total_kills(), deadly), side.total_damage()], 19, GRAY))
+	return panel
+
+func _add_top(sides: Array[FightSide], deadly: bool) -> void:
+	var fighters := []   # [personage, bende, hoeveel, schade]
+	for side in sides:
+		for m in side.members:
+			if side.kills.get(m, 0) > 0:
+				fighters.append([m, side.gang, side.kills[m], side.damage.get(m, 0)])
+	if fighters.is_empty():
+		return
+	fighters.sort_custom(func(a, b): return a[2] > b[2] if a[2] != b[2] else a[3] > b[3])
+	var box := add_box("Most kills" if deadly else "Most knockouts")
+	for fighter in fighters.slice(0, TOP):
+		box.add_child(make_fighter(fighter[0], fighter[1], fighter[2]))
 
 static func kills_text(amount: int, deadly := true) -> String:
 	return "%d %s%s" % [amount, "kill" if deadly else "knockout", "" if amount == 1 else "s"]
 
-## Een mugshot met tekst ernaast
-static func make_fighter(member: GangMember, gang: Gang, text: String) -> HBoxContainer:
+## Een vechter met rechts hoeveel vijanden die uitschakelde
+static func make_fighter(member: GangMember, gang: Gang, amount: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var face := Control.new()
-	face.custom_minimum_size = FACE
-	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.draw.connect(func(): Mugshot.draw(face, gang.type, Mugshot.key_of(member, gang.type), Rect2(Vector2.ZERO, FACE), gang.color))
-	row.add_child(face)
-	var label := make_text(text, 22, Figure.GOLD)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(label)
+	row.add_theme_constant_override("separation", 14)
+	row.add_child(make_face(gang.type, Mugshot.key_of(member, gang.type), gang.color, SMALL_FACE))
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override("separation", -2)
+	texts.add_child(make_label(member.name, 23))
+	texts.add_child(make_label("%s, level %d, %s" % [member.rank_name, member.level, gang.gang_name], 18, GRAY))
+	row.add_child(texts)
+	row.add_child(make_heading(str(amount), MenuTheme.GOLD, 34))
 	return row

@@ -8,11 +8,12 @@ const OWN := "own"
 const RIVALS := "rivals"
 const GAMES := "games"
 const CUSTOM := "custom"
-const TABS := {OVERVIEW: "Overview", OWN: "My gangs", RIVALS: "Rivals", GAMES: "Games", CUSTOM: "Custom fights"}
+const TABS := {OVERVIEW: "Overview", OWN: "My gangs", RIVALS: "Rivals", GAMES: "Games", CUSTOM: "Custom"}
 
 const GRAY := MenuTheme.DIM
-const GOOD := Color("7ee08a")
-const BAD := Color("f0a35e")
+const GOOD := MenuTheme.GREEN
+const BAD := MenuTheme.ORANGE
+const RING := 180.0
 const PAGE := 30               # zoveel spellen tegelijk in de lijst
 const FAIR_FIGHTS := 5         # met minder gevechten zegt een percentage nog niets
 const SPENT := {
@@ -25,7 +26,7 @@ var _total := PlayerStats.total(_games)
 var _shown := PAGE
 
 func _init(screen: Vector2, on_close: Callable) -> void:
-	super("Statistics", Figure.GOLD, screen, on_close)
+	super("Stats", Figure.GOLD, screen, on_close)
 	add_tabs(TABS, _show_tab)
 	_show_tab(OVERVIEW)
 
@@ -56,9 +57,10 @@ func _fill_overview() -> void:
 	var won := _with_result(_games, GameStats.WON)
 	var lost := _with_result(_games, GameStats.LOST)
 	var ended := won.size() + lost.size()
+	_add_win_ring()
 	var box := add_box("Games")
-	_add_numbers(box, [
-		[_number(_games.size()), "Played"], [_number(won.size()), "Won"], [_number(lost.size()), "Lost"],
+	add_numbers(box, [
+		[_number(_games.size()), "Played"], [_number(won.size()), "Won", GOOD], [_number(lost.size()), "Lost", BAD],
 		[_percent(won.size(), ended), "Win rate"], [_number(_games.size() - ended), "Not finished"], [_number(PlayerStats.best_streak(_games)), "Best win streak"],
 		[_number(_total.turns), "Turns"], [_number(roundi(float(_total.turns) / _games.size())), "Turns per game"], [_time(_total.seconds), "Time played"],
 		[_number(_games.map(func(g): return g.turns).max()), "Longest game (turns)"],
@@ -67,14 +69,12 @@ func _fill_overview() -> void:
 	])
 
 	box = add_box("Fights")
-	_add_numbers(box, [
-		[_number(_got("fights")), "Fought"], [_number(_got("fights_won")), "Won"], [_percent(_got("fights_won"), _got("fights")), "Win rate"],
-		[_part("attacks_won", "attacks"), "Attacks won"], [_part("defenses_won", "defenses"), "Defenses won"], [_number(_record("streak")), "Best win streak"],
+	add_numbers(box, [
 		[_number(_got("flawless")), "Won without losses"], [_number(_got("outnumbered_wins")), "Won outnumbered"], [_number(_record("fight_size")), "Biggest fight (people)"],
 	])
 
 	box = add_box("Kills")
-	_add_numbers(box, [
+	add_numbers(box, [
 		[_number(_got("kills")), "Kills"], [_number(_got("losses")), "Own losses"], [_ratio(_got("kills"), _got("losses")), "Kills per loss"],
 		[_number(_got("dons_killed")), "Dons killed"], [_number(_got("dons_lost")), "Own Dons lost"], [_number(_record("fight_kills")), "Most in one fight"],
 		[_number(_got("damage_dealt")), "Damage done"], [_number(_got("damage_taken")), "Damage taken"],
@@ -89,20 +89,20 @@ func _fill_overview() -> void:
 		_add_bars(box, _total.kills_with, _tool_title)
 
 	box = add_box("City")
-	_add_numbers(box, [
+	add_numbers(box, [
 		[_number(_got("blocks_taken")), "Blocks taken"], [_number(_got("blocks_lost")), "Blocks lost"], [_number(_record("blocks")), "Most at once"],
 		[_number(_got("buildings_taken")), "Buildings taken"], [_number(_got("homes_taken")), "Home bases taken"], [_number(_got("built")), "Buildings built"],
 		[_number(_got("upgrades")), "Upgrades"], [_number(_got("parts_built")), "Home base parts"],
 	])
 
 	box = add_box("People")
-	_add_numbers(box, [
+	add_numbers(box, [
 		[_number(_got("recruits")), "Recruits"], [_number(_got("promotions")), "Promotions"], [_number(_record("members")), "Biggest gang"],
 		[_number(_got("joined")), "Switched to you"], [_number(_got("deserted")), "Switched to rivals"],
 	])
 
 	box = add_box("Money")
-	_add_numbers(box, [
+	add_numbers(box, [
 		[_money(_got("earned")), "Earned"], [_money(_total.spent.values().reduce(func(a, b): return a + b, 0)), "Spent"], [_money(_record("money")), "Most at once"],
 		[_money(_record("income")), "Best income"],
 	])
@@ -127,7 +127,7 @@ func _fill_own() -> void:
 	_add_highlights(rows, [["Most fights", "fights"], ["Most fights won", "fights_won"], ["Most kills", "kills"], ["Most own losses", "losses"]])
 	for row in rows:
 		var box := _add_gang(row.type)
-		_add_numbers(box, [
+		add_numbers(box, [
 			[_number(row.games), "Games"], [_number(row.wins), "Won"], [_number(row.losses), "Lost"],
 			[_number(row.count.get("fights", 0)), "Fights"], [_number(row.count.get("fights_won", 0)), "Fights won"], [_number(row.turns), "Turns"],
 			[_number(row.count.get("kills", 0)), "Kills"], [_number(row.count.get("losses", 0)), "Own losses"], [_number(row.count.get("gangs_beaten", 0)), "Gangs beaten"],
@@ -146,7 +146,7 @@ func _fill_rivals() -> void:
 	for row in rows:
 		var box := _add_gang(row.type)
 		var count: Dictionary = row.count
-		_add_numbers(box, [
+		add_numbers(box, [
 			[_number(count.get("fights", 0)), "Fights"], [_number(count.get("fights_won", 0)), "You won"], [_number(row.met), "Games against"],
 			[_number(count.get("kills", 0)), "You killed"], [_number(count.get("losses", 0)), "They killed"], [_number(count.get("dons_killed", 0)), "Dons killed"],
 			[_number(count.get("blocks_taken", 0)), "Blocks taken"], [_number(count.get("blocks_lost", 0)), "Blocks lost"], [_number(count.get("gangs_beaten", 0)), "Times beaten"],
@@ -185,7 +185,7 @@ func _fill_custom() -> void:
 	if data.fights == 0:
 		_add_note("No custom fights yet. Tap Custom fight in the main menu to set one up.")
 		return
-	_add_numbers(add_box("Custom fights"), [[_number(data.fights), "Fights"], [_number(data.tournaments), "Tournaments"]])
+	add_numbers(add_box("Custom fights"), [[_number(data.fights), "Fights"], [_number(data.tournaments), "Tournaments"]])
 	var rows := []
 	for type in data.gangs:
 		rows.append({"type": type, "count": data.gangs[type].merged({"fights_won": data.gangs[type].get("won", 0)})})
@@ -193,12 +193,12 @@ func _fill_custom() -> void:
 	_add_highlights(rows, [["Most fights", "fights"], ["Most fights won", "won"], ["Took down the most", "beaten"], ["Most tournaments won", "cups"]])
 	for row in rows:
 		var box := _add_gang(row.type)
-		_add_numbers(box, [
+		add_numbers(box, [
 			[_number(row.count.get("fights", 0)), "Fights"], [_number(row.count.won), "Won"], [_number(row.count.get("cups", 0)), "Cups"],
 			[_number(row.count.beaten), "Took down"], [_number(row.count.lost), "Own losses"], [_ratio(row.count.beaten, row.count.lost), "Per loss"],
 		])
 		_add_win_bar(box, row)
-	_add_note("Fights from Who would win? do not count.")
+	_add_note("Fights from Simulate do not count.")
 
 # ---------- Onderdelen ----------
 
@@ -208,23 +208,7 @@ func _add_note(text: String) -> void:
 	list.add_child(note)
 
 func _add_gang(type: String) -> VBoxContainer:
-	return add_box(_title(type), GangType.icon(type), _color(type))
-
-## Getallen met hun naam eronder, elk als [getal, naam]
-func _add_numbers(box: VBoxContainer, entries: Array) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
-	box.add_child(grid)
-	for entry in entries:
-		var cell := VBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.custom_minimum_size.x = 1   # alle kolommen even breed, wat niet past gaat naar een nieuwe regel
-		cell.add_theme_constant_override("separation", -4)
-		cell.add_child(make_label(entry[0], 30))
-		cell.add_child(make_text(entry[1], 20, GRAY))
-		grid.add_child(cell)
+	return add_gang_box(_title(type), type, _color(type))
 
 ## Welke bende ergens het hoogst in staat. Elke regel is [tekst, teller].
 func _add_highlights(rows: Array, lines: Array) -> void:
@@ -251,7 +235,7 @@ func _add_highlights(rows: Array, lines: Array) -> void:
 func _add_win_bar(box: VBoxContainer, row: Dictionary) -> void:
 	if row.count.get("fights", 0) == 0:
 		return
-	box.add_child(_make_bar(_win_part(row), _color(row.type)))
+	box.add_child(make_bar(_win_part(row), _color(row.type)))
 	box.add_child(make_text("%d%% of fights won" % roundi(_win_part(row) * 100), 20, GRAY))
 
 ## Een balk per soort, de grootste bovenaan. namer maakt van de sleutel een tekst.
@@ -260,25 +244,53 @@ func _add_bars(box: VBoxContainer, values: Dictionary, namer: Callable, writer :
 	keys.sort_custom(func(a, b): return values[a] > values[b])
 	for key in keys:
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
 		box.add_child(row)
-		var label := make_label(namer.call(key), 22)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var label := make_label(namer.call(key), 20)
+		label.custom_minimum_size.x = 150
 		row.add_child(label)
-		row.add_child(make_label(writer.call(values[key]), 22))
-		box.add_child(_make_bar(float(values[key]) / values[keys[0]], Figure.GOLD, 10))
+		var line := make_bar(float(values[key]) / values[keys[0]], MenuTheme.GOLD, 12)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(line)
+		var number := make_label(writer.call(values[key]), 20)
+		number.custom_minimum_size.x = 70
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(number)
 
-func _make_bar(part: float, color: Color, height := 18) -> ProgressBar:
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size.y = height
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for style_name in ["background", "fill"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = color if style_name == "fill" else Color(0.1, 0.1, 0.13)
-		style.set_corner_radius_all(height / 3)
-		bar.add_theme_stylebox_override(style_name, style)
-	bar.value = part * 100
-	return bar
+## Een ring die laat zien welk deel van de gevechten gewonnen is, met ernaast de aantallen
+func _add_win_ring() -> void:
+	var panel := make_panel(MenuTheme.EDGE)
+	list.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
+	panel.add_child(row)
+	var ring := Control.new()
+	ring.custom_minimum_size = Vector2.ONE * RING
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.draw.connect(func():
+		var middle := Vector2.ONE * RING / 2
+		var part := float(_got("fights_won")) / maxi(1, _got("fights"))
+		ring.draw_arc(middle, RING / 2 - 14, 0, TAU, 64, MenuTheme.EDGE if _got("fights") > 0 else MenuTheme.TRACK, 20, true)
+		if part > 0:
+			ring.draw_arc(middle, RING / 2 - 14, -PI / 2, -PI / 2 + TAU * part, 64, MenuTheme.GOLD, 20, true)
+		ring.draw_string(TitleLogo.FONT, middle + Vector2(-60, 12), _percent(_got("fights_won"), _got("fights")), HORIZONTAL_ALIGNMENT_CENTER, 120, 40, MenuTheme.CREAM)
+		ring.draw_string(ThemeDB.fallback_font, middle + Vector2(-60, 34), "fights won", HORIZONTAL_ALIGNMENT_CENTER, 120, 16, GRAY))
+	row.add_child(ring)
+	var lines := VBoxContainer.new()
+	lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(lines)
+	for entry in [
+		[_number(_got("fights_won")), "of %s fights won" % _number(_got("fights"))],
+		[_number(_got("attacks_won")), "of %s attacks won" % _number(_got("attacks"))],
+		[_number(_got("defenses_won")), "of %s defenses won" % _number(_got("defenses"))],
+		[_number(_record("streak")), "wins in a row"],
+	]:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		line.add_child(make_label(entry[0], 22, MenuTheme.GOLD))
+		line.add_child(make_label(entry[1], 22))
+		lines.add_child(line)
 
 # ---------- Rekenen en schrijven ----------
 
@@ -298,9 +310,6 @@ func _sort_rows(rows: Array) -> void:
 func _win_part(row: Dictionary) -> float:
 	return float(row.count.get("fights_won", 0)) / maxi(1, row.count.get("fights", 0))
 
-func _part(won: String, all: String) -> String:
-	return "%s / %s" % [_number(_got(won)), _number(_got(all))]
-
 ## Spellen van voor de gangtypes hebben een bende zonder type
 func _title(type: String) -> String:
 	return GangType.title(type) if GangType.INFO.has(type) else "Old gangs"
@@ -310,7 +319,7 @@ func _color(type: String) -> Color:
 
 func _tool_title(tool: String) -> String:
 	if tool == GameStats.OBJECT:
-		return "Objects and furniture"
+		return "Objects"
 	return Weapon.title(tool) if Weapon.INFO.has(tool) else "Bare hands"
 
 ## 12345 wordt 12,345

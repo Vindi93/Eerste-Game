@@ -15,5 +15,5 @@ func _init(screen: Vector2, on_close: Callable) -> void:
 
 func _add(title: String, about: String, license: String) -> void:
 	var box := add_box(title)
-	box.add_child(make_text(about, 24, Color.WHITE))
-	box.add_child(make_text(license, 18, Color(0.7, 0.7, 0.76)))
+	box.add_child(make_text(about, 22))
+	box.add_child(make_text(license, 18, MenuTheme.DIM))

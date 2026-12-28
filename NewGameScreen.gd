@@ -9,7 +9,6 @@ signal gang_changed(type: String)
 
 const SETTINGS_PATH := "user://settings.cfg"
 const MAP_SIZES := 2   # maak dit hoger om de bewaarde kaartgrootte één keer door de nieuwe te vervangen
-const FACE := Vector2(78, 84)
 # Naam, laagste, hoogste en gewone waarde. Onder deze namen worden de keuzes bewaard en aan de kaart doorgegeven.
 const VALUES := {
 	"ai_count": ["Rival gangs", 1, 7, 2],
@@ -25,7 +24,7 @@ var gang_type := GangType.MAFIA
 var _before_drag := {}   # de stand van alles toen je een schuif vastpakte
 var _sliders := {}       # naam -> de regel met de schuif
 var _poster: GangPoster
-var _faces := HBoxContainer.new()
+var _faces := GangFaces.new()
 var _cities := HBoxContainer.new()
 var _advanced := VBoxContainer.new()
 
@@ -37,7 +36,7 @@ func _init(screen: Vector2, on_close: Callable) -> void:
 	_poster = GangPoster.new(clampf(screen.y - 760, 480, 560))
 	_poster.turned.connect(_turn_gang)
 	list.add_child(_poster)
-	_faces.add_theme_constant_override("separation", 8)
+	_faces.chosen.connect(_choose_gang)
 	list.add_child(_faces)
 	add_section("City")
 	_cities.add_theme_constant_override("separation", 12)
@@ -61,22 +60,7 @@ func _choose_gang(type: String) -> void:
 
 func _show_gang() -> void:
 	_poster.show_gang(gang_type)
-	for child in _faces.get_children():
-		_faces.remove_child(child)
-		child.queue_free()
-	for type: String in GangType.INFO:
-		var face := make_cover(_choose_gang.bind(type))
-		face.custom_minimum_size = Vector2(0, FACE.y)
-		face.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var chosen := type == gang_type
-		face.draw.connect(func():
-			var width := minf(face.size.x, FACE.x)
-			var area := Rect2((face.size.x - width) / 2, 0, width, FACE.y)
-			Mugshot.draw(face, type, GangDesign.of(type).dons()[0].id, area, GangType.INFO[type].color)
-			if not chosen:
-				face.draw_rect(area, Color(MenuTheme.BACK, 0.4))
-			face.draw_style_box(MenuTheme.box(Color.TRANSPARENT, MenuTheme.GOLD if chosen else MenuTheme.INK, 4 if chosen else 2), area))
-		_faces.add_child(face)
+	_faces.show_chosen(gang_type)
 
 # ---------- Stad ----------
 

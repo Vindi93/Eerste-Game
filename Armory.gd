@@ -4,9 +4,10 @@ extends RefCounted
 ## De wapenvoorraad van de speler: in het groot inkopen, uitdelen en verkopen. Wat er ligt, staat in
 ## Gang.stock. De computer heeft geen voorraad, die geeft wapens meteen aan iemand.
 
-const AMOUNTS := [1, 5, 10]   # zoveel koop je er tegelijk
+const AMOUNTS := [1, 5, 10]   # zoveel verkoop je er tegelijk
 
 var map: MapController
+var _amounts := {}            # wapen -> hoeveel er in het scherm gekozen is om te kopen
 
 func _init(controller: MapController) -> void:
 	map = controller
@@ -117,11 +118,8 @@ func open() -> void:
 		var in_use := members.filter(func(m): return m.weapon == type).size()
 		if Weapon.is_forged(type) and in_use + gang.in_stock(type) == 0:
 			continue   # alleen wie een smederij heeft, krijgt deze te zien
-		var prices := {}
-		if not Weapon.is_forged(type):
-			for amount in AMOUNTS:
-				prices[amount] = map._weapon_price(gang, Weapon.price(type)) * amount
-		screen.add_weapon(type, gang, in_use, prices, not candidates(gang, type).is_empty(),
+		var price := 0 if Weapon.is_forged(type) else map._weapon_price(gang, Weapon.price(type))
+		screen.add_weapon(type, gang, in_use, price, _amounts, not candidates(gang, type).is_empty(),
 			_on_buy.bind(type), _open_hand_out.bind(type), _ask_sell.bind(type))
 	map._open_list(screen, "inventory")
 

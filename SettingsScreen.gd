@@ -30,7 +30,7 @@ func _fill() -> void:
 	if _place != Place.FIGHTS:
 		var game := _add_section("Game")
 		add_line(game, "Autosave every turn", Switch.new(SaveGame.autosave_on(), SaveGame.set_autosave))
-		game.add_child(make_link("How to play", "", func(): _open_help()))
+		game.add_child(make_link("How to play", "", func(): open_over(HowToPlay.new(size, func(): pass))))
 		if _place == Place.MAIN_MENU:
 			game.add_child(make_link("Credits", "", func(): open_over(CreditsScreen.new(size, func(): pass))))
 
@@ -61,15 +61,6 @@ func _add_names(box: VBoxContainer, title: String, chosen: String, choose: Calla
 		choose.call(choice)
 		FightNames.save_settings()
 		_refill()])))
-
-func _open_help() -> void:
-	var help := HowToPlay.create()
-	var back := ColorRect.new()
-	back.color = MenuTheme.BACK
-	back.size = size
-	back.add_child(help)
-	help.closed.connect(back.queue_free)
-	add_child(back)
 
 ## Bouwt de lijst opnieuw op, op dezelfde plek
 func _refill() -> void:

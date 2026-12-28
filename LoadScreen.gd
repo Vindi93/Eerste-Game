@@ -3,7 +3,7 @@ extends ListScreen
 
 ## De opgeslagen spellen, om er een te laden of te wissen, of tijdens het spel om er een te overschrijven.
 
-const FACE := Vector2(96, 120)
+const PHOTO := Vector2(96, 120)
 
 var _saves: Array[Dictionary]
 var _button: String
@@ -38,17 +38,7 @@ func _add_save(data: Dictionary) -> void:
 	row.add_theme_constant_override("separation", 16)
 	panel.add_child(row)
 
-	var face := Control.new()
-	face.custom_minimum_size = FACE
-	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var key := _face_of(troops, type)
-	face.draw.connect(func():
-		if key != "":
-			Mugshot.draw(face, type, key, Rect2(Vector2.ZERO, FACE), color)
-		else:
-			face.draw_style_box(MenuTheme.box(color, color), Rect2(Vector2.ZERO, FACE))
-			BuildingIcon.draw(face, GangType.icon(type), FACE / 2, 60, Color.WHITE, color))
-	row.add_child(face)
+	row.add_child(make_face(type, _face_of(troops, type), color, PHOTO))
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL

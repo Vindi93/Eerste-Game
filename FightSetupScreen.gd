@@ -9,151 +9,200 @@ signal simulate_pressed
 signal crew_pressed(crew: FightCrew)
 
 const GRAY := MenuTheme.DIM
-const FACE := Vector2(72, 90)
+const TILE_COLUMNS := 4
+const VS := Vector2(96, 78)
 
 var setup: FightSetup
-var _start: Button
+var _actions: HBoxContainer
 
 func _init(fight_setup: FightSetup, screen: Vector2, on_close: Callable) -> void:
 	super("Custom fight", Figure.GOLD, screen, on_close)
 	setup = fight_setup
-	_start = add_main_button("", start_pressed.emit)
 	_fill()
 
 func _fill() -> void:
-	for child in list.get_children():
-		list.remove_child(child)
-		child.queue_free()
-	list.add_child(make_choices([_option("Single fight", "is_tournament", false), _option("Tournament", "is_tournament", true)], 2))
-	_add_crews()
+	var place := scroll.scroll_vertical
+	clear_list()
+	list.add_child(make_segments([_option("Single fight", "is_tournament", false), _option("Tournament", "is_tournament", true)]))
+	if setup.is_tournament or setup.crews.size() > 2:
+		_add_tiles()
+	else:
+		_add_versus()
+	_add_crew_buttons()
 	if setup.is_tournament:
-		_add_tournament()
+		_add_format()
 	_add_places()
 	_add_rules()
-	if not setup.is_tournament:
-		var box := add_box("Who would win?")
-		box.add_child(make_text("Let the game work out this fight many times and see how often each gang wins.", 20, GRAY))
-		box.add_child(make_button("Simulate", simulate_pressed.emit))
-	_start.text = "START THE TOURNAMENT" if setup.is_tournament else "FIGHT!"
+	if _actions:
+		_actions.queue_free()
+	_actions = add_actions([["Start tournament", start_pressed.emit, true]] if setup.is_tournament
+		else [["Simulate", simulate_pressed.emit, false], ["Fight!", start_pressed.emit, true]])
 	setup.save()
+	if is_inside_tree():
+		scroll_to(place)
 
-## Een knop voor _fill die deze instelling zo zet
+## Een vakje dat deze instelling zo zet
 func _option(text: String, key: String, value: Variant, enabled := true) -> Array:
-	return [text, setup.get(key) == value, enabled, func():
+	return [text, setup.get(key) == value, func():
 		setup.set(key, value)
-		_fill()]
+		_fill(), enabled]
 
-func _add_crews() -> void:
-	var most := setup.most_crews
-	list.add_child(make_text("Gangs: %d of at most %d. Tap a gang to change it." % [setup.crews.size(), most], 22, GRAY))
-	for crew in setup.crews:
-		_add_crew(crew)
+# ---------- Bendes ----------
+
+## Twee bendes groot tegenover elkaar
+func _add_versus() -> void:
+	var frame := MarginContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_PASS
+	list.add_child(frame)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	list.add_child(row)
-	row.add_child(make_button("Add a gang", func():
-		setup.add_crew()
-		_fill(), setup.crews.size() < most))
+	row.add_theme_constant_override("separation", 0)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	frame.add_child(row)
+	for crew in setup.crews:
+		var tile := _make_tile(crew, 400)
+		tile.add_title(_short_name(crew), 36, GangType.INFO[crew.type].color.lightened(0.35))
+		tile.add_line("%d fighters  ·  %s" % [crew.count(), crew.weapons_text()])
+		if _extras(crew) != "":
+			tile.add_line(_extras(crew), 18, GRAY)
+		tile.add_line("Change", 19, MenuTheme.GOLD)
+		row.add_child(tile)
+	var versus := Control.new()
+	versus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	versus.draw.connect(func():
+		var area := Rect2(versus.size * Vector2(0.5, 0.45) - VS / 2, VS)
+		var style := MenuTheme.slanted(MenuTheme.EDGE, MenuTheme.CREAM)
+		style.border_width_left = 3
+		versus.draw_style_box(style, area)
+		versus.draw_string(TitleLogo.FONT, area.position + Vector2(0, 58), "VS", HORIZONTAL_ALIGNMENT_CENTER, VS.x, 48, Color.WHITE))
+	frame.add_child(versus)
+
+## Meer bendes als vakjes, met een kruisje om er een weg te halen
+func _add_tiles() -> void:
+	add_section("Gangs", "%d of %d, tap to change" % [setup.crews.size(), setup.most_crews])
+	var grid := GridContainer.new()
+	grid.columns = mini(TILE_COLUMNS, setup.crews.size())
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	list.add_child(grid)
+	for crew in setup.crews:
+		var tile := _make_tile(crew, 168 if setup.is_tournament else 280)
+		if setup.is_tournament:
+			tile.add_line("%s · %d" % [_short_name(crew), crew.count()])
+		else:
+			tile.add_title(_short_name(crew), 27, GangType.INFO[crew.type].color.lightened(0.35))
+			tile.add_line("%d fighters" % crew.count())
+			tile.add_line(crew.weapons_text(), 17, GRAY)
+		if setup.crews.size() > FightSetup.MIN_GANGS:
+			tile.add_remove(func():
+				setup.crews.erase(crew)
+				_fill())
+		grid.add_child(tile)
+
+func _make_tile(crew: FightCrew, height: float) -> GangTile:
+	var tile := GangTile.new(crew.type, crew.don, GangType.INFO[crew.type].color, height)
+	var cover := make_cover(func(): crew_pressed.emit(crew))
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tile.add_child(cover)
+	return tile
+
+func _add_crew_buttons() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var frame := MarginContainer.new()
+	frame.add_theme_constant_override("margin_right", 5)   # de schuine kant steekt iets uit
+	frame.add_child(row)
+	list.add_child(frame)
+	if setup.crews.size() < setup.most_crews:
+		row.add_child(make_button("Add a gang", func():
+			setup.add_crew()
+			_fill()))
 	row.add_child(make_button("Surprise me", func():
 		setup.shuffle_crews()
 		_fill()))
 
-## Eén bende: haar gezicht, wie er meedoen, en een kruisje om haar weg te halen. De rest opent CrewScreen.
-func _add_crew(crew: FightCrew) -> void:
-	var color: Color = GangType.INFO[crew.type].color
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	list.add_child(row)
-	var panel := make_panel()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style: StyleBoxFlat = panel.get_theme_stylebox("panel")
-	style.border_color = color
-	style.border_width_left = 6
-	row.add_child(panel)
-	var content := HBoxContainer.new()
-	content.add_theme_constant_override("separation", 14)
-	panel.add_child(content)
-	var face := Control.new()
-	face.custom_minimum_size = FACE
-	face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.draw.connect(func(): Mugshot.draw(face, crew.type, crew.don, Rect2(Vector2.ZERO, FACE), color))
-	content.add_child(face)
-	var texts := VBoxContainer.new()
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.add_theme_constant_override("separation", 0)
-	content.add_child(texts)
-	texts.add_child(make_text("%s: %d" % [GangType.title(crew.type), crew.count()], 26, color.lightened(0.35)))
-	texts.add_child(make_text(crew.ranks_text(), 20))
-	var extras := crew.weapons_text()
-	if crew.extra_levels > 0:
-		extras += ", +%d level%s" % [crew.extra_levels, "" if crew.extra_levels == 1 else "s"]
-	if crew.health < 1:
-		extras += ", %d%% health" % roundi(crew.health * 100)
-	texts.add_child(make_text(extras, 20, GRAY))
-	panel.add_child(make_cover(func(): crew_pressed.emit(crew)))
-	if setup.crews.size() > FightSetup.MIN_GANGS:
-		var remove := make_button("×", func():
-			setup.crews.erase(crew)
-			_fill())
-		remove.custom_minimum_size.x = 64
-		remove.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		remove.add_theme_font_size_override("font_size", 34)
-		row.add_child(remove)
+func _short_name(crew: FightCrew) -> String:
+	var short := GangType.short_title(crew.type)
+	return short if short != "" else GangType.title(crew.type)
 
-func _add_tournament() -> void:
-	var box := add_box("Tournament")
-	box.add_child(make_choices([_option("Knockout", "league", false), _option("League", "league", true)], 2))
-	box.add_child(make_text("Everyone fights everyone once. Most wins takes it." if setup.league
-		else "The winner of every fight goes on to the next round, until one gang is left.", 20, GRAY))
-	if not setup.league:
-		box.add_child(make_text("Gangs in one fight", 22))
-		box.add_child(make_choices(range(2, FightSetup.MAX_GANGS + 1).map(func(n): return _option(str(n), "per_fight", n)), 3))
-		box.add_child(make_text("Between fights", 22))
-		box.add_child(make_choices([
+func _extras(crew: FightCrew) -> String:
+	var parts := []
+	if crew.extra_levels > 0:
+		parts.append("+%d level%s" % [crew.extra_levels, "" if crew.extra_levels == 1 else "s"])
+	if crew.health < 1:
+		parts.append("%d%% health" % roundi(crew.health * 100))
+	return ", ".join(parts)
+
+# ---------- Regels ----------
+
+func _add_format() -> void:
+	var box := add_box("Format")
+	box.add_theme_constant_override("separation", 2)
+	add_choice_line(box, "Type", [_option("Knockout", "league", false), _option("League", "league", true)])
+	if setup.league:
+		_add_note(box, "Everyone fights everyone once. Most wins takes it.")
+	else:
+		add_choice_line(box, "Gangs per fight", range(2, FightSetup.MAX_GANGS + 1).map(func(n): return _option(str(n), "per_fight", n)))
+		add_choice_line(box, "Between fights", [
 			_option("Fresh", "between", FightSetup.Between.FRESH),
 			_option("Healed", "between", FightSetup.Between.HEALED),
-			_option("Wounded", "between", FightSetup.Between.WOUNDED)], 3))
-		box.add_child(make_text({
+			_option("Wounded", "between", FightSetup.Between.WOUNDED)])
+		_add_note(box, {
 			FightSetup.Between.FRESH: "Everyone is back for the next fight, also those who fell.",
 			FightSetup.Between.HEALED: "Whoever fell stays gone. The others recover and keep their experience.",
 			FightSetup.Between.WOUNDED: "Whoever fell stays gone. The others keep their experience, and their wounds.",
-		}[setup.between], 20, GRAY))
+		}[setup.between])
 	if setup.league or setup.between == FightSetup.Between.FRESH:
-		box.add_child(make_text("Wins needed to beat someone", 22))
-		box.add_child(make_choices([1, 2, 3].map(func(n): return _option(str(n), "wins_needed", n)), 3))
+		add_choice_line(box, "Wins needed", [1, 2, 3].map(func(n): return _option(str(n), "wins_needed", n)))
 
+## Willekeurig, de gekozen arena en nog een paar. De rest staat op een eigen scherm.
 func _add_places() -> void:
-	var box := add_box("Arena")
-	box.add_child(make_choices(([FightSetup.RANDOM_PLACE] + FightSetup.places()).map(func(place):
-		return _option(FightSetup.place_title(place), "place", place)), 3))
+	var places := FightSetup.places()
+	add_section("Arena", "All %d" % places.size(), func():
+		var screen := ArenaScreen.new(setup.place, size, func(): pass, _choose_place)
+		open_over(screen))
+	var shown := [FightSetup.RANDOM_PLACE]
+	if setup.place != FightSetup.RANDOM_PLACE:
+		shown.append(setup.place)
+	for place in places:
+		if shown.size() < ArenaScreen.COLUMNS and place not in shown:
+			shown.append(place)
+	list.add_child(ArenaScreen.make_grid(shown, setup.place, _choose_place))
 	if setup.place == Building.FIGHT_CLUB:
-		box.add_child(make_text("In the cage there is nothing to pick up. Weapons they bring along do count.", 20, GRAY))
+		list.add_child(make_text("In the cage there is nothing to pick up. Weapons they bring along do count.", 19, GRAY))
+
+func _choose_place(place: String) -> void:
+	setup.place = place
+	for child in get_children():
+		if child is ArenaScreen:
+			child.queue_free()
+	_fill()
 
 func _add_rules() -> void:
 	var box := add_box("Rules")
+	box.add_theme_constant_override("separation", 2)
 	if not setup.is_tournament:
 		var can_raid := setup.can_raid()
-		box.add_child(make_text("How it starts", 22))
 		var choices := [_option("Own corners", "raid", false), _option("Raid", "raid", true, can_raid)]
 		if not can_raid:
 			choices[0][1] = true
 			choices[1][1] = false
-		box.add_child(make_choices(choices, 2))
-		box.add_child(make_text("A raid is for two gangs, and not in the fight club." if not can_raid
-			else "The %s come in, and the %s do not see it coming." % [_name(0), _name(1)] if setup.raid
-			else "Every gang starts together in its own part of the arena.", 20, GRAY))
-	box.add_child(make_text("When someone is out", 22))
-	box.add_child(make_choices([_option("To the death", "deadly", true), _option("Knocked out", "deadly", false)], 2))
+		add_choice_line(box, "Start", choices)
+		if not can_raid:
+			_add_note(box, "A raid is for two gangs, and not in the fight club.")
+		elif setup.raid:
+			_add_note(box, "The %s come in, and the %s do not see it coming." % [_name(0), _name(1)])
+	add_choice_line(box, "Ends", [_option("To the death", "deadly", true), _option("Knocked out", "deadly", false)])
 	if not setup.deadly:
-		box.add_child(make_text("Whoever drops to %d%% health is out, but nobody dies." % roundi(FightClub.KNOCKOUT * 100), 20, GRAY))
-	box.add_child(make_text("Things to pick up and throw", 22))
-	box.add_child(make_choices([
+		_add_note(box, "Whoever drops to %d%% health is out, but nobody dies." % roundi(FightClub.KNOCKOUT * 100))
+	add_choice_line(box, "Objects", [
 		_option("None", "things", FightSetup.Things.NONE), _option("Normal", "things", FightSetup.Things.NORMAL),
-		_option("Lots", "things", FightSetup.Things.LOTS)], 3))
-	box.add_child(make_text("Home base bonuses", 22))
-	box.add_child(make_choices([_option("Off", "at_home", false), _option("On", "at_home", true)], 2))
-	box.add_child(make_text("Some gangs fight better thanks to what they build at home, like the Bullring or the Steel foundry. On means that they have all of it.", 20, GRAY))
+		_option("Lots", "things", FightSetup.Things.LOTS)])
+	add_choice_line(box, "Home bonuses", [_option("Off", "at_home", false), _option("On", "at_home", true)])
+	if setup.at_home:
+		_add_note(box, "Every gang fights as if its home base is finished, with bonuses like those of the Bullring or the Steel foundry.")
+
+func _add_note(box: Container, text: String) -> void:
+	box.add_child(make_text(text, 19, GRAY))
 
 func _name(index: int) -> String:
 	return GangType.title(setup.crews[index].type).trim_prefix("The ")
