@@ -112,6 +112,20 @@ static func make_button(text: String, action: Callable, enabled := true, text_co
 	button.pressed.connect(action)
 	return button
 
+## Waar iemand op de kaart is, met een knop om naar dat blok te gaan
+static func make_place(node: MapNode, on_go: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var label := make_text("Now at: " + node.place_name(), 22)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	var button := make_button("Go to block", on_go)
+	button.custom_minimum_size = Vector2(190, 60)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	row.add_child(button)
+	return row
+
 ## Achtergrond van één regel in de lijst
 static func make_panel() -> PanelContainer:
 	var panel := PanelContainer.new()

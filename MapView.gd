@@ -129,6 +129,13 @@ func start_at(block: Vector2) -> void:
 		_zoom_at(point_of(block), size / 2, EASY_BLOCK / _tile)
 		_sharpen()
 
+## Brengt deze plek (in blokken) in beeld, zo dicht mogelijk bij het midden. Zoomt alleen in als de
+## blokken nu te klein zijn om makkelijk aan te tikken.
+func go_to(block: Vector2) -> void:
+	_stop_zooming()
+	_zoom_at(point_of(block), size / 2, maxf(1.0, EASY_BLOCK / tile()))
+	_sharpen()
+
 func _max_zoom() -> float:
 	return maxf(MAX_ZOOM, MAX_BLOCK / _tile)
 
