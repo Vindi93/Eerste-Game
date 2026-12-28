@@ -28,7 +28,7 @@ const AI_RISK_DEADLY := 0.33
 const AI_CAREFUL_UNTIL := 10
 const AI_MONEY_RISK := 0.5     # zoveel van zijn geld zet de computer hoogstens zelf in
 const AI_CHANCE := 0.3         # kans per beurt dat de computer iemand uitdaagt als dat mag
-const AI_MIN_ODDS := 0.85      # zo sterk moet de computer minstens zijn vergeleken met de ander
+const AI_MIN_ODDS := 1.0       # zo sterk moet de computer minstens zijn vergeleken met de ander
 const AI_SIZES := [1, 1, 1, 3, 3, 5, 5, 9, 20]   # wat hier vaker staat, kiest de computer vaker
 const AI_SURE_ODDS := 1.2      # voor een dodelijk gevecht of een gebouw wil hij sterker zijn
 const AI_DEADLY_CHANCE := 0.25 # tussen twee computerbendes
@@ -274,11 +274,11 @@ func _ai_deal(gang: Gang) -> Deal:
 			deal.leaders = size == 1 and randf() < 0.5 \
 				and fit_members(gang, true).any(func(m): return not m.is_don) and not fit_members(target, true).is_empty()
 			pick_team(deal, gang)
-			pick_team(deal, target)
+			pick_team(deal, target, true)   # net als wanneer de ander ja zegt, zie accept_chance
 			if deal.teams[gang].size() < size or deal.teams[target].size() < size \
 					or deal.teams[gang].any(func(m): return m.is_don):
 				continue
-			var odds := power(deal.teams[gang]) / maxf(1, power(deal.teams[target]))
+			var odds := power(deal.teams[gang]) / maxf(1, _answer_power(deal))
 			if odds < (AI_SURE_ODDS if deal.deadly else AI_MIN_ODDS):
 				continue
 			var affordable := amounts(deal).filter(func(a): return a <= gang.money * AI_MONEY_RISK)
@@ -293,6 +293,16 @@ func _ai_deal(gang: Gang) -> Deal:
 			fix_stake(deal)
 			return deal
 	return null
+
+## Hoe sterk de vechters zijn die de ander tegenover hem kan zetten. De speler kiest zelf en mag ook
+## zijn Don sturen, dus daar rekent de computer op de sterksten.
+func _answer_power(deal: Deal) -> float:
+	if not deal.opponent.is_player:
+		return power(deal.teams[deal.opponent])
+	var fit := fit_members(deal.opponent, deal.leaders)
+	if fit.size() > deal.size and fit[-1].is_don and power(fit.slice(-1)) > power(fit.slice(deal.size - 1, deal.size)):
+		fit.insert(deal.size - 1, fit.pop_back())
+	return power(fit.slice(0, deal.size))
 
 func _challenge_player(deal: Deal) -> void:
 	# Eerst mag de speler ander nieuws rustig wegtikken
