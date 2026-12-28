@@ -9,7 +9,6 @@ extends Control
 const CITY_FAR := preload("res://menu/city_far.webp")
 const CITY_NEAR := preload("res://menu/city_near.webp")
 const CITY_SCALE := 1.0 / 1.5              # de plaatjes zijn groter getekend, voor scherpe telefoons
-const BLOOD := preload("res://menu/blood.webp")
 const QUAY := 40.0                         # hoogte van de kade in het plaatje
 const POSTER := Vector2(400, 500)
 const HAZE := Color("2a0f22")
@@ -115,10 +114,6 @@ func show_gang(gang_type: String) -> void:
 		boss.pivot_offset = Vector2(POSTER.x / 2, POSTER.y)
 		boss.material = _material("boss")
 		boss.material.set_shader_parameter("haze", HAZE)
-		boss.material.set_shader_parameter("blood", BLOOD)
-		# Iedereen is anders toegetakeld
-		var place := _bosses.get_child_count()
-		boss.material.set_shader_parameter("blood_place", Vector3(-1 if place % 2 else 1, [0.0, 0.1, -0.12, 0.05][place % 4], [0.0, -0.06, 0.05, 0.1][place % 4]))
 		if type == gang_type:   # hij staat het dichtst bij, dus van zijn kleren is meer te zien
 			boss.material.set_shader_parameter("fade_from", 0.87)
 		_bosses.add_child(boss)
