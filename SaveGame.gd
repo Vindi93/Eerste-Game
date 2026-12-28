@@ -6,6 +6,7 @@ extends RefCounted
 
 const SAVE_DIR := "user://saves"
 const AUTOSAVE_DIR := "user://autosaves"   # apart, zodat autosave nooit een eigen opgeslagen spel overschrijft
+const MAX_NAME := 24   # zoveel letters mag de naam van een opgeslagen spel hebben
 const MAX_AUTOSAVES := 5   # van zoveel spellen blijft de autosave bewaard
 const SETTINGS_PATH := "user://settings.cfg"
 const VERSION := 7   # ophogen als oude opgeslagen spellen omgezet moeten worden
@@ -54,8 +55,40 @@ static func next_id() -> int:
 		highest = maxi(highest, file.trim_prefix("spel_").to_int())
 	return highest + 1
 
-static func write_save(id: int, data: Dictionary) -> bool:
-	return _write(_path(id), id, data)
+## name is de eigen naam van de speler, leeg = geen. Een spel dat al onder dit nummer staat wordt
+## overschreven, en de opnames van zijn gevechten verdwijnen als er geen ander bestand van is.
+static func write_save(id: int, data: Dictionary, name: String) -> bool:
+	var old_city := _city_of(load_file(_path(id)))
+	data["name"] = name
+	if not _write(_path(id), id, data):
+		return false
+	_forget_city(old_city)
+	return true
+
+## Verandert alleen de naam. Het opgeslagen spel zelf en het tijdstip blijven zoals ze waren.
+static func rename(id: int, name: String) -> bool:
+	var data := load_file(_path(id))
+	if data.is_empty():
+		return false
+	data["name"] = name
+	data.erase("path")
+	data.erase("is_autosave")
+	return _store(_path(id), data)
+
+## De eigen naam van een opgeslagen spel, of leeg
+static func name_of(id: int) -> String:
+	return str(load_file(_path(id)).get("name", ""))
+
+## Hoe een opgeslagen spel in de menu's heet
+static func title(id: int, name: String) -> String:
+	return name if name != "" else "Game %d" % id
+
+## Hetzelfde voor een spel uit list_saves. Een autosave heet naar het spel waar hij bij hoort.
+static func title_of(data: Dictionary) -> String:
+	if not data.is_autosave:
+		return title(int(data.id), str(data.get("name", "")))
+	var id := id_of(data)
+	return "Autosave" if id == 0 else "Autosave of %s" % title(id, name_of(id))
 
 ## Elk spel heeft één eigen autosave, herkenbaar aan het begingetal van de stad. id is het
 ## opgeslagen spel waar het bij hoort, 0 = geen.
@@ -75,7 +108,9 @@ static func _write(path: String, id: int, data: Dictionary) -> bool:
 	data["saved_at"] = Time.get_unix_time_from_system()
 	var now := Time.get_datetime_dict_from_system()
 	data["saved_text"] = "%02d-%02d-%d %02d:%02d" % [now.day, now.month, now.year, now.hour, now.minute]
+	return _store(path, data)
 
+static func _store(path: String, data: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	# Eerst apart wegschrijven, zodat een mislukte poging het oude spel niet beschadigt
 	var temp := path + ".tmp"
@@ -104,6 +139,9 @@ static func load_file(path: String) -> Dictionary:
 static func delete_file(path: String) -> void:
 	var city := _city_of(load_file(path))
 	DirAccess.remove_absolute(path)
+	_forget_city(city)
+
+static func _forget_city(city: int) -> void:
 	if city >= 0 and not list_saves().any(func(data): return _city_of(data) == city):
 		BattleRecording.delete_city(city)
 

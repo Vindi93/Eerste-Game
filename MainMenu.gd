@@ -242,16 +242,17 @@ func _make_button(text: String, font_size: int, action: Callable) -> Button:
 	return button
 
 func _make_save_row(data: Dictionary) -> HBoxContainer:
-	var title := "Autosave" if data.is_autosave else "Game %d" % int(data.id)
+	var title := SaveGame.title_of(data)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 
 	var player: Dictionary = data.gangs[0]
-	var played_as := ", " + str(player.name) if player.get("type", "") != "" else ""
-	var text := "  %s, turn %d%s\n  %s\n  Map %d x %d, %d AI" % [
+	var played_as := ", as " + str(player.name) if player.get("type", "") != "" else ""
+	var text := "  %s\n  Turn %d%s\n  %s, map %d x %d, %d AI" % [
 		title, int(data.turn), played_as, data.saved_text, int(data.grid_width), int(data.grid_height), data.gangs.size() - 1]
 	var load_button := _make_button(text, 26, _on_save_chosen.bind(data.path))
 	load_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	load_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(load_button)
 	row.add_child(_make_button(" Delete ", 24, _ask_delete.bind(row, title, data.path)))
