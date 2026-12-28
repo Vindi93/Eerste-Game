@@ -107,6 +107,7 @@ var screen: Vector2           # zo groot is het beeld waarin gevochten wordt
 var recording: BattleRecording = null   # van grote gevechten en de fight club, om later terug te kijken
 var perks := {}               # bende -> wat haar thuisbasis in dit gevecht doet, zie HomeRules.battle_perks
 var killers := {}             # wie er sneuvelde -> door wie
+var kill_tools := {}          # wie er sneuvelde -> waarmee: een wapen, "" voor blote handen of GameStats.OBJECT
 var _ground: BattleGround
 var _pieces: Array[Furniture] = []   # alle meubels van het begin, ook wat intussen is opgepakt
 var _terrain: Array[Furniture] = []  # de heuvels en kuilen
@@ -894,6 +895,10 @@ func xp_factor(gang: Gang) -> float:
 func count_damage(from: GangMember, to: GangMember, amount: int) -> void:
 	_damage_dealt[from] = _damage_dealt.get(from, 0) + amount
 	_damage_taken[to] = _damage_taken.get(to, 0) + amount
+
+## Hoeveel schade deze personages samen uitdeelden
+func damage_by(members: Array[GangMember]) -> int:
+	return members.reduce(func(sum, m): return sum + _damage_dealt.get(m, 0), 0)
 
 ## Iedereen die nog leeft leert van het gevecht, ook wie verloor of niemand versloeg
 func _share_xp() -> void:

@@ -10,6 +10,7 @@ var list := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 var heading: Label
 var close_button := Button.new()
+var _list_tabs := {}   # naam van een tab -> haar knop
 
 func _init(title: String, title_color: Color, screen: Vector2, on_close: Callable) -> void:
 	color = Color(0.08, 0.08, 0.1)
@@ -53,6 +54,37 @@ func keep_right_free(width: float) -> void:
 func add_header(header: Control) -> void:
 	scroll.add_sibling(header)
 	scroll.get_parent().move_child(header, scroll.get_index())
+
+## Zet tabs boven de lijst. titles is naam -> tekst, on_tab krijgt de naam van de tab.
+func add_tabs(titles: Dictionary, on_tab: Callable) -> void:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	add_header(row)
+	for tab in titles:
+		var button := make_button(titles[tab], on_tab.bind(tab))
+		button.add_theme_font_size_override("font_size", 22)
+		button.focus_mode = Control.FOCUS_NONE
+		row.add_child(button)
+		_list_tabs[tab] = button
+
+## Laat zien welke tab open is en maakt de lijst leeg voor wat daarin hoort
+func open_tab(tab: String) -> void:
+	for other in _list_tabs:
+		for state in ["normal", "hover", "pressed"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color("6b5a1e") if other == tab else Color(0.17, 0.17, 0.22)
+			style.border_color = Color.WHITE if other == tab else Color(0.32, 0.32, 0.4)
+			style.set_border_width_all(3 if other == tab else 1)
+			style.set_corner_radius_all(10)
+			style.set_content_margin_all(10)
+			_list_tabs[other].add_theme_stylebox_override(state, style)
+	clear_list()
+
+func clear_list() -> void:
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
 
 ## Zet de lijst terug op een eerdere plek, bijvoorbeeld na een aankoop
 func scroll_to(value: int) -> void:

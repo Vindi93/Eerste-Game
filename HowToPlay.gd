@@ -295,6 +295,9 @@ func _fill() -> void:
 		Battle.BIG_FIGHT, "big fights and all fights in the fight club" if Building.FIGHT_CLUB_OPEN else "them", BattleRecording.MAX_PER_CITY,
 		" and the last %d of the fight club" % BattleRecording.MAX_CLUB_PER_CITY if Building.FIGHT_CLUB_OPEN else ""])
 
+	box = _add_section("Statistics")
+	_add_text(box, "Tap Stats in the main menu to see what you did in all your games together: games won, turns, fights, kills, money and more, also per gang. If you load an older save, that game counts from there again, so nothing counts twice.")
+
 	box = _add_section("Custom fights")
 	_add_text(box, "Tap Custom fight in the main menu to set up your own fight, with %d to %d gangs at the same time and up to %d people each. It has nothing to do with your saved games." % [
 		FightSetup.MIN_GANGS, FightSetup.MAX_GANGS, FightCrew.MAX_SIZE])

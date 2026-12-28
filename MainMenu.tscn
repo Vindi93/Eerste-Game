@@ -68,6 +68,14 @@ theme_type_variation = &"BigButton"
 theme_override_font_sizes/font_size = 32
 text = "HOW TO PLAY"
 
+[node name="StatsButton" type="Button" parent="Main/More"]
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"BigButton"
+theme_override_font_sizes/font_size = 32
+text = "STATS"
+
 [node name="SettingsButton" type="Button" parent="Main/More"]
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
@@ -323,6 +331,7 @@ text = "Back"
 [connection signal="pressed" from="Main/Play/LoadButton" to="." method="_on_load_pressed"]
 [connection signal="pressed" from="Main/Play/CustomFightButton" to="." method="_on_custom_fight_pressed"]
 [connection signal="pressed" from="Main/More/HowToPlayButton" to="." method="_on_how_to_play_pressed"]
+[connection signal="pressed" from="Main/More/StatsButton" to="." method="_on_stats_pressed"]
 [connection signal="pressed" from="Main/More/SettingsButton" to="." method="_on_settings_pressed"]
 [connection signal="pressed" from="Load/BackButton" to="." method="_show_main"]
 [connection signal="pressed" from="NewGame/GangButton" to="." method="_on_gang_pressed"]

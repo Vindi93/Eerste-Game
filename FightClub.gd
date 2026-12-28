@@ -341,6 +341,7 @@ func _fight(deal: Deal) -> void:
 	map.in_battle = false
 	if not watched:
 		_show_club_news(_result_text(deal, result[0]))
+	map.game_stats.fight(battle, deal.challenger, deal.opponent, attackers, defenders, result[0])
 	_settle(deal, result[0], result[1] if result[0] == deal.challenger else result[2], battle.killers,
 		battle.recording.save(map.city_seed, true) if battle.recording else "")
 	map._check_game_over()
@@ -378,6 +379,7 @@ func _settle(deal: Deal, winner: Gang, standing: Array[GangMember], killers: Dic
 		Stake.MONEY:
 			loser.money -= deal.amount
 			winner.money += deal.amount
+			map.game_stats.earned(winner, deal.amount)
 		Stake.BUILDING:
 			_hand_over(deal.buildings[loser], winner, standing)
 		Stake.TRUCE:

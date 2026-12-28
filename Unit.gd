@@ -564,7 +564,7 @@ func hit_with_throw(enemy: Unit, power: int, from: Vector2) -> void:
 	if enemy.dodges():
 		enemy.dodge(from)
 	else:
-		_strike(enemy, power, from)
+		_strike(enemy, power, from, GameStats.OBJECT)
 
 func _exit_tree() -> void:
 	# Een voorwerp in de hand hoort niet bij de scène en moet apart worden opgeruimd
@@ -773,7 +773,7 @@ func _attack(enemy: Unit) -> void:
 		shout("Leave my friend!")
 	elif member.has_perk(Perk.RECKLESS):
 		shout("Come on!")
-	_strike(enemy, _power(), position)
+	_strike(enemy, _power(), position, GameStats.OBJECT if _is_swinging() else member.weapon)
 	if _is_swinging():
 		_wear_out_held(enemy)
 
@@ -792,7 +792,8 @@ func _wear_out_held(enemy: Unit) -> void:
 	else:
 		battle.drop_near(left, enemy.feet())
 
-func _strike(enemy: Unit, power: int, from: Vector2) -> void:
+## tool is waarmee, zie Battle.kill_tools
+func _strike(enemy: Unit, power: int, from: Vector2, tool: String) -> void:
 	var damage := _roll_damage(enemy, power)
 	_has_hit = true
 	enemy.bleed(from, damage)
@@ -802,6 +803,7 @@ func _strike(enemy: Unit, power: int, from: Vector2) -> void:
 		battle.play_sound("grunt", enemy.voice_pitch())
 	else:
 		battle.killers[enemy.member] = member
+		battle.kill_tools[enemy.member] = tool
 		if is_alive:   # een worp kan nog raak zijn nadat de werper viel
 			_register_kill(enemy)
 

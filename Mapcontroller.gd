@@ -128,6 +128,7 @@ var home_rules := HomeRules.new(self)
 var event_log := EventLog.new(self)
 var rogues := Rogues.new(self)
 var armory := Armory.new(self)
+var game_stats := GameStats.new(self)
 
 signal turn_started(gang: Gang)
 
@@ -158,7 +159,11 @@ func _ready() -> void:
 	_fit_grid_to_screen()
 	_create_ui()
 	_populate_city()
+	game_stats.begin()
 	_start_turn()
+
+func _process(_delta: float) -> void:
+	game_stats.tick()
 
 func _exit_tree() -> void:
 	# De andere schermen houden hun eigen achtergrond
@@ -598,6 +603,7 @@ func _to_save_data() -> Dictionary:
 		"current_gang": current_gang_index,
 		"gangs": gang_list,
 		"events": event_log.entries,
+		"stats": game_stats.data,
 		"nodes": node_list,
 	}
 
@@ -629,6 +635,7 @@ func _load_game(data: Dictionary) -> void:
 		gang.challenged_wait = int(g.get("challenged_wait", 0))
 		gangs.append(gang)
 	event_log.load_entries(data.get("events", []))   # oudere spellen hebben geen log
+	game_stats.load_from(data)
 	for i in range(gangs.size()):
 		var target := int(data.gangs[i].get("revenge_on", -1))
 		if target >= 0:
@@ -942,6 +949,8 @@ func _on_quit_pressed() -> void:
 	])
 
 func _go_to_main_menu() -> void:
+	if unsaved and not game_over:
+		game_stats.write()
 	get_tree().change_scene_to_file("res://MainMenu.tscn")
 
 func _hide_menu() -> void:
@@ -1050,6 +1059,7 @@ func _reopen_roster(tab: Roster.Tab, scroll_value: int) -> void:
 
 func _on_promote(member: GangMember) -> void:
 	member.set_rank(member.rank + 1)
+	game_stats.did(current_gang, "promotions")
 	Sound.play("promote")
 	unsaved = true
 	_refresh_all_tiles()
@@ -1880,6 +1890,9 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 		from.add_troops(helpers[from].filter(func(m): return m in def_left))
 		def_left = def_left.filter(func(m): return m not in helpers[from])
 	def_left = def_left.filter(func(m): return m not in guards)
+	game_stats.fight(battle, attacker, defender, attacker_troops, fighters, winner)
+	var switched := (att_left if winner == attacker else def_left).filter(func(m): return (m in attacker_troops) != (winner == attacker))
+	game_stats.switched_sides(defender if winner == attacker else attacker, winner, switched.size())
 	event_log.battle_fought(attacker, defender, target, attacker_troops, defenders, winner == attacker, battle.killers,
 		battle.recording.save(city_seed) if battle.recording else "")
 
@@ -1918,6 +1931,7 @@ func _defense_at(node: MapNode) -> float:
 func _change_owner(node: MapNode, new_owner: Gang) -> void:
 	var previous := node.owner
 	node.owner = new_owner
+	game_stats.block_changed(node, previous, new_owner)
 	if previous != new_owner:
 		node.new_land = NEW_LAND_TURNS if new_owner else 0
 	if previous == new_owner or node.patients.is_empty():
@@ -2026,6 +2040,7 @@ func _use_buildings(gang: Gang) -> Dictionary:
 			remark = night[1]
 		if income > 0:
 			gang.money += income
+			game_stats.earned(gang, income)
 			news[pos] = "+$%d" % income
 			if remark != "":
 				news[pos] = remark + "\n" + news[pos]
@@ -2101,10 +2116,12 @@ func _show_news(news: Dictionary, sound := "coins") -> void:
 # De _buy-functies gelden voor de speler en de computer. Ze doen niets en geven false terug
 # als de bende te weinig geld heeft.
 
-func _pay(gang: Gang, cost: int) -> bool:
+## what is waar het geld heen gaat, zie GameStats
+func _pay(gang: Gang, cost: int, what: String) -> bool:
 	if gang.money < cost:
 		return false
 	gang.money -= cost
+	game_stats.spent(gang, cost, what)
 	if gang.is_player:
 		Sound.play("buy")
 	return true
@@ -2140,7 +2157,7 @@ func _home_price(gang: Gang, effect: String) -> float:
 	return factor
 
 func _buy_recruits(gang: Gang, post: MapNode, amount: int) -> bool:
-	if post == null or not _pay(gang, _recruit_cost(gang, post, amount)):
+	if post == null or not _pay(gang, _recruit_cost(gang, post, amount), GameStats.RECRUITS):
 		return false
 	var recruits := _recruit(gang, amount)
 	for m in recruits:
@@ -2161,15 +2178,16 @@ func _weapon_price(gang: Gang, price: int) -> int:
 	return roundi(gang.adjusted(price, "weapon_cost") * (1.0 - discount) * _home_price(gang, "weapon_discount"))
 
 func _buy_weapon(gang: Gang, member: GangMember, type: String) -> bool:
-	if not _pay(gang, _weapon_cost(gang, member, type)):
+	if not _pay(gang, _weapon_cost(gang, member, type), GameStats.WEAPONS):
 		return false
 	member.weapon = type
 	return true
 
 func _buy_upgrade(gang: Gang, node: MapNode) -> bool:
-	if node.is_home or node.level >= Building.MAX_LEVEL or not _pay(gang, Building.upgrade_cost(node.building, node.level, gang)):
+	if node.is_home or node.level >= Building.MAX_LEVEL or not _pay(gang, Building.upgrade_cost(node.building, node.level, gang), GameStats.UPGRADES):
 		return false
 	node.level += 1
+	game_stats.did(gang, "upgrades")
 	return true
 
 func _owned_of(gang: Gang, type: String) -> int:
@@ -2188,8 +2206,9 @@ func _why_not_build(gang: Gang, node: MapNode, type: String) -> String:
 
 ## Zet een gebouw op een lege plot, in de stijl van deze bende. look is welk ontwerp, zie BuildingArt.
 func _build(gang: Gang, node: MapNode, type: String, look: int) -> bool:
-	if not node.is_plot or node.owner != gang or _why_not_build(gang, node, type) != "" or not _pay(gang, _build_cost(gang, type)):
+	if not node.is_plot or node.owner != gang or _why_not_build(gang, node, type) != "" or not _pay(gang, _build_cost(gang, type), GameStats.BUILDINGS):
 		return false
+	game_stats.did(gang, "built")
 	node.building = type
 	node.builder = gang.type
 	node.look = look
@@ -2208,8 +2227,9 @@ func _build_worth(gang: Gang, type: String, level := 1) -> float:
 
 ## Bouwt een onderdeel aan een thuisbasis, zie GangDesign.parts
 func _buy_part(gang: Gang, node: MapNode, part: Dictionary) -> bool:
-	if part not in HomeBase.missing(node) or home_rules.why_not(node, part, gang) != "" or not _pay(gang, home_rules.price(node, part, gang)):
+	if part not in HomeBase.missing(node) or home_rules.why_not(node, part, gang) != "" or not _pay(gang, home_rules.price(node, part, gang), GameStats.HOME):
 		return false
+	game_stats.did(gang, "parts_built")
 	home_rules.build(node, part)
 	return true
 
@@ -2482,11 +2502,13 @@ func _appoint_new_don(gang: Gang, enemy: Gang) -> void:
 		return
 	if members.is_empty():
 		gang.is_defeated = true
+		game_stats.gang_fell(gang, enemy)
 		event_log.gang_defeated(gang, "Nobody is left.")
 		rogues.don_fell(gang)
 		return
 	var heirs := members.filter(func(m): return m.is_heir)
 	if heirs.is_empty():
+		game_stats.gang_fell(gang, enemy)
 		_disband(gang, enemy)
 		rogues.don_fell(gang)
 		return
@@ -2556,6 +2578,7 @@ func _check_game_over() -> bool:
 
 func _show_game_over(text: String) -> void:
 	game_over = true
+	game_stats.finish(text == "You won!")
 	Sound.play("win" if text == "You won!" else "lose")
 	menu_button.visible = false
 	end_turn_button.visible = false
@@ -2707,6 +2730,7 @@ func _recruit(gang: Gang, amount: int) -> Array[GangMember]:
 	var members := _members_of(gang)
 	var women := members.filter(func(m): return m.is_woman).size()
 	var recruits: Array[GangMember] = []
+	game_stats.did(gang, "recruits", amount)
 	for i in range(amount):
 		var recruit := GangMember.recruit(used, GangMember.next_is_woman(members.size() + i, women), gang.type, faces)
 		if recruit.is_woman:
@@ -2772,8 +2796,11 @@ func _start_turn() -> void:
 		Sound.play("turn")
 	unsaved = true
 	_show_turn()
-	if current_gang.is_player and turn_number > 1:
-		_autosave()
+	if current_gang.is_player:
+		game_stats.new_turn()
+		game_stats.write()
+		if turn_number > 1:
+			_autosave()
 
 	if current_gang.is_rogue:
 		_do_rogue_turn()
@@ -2821,6 +2848,7 @@ func _end_turn() -> void:
 		ending_turn = false
 		return
 	if current_gang.is_player:
+		game_stats.write()
 		_autosave()   # ook nu al, voor wie stopt terwijl de andere bendes bezig zijn
 	current_gang_index = (current_gang_index + 1) % gangs.size()
 	await get_tree().create_timer(0.4).timeout
