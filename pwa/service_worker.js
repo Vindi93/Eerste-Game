@@ -13,7 +13,7 @@ const OLD_CACHE_PREFIX = 'Eerste Game-sw-cache-';   // van de service worker van
 const FILES = [
 	'index.html', 'index.js', 'index.wasm', 'index.pck',
 	'index.audio.worklet.js', 'index.audio.position.worklet.js',
-	'index.icon.png', 'index.apple-touch-icon.png',
+	'index.png', 'index.icon.png', 'index.apple-touch-icon.png',
 ];
 
 self.addEventListener('install', () => self.skipWaiting());

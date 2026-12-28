@@ -16,59 +16,65 @@ script = ExtResource("1_i26rj")
 
 [node name="Main" type="VBoxContainer" parent="."]
 layout_mode = 1
-anchors_preset = 8
+anchors_preset = 7
 anchor_left = 0.5
-anchor_top = 0.5
+anchor_top = 1.0
 anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = -389.0
-offset_right = 220.0
-offset_bottom = 389.0
+anchor_bottom = 1.0
+offset_left = -310.0
+offset_top = -334.0
+offset_right = 310.0
+offset_bottom = -30.0
 grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 28
-alignment = 1
-
-[node name="Title" type="Label" parent="Main"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 72
-text = "Eerste Game"
-horizontal_alignment = 1
-
-[node name="Spacer" type="Control" parent="Main"]
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
+grow_vertical = 0
+theme_override_constants/separation = 16
 
 [node name="NewGameButton" type="Button" parent="Main"]
-custom_minimum_size = Vector2(0, 110)
+custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
-text = "New game"
+theme_type_variation = &"GoldButton"
+theme_override_font_sizes/font_size = 50
+text = "NEW GAME"
 
-[node name="LoadButton" type="Button" parent="Main"]
-custom_minimum_size = Vector2(0, 110)
+[node name="Play" type="HBoxContainer" parent="Main"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
-text = "Load game"
+theme_override_constants/separation = 16
 
-[node name="CustomFightButton" type="Button" parent="Main"]
-custom_minimum_size = Vector2(0, 110)
+[node name="LoadButton" type="Button" parent="Main/Play"]
+custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
-text = "Custom fight"
+size_flags_horizontal = 3
+theme_type_variation = &"BigButton"
+theme_override_font_sizes/font_size = 32
+text = "LOAD GAME"
 
-[node name="HowToPlayButton" type="Button" parent="Main"]
-custom_minimum_size = Vector2(0, 110)
+[node name="CustomFightButton" type="Button" parent="Main/Play"]
+custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
-text = "How to play"
+size_flags_horizontal = 3
+theme_type_variation = &"BigButton"
+theme_override_font_sizes/font_size = 32
+text = "CUSTOM FIGHT"
 
-[node name="SettingsButton" type="Button" parent="Main"]
-custom_minimum_size = Vector2(0, 110)
+[node name="More" type="HBoxContainer" parent="Main"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
-text = "Settings"
+theme_override_constants/separation = 16
+
+[node name="HowToPlayButton" type="Button" parent="Main/More"]
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"BigButton"
+theme_override_font_sizes/font_size = 32
+text = "HOW TO PLAY"
+
+[node name="SettingsButton" type="Button" parent="Main/More"]
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"BigButton"
+theme_override_font_sizes/font_size = 32
+text = "SETTINGS"
 
 [node name="Load" type="VBoxContainer" parent="."]
 visible = false
@@ -221,8 +227,9 @@ text = "Back"
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_type_variation = &"GoldButton"
 theme_override_font_sizes/font_size = 40
-text = "Start"
+text = "START"
 
 [node name="Settings" type="VBoxContainer" parent="."]
 visible = false
@@ -267,6 +274,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 30
 text = "Autosave: on"
 
+[node name="CreditsButton" type="Button" parent="Settings"]
+custom_minimum_size = Vector2(0, 70)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Credits"
+
 [node name="BackButton" type="Button" parent="Settings"]
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
@@ -307,15 +320,16 @@ theme_override_font_sizes/font_size = 40
 text = "Back"
 
 [connection signal="pressed" from="Main/NewGameButton" to="." method="_on_new_game_pressed"]
-[connection signal="pressed" from="Main/LoadButton" to="." method="_on_load_pressed"]
-[connection signal="pressed" from="Main/CustomFightButton" to="." method="_on_custom_fight_pressed"]
-[connection signal="pressed" from="Main/HowToPlayButton" to="." method="_on_how_to_play_pressed"]
-[connection signal="pressed" from="Main/SettingsButton" to="." method="_on_settings_pressed"]
+[connection signal="pressed" from="Main/Play/LoadButton" to="." method="_on_load_pressed"]
+[connection signal="pressed" from="Main/Play/CustomFightButton" to="." method="_on_custom_fight_pressed"]
+[connection signal="pressed" from="Main/More/HowToPlayButton" to="." method="_on_how_to_play_pressed"]
+[connection signal="pressed" from="Main/More/SettingsButton" to="." method="_on_settings_pressed"]
 [connection signal="pressed" from="Load/BackButton" to="." method="_show_main"]
 [connection signal="pressed" from="NewGame/GangButton" to="." method="_on_gang_pressed"]
 [connection signal="pressed" from="NewGame/Buttons/BackButton" to="." method="_on_new_game_back_pressed"]
 [connection signal="pressed" from="NewGame/Buttons/StartButton" to="." method="_on_start_pressed"]
 [connection signal="pressed" from="Settings/AutosaveButton" to="." method="_on_autosave_pressed"]
 [connection signal="pressed" from="Settings/BackButton" to="." method="_show_main"]
+[connection signal="pressed" from="Settings/CreditsButton" to="." method="_on_credits_pressed"]
 [connection signal="pressed" from="Settings/NamesButton" to="." method="_on_names_pressed"]
 [connection signal="pressed" from="Names/BackButton" to="." method="_on_settings_pressed"]
