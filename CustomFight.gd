@@ -75,6 +75,7 @@ func _play_fight(sides: Array[FightSide], place: String) -> void:
 	if winner == null:
 		_show_setup()
 		return
+	PlayerStats.custom_fight(fighting, winner)
 	Sound.music("menu")
 	_show(FightResultScreen.new(fighting, winner, setup.deadly, _size(), _show_setup, func():
 		_play_fight(sides, setup.pick_place())))   # met dezelfde mensen
@@ -139,3 +140,6 @@ func _play_match(tournament: Tournament, watch: bool) -> void:
 	var winner := await _fight(sides, setup.pick_place(), watch)
 	if winner:
 		tournament.report(fight, sides, winner)
+		PlayerStats.custom_fight(sides, winner)
+		if tournament.champion():
+			PlayerStats.tournament_won(tournament.champion().gang)

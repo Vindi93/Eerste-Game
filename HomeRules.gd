@@ -98,6 +98,7 @@ func tear_down(node: MapNode, part: Dictionary, gang: Gang) -> void:
 	if can_tear_down(node) and part.id in node.parts:
 		node.parts.erase(part.id)
 		gang.money += scrap_value(part, gang)
+		map.game_stats.earned(gang, scrap_value(part, gang))
 
 ## Hoe het met de basis gaat, als korte zinnen: wat er in aanbouw is en wat er nog betaald moet worden
 func progress_of(node: MapNode, gang: Gang) -> Array[String]:
@@ -191,6 +192,7 @@ func new_turn(node: MapNode, gang: Gang) -> String:
 		node.tallies[HomeBase.PATIENCE] = node.tallies.get(HomeBase.PATIENCE, 0) + 1
 	var earned := _earnings(node, gang)
 	gang.money += earned
+	map.game_stats.earned(gang, earned)
 	var lines: Array[String] = ["+$%d" % earned]
 	if is_match_day(node):
 		lines.append("Match day!")
@@ -239,6 +241,7 @@ func _pay_debts(node: MapNode, gang: Gang) -> Array[String]:
 			node.tallies[HomeBase.SHUT + part.id] = 1
 			continue
 		gang.money -= amount
+		map.game_stats.spent(gang, amount, GameStats.HOME)
 		paid += amount
 		node.tallies.erase(HomeBase.SHUT + part.id)
 		node.tallies[debt] -= 1
@@ -432,6 +435,7 @@ func block_taken(gang: Gang, previous: Gang) -> void:
 func _earn(gang: Gang, effect: String, times := 1) -> int:
 	var amount := gang.adjusted(int(best(gang, effect)) * times, "income")
 	gang.money += amount
+	map.game_stats.earned(gang, amount)
 	return amount
 
 ## Wat er na een gevecht nog gebeurt, terwijl de plek nog van de verdediger is. att_left en def_left zijn wie
@@ -494,6 +498,7 @@ func after_battle(attacker: Gang, target: MapNode, attackers: Array[GangMember],
 		var fine := mini(attacker.money, defender.adjusted(int(HomeBase.total(target, "blood_money")), "income"))
 		attacker.money -= fine
 		defender.money += fine
+		map.game_stats.earned(defender, fine)
 		if fine > 0:
 			lines.append("Blood money: $%d" % fine)
 	for node in homes_of(winner):

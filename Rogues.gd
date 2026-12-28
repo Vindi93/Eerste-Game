@@ -65,6 +65,7 @@ func break_up(gang: Gang, killer: Gang) -> String:
 		rogue_count += staying.size()
 		if not leaving.is_empty():
 			joined[haven.owner] = joined.get(haven.owner, 0) + leaving.size()
+			map.game_stats.switched_sides(gang, haven.owner, leaving.size())
 		if staying.is_empty():
 			# Zonder rogues nemen de overlopers hun vakje mee, anders gaan ze naar hun nieuwe bende toe
 			map._change_owner(node, null if leaving.is_empty() else haven.owner)

@@ -20,7 +20,6 @@ var _entries: Array[Dictionary]
 var _colors: Array             # kleur van elke bende
 var _on_watch: Callable        # krijgt de naam van een opname
 var _tab := ""
-var _tab_buttons := {}
 var _shown := PAGE
 
 func _init(entries: Array[Dictionary], colors: Array, screen: Vector2, on_close: Callable, on_watch: Callable) -> void:
@@ -28,39 +27,21 @@ func _init(entries: Array[Dictionary], colors: Array, screen: Vector2, on_close:
 	_entries = entries
 	_colors = colors
 	_on_watch = on_watch
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 8)
-	row.add_theme_constant_override("v_separation", 8)
-	add_header(row)
-	for tab in TABS:
-		if tab == EventLog.CLUB and not Building.FIGHT_CLUB_OPEN and not entries.any(func(entry): return tab in entry.tags):
-			continue
-		var button := make_button(TABS[tab], _show_tab.bind(tab))
-		button.add_theme_font_size_override("font_size", 22)
-		button.focus_mode = Control.FOCUS_NONE
-		row.add_child(button)
-		_tab_buttons[tab] = button
+	var titles := TABS.duplicate()
+	if not Building.FIGHT_CLUB_OPEN and not entries.any(func(entry): return EventLog.CLUB in entry.tags):
+		titles.erase(EventLog.CLUB)
+	add_tabs(titles, _show_tab)
 	_show_tab("")
 
 func _show_tab(tab: String) -> void:
 	_tab = tab
 	_shown = PAGE
 	scroll.scroll_vertical = 0
-	for other in _tab_buttons:
-		for state in ["normal", "hover", "pressed"]:
-			var style := StyleBoxFlat.new()
-			style.bg_color = Color("6b5a1e") if other == tab else Color(0.17, 0.17, 0.22)
-			style.border_color = Color.WHITE if other == tab else Color(0.32, 0.32, 0.4)
-			style.set_border_width_all(3 if other == tab else 1)
-			style.set_corner_radius_all(10)
-			style.set_content_margin_all(10)
-			_tab_buttons[other].add_theme_stylebox_override(state, style)
+	open_tab(tab)
 	_fill()
 
 func _fill() -> void:
-	for child in list.get_children():
-		list.remove_child(child)
-		child.queue_free()
+	clear_list()
 	var found := _entries.filter(func(entry): return _tab == "" or _tab in entry.tags)
 	found.reverse()
 	if found.is_empty():

@@ -98,6 +98,12 @@ func _on_credits_pressed() -> void:
 	screen.close_button.pressed.connect(screen.queue_free)
 	add_child(screen)
 
+func _on_stats_pressed() -> void:
+	main_panel.hide()
+	var screen := StatsScreen.new(get_viewport_rect().size, _show_main)
+	screen.close_button.pressed.connect(screen.queue_free)
+	add_child(screen)
+
 func _on_names_pressed() -> void:
 	_show_panel(names_panel)
 

@@ -19,7 +19,7 @@ func resale(gang: Gang, type: String) -> int:
 	return floori(map._weapon_price(gang, Weapon.price(type)) * HomeRules.RESALE)
 
 func buy(gang: Gang, type: String, amount: int) -> bool:
-	if Weapon.is_forged(type) or not map._pay(gang, map._weapon_price(gang, Weapon.price(type)) * amount):
+	if Weapon.is_forged(type) or not map._pay(gang, map._weapon_price(gang, Weapon.price(type)) * amount, GameStats.WEAPONS):
 		return false
 	gang.store(type, amount)
 	return true
@@ -28,6 +28,7 @@ func sell(gang: Gang, type: String, amount: int) -> void:
 	amount = mini(amount, gang.in_stock(type))
 	gang.store(type, -amount)
 	gang.money += resale(gang, type) * amount
+	map.game_stats.earned(gang, resale(gang, type) * amount)
 
 ## Wie nu een wapen kan krijgen. Wie in een ziekenhuisbed is opgenomen, kan dat niet.
 func _reachable(gang: Gang) -> Array[GangMember]:
@@ -87,7 +88,7 @@ func affordable(gang: Gang, type: String, members: Array) -> Array[GangMember]:
 
 func hand_out(gang: Gang, type: String, members: Array) -> bool:
 	var deal := plan(gang, type, members)
-	if not deal.possible or (deal.cost > 0 and not map._pay(gang, deal.cost)):
+	if not deal.possible or (deal.cost > 0 and not map._pay(gang, deal.cost, GameStats.WEAPONS)):
 		return false
 	for m in deal.stock:
 		equip(gang, m, type)
