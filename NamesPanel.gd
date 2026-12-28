@@ -5,7 +5,11 @@ extends VBoxContainer
 
 const TINT := Color("8d5fd3")
 
-func _init() -> void:
+var _only_custom: bool
+
+## only_custom = alleen de keuze voor eigen gevechten
+func _init(only_custom := false) -> void:
+	_only_custom = only_custom
 	add_theme_constant_override("separation", 14)
 	_fill()
 
@@ -13,14 +17,16 @@ func _fill() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	_add_choices("Fights in the city", FightNames.fights, func(choice): FightNames.fights = choice)
-	var space := Control.new()
-	space.custom_minimum_size.y = 10
-	add_child(space)
-	_add_choices("Custom fights", FightNames.custom_fights, func(choice): FightNames.custom_fights = choice)
+	if not _only_custom:
+		_add_choices("Fights in the city", FightNames.fights, func(choice): FightNames.fights = choice)
+		var space := Control.new()
+		space.custom_minimum_size.y = 10
+		add_child(space)
+	_add_choices("" if _only_custom else "Custom fights", FightNames.custom_fights, func(choice): FightNames.custom_fights = choice)
 
 func _add_choices(title: String, chosen: String, choose: Callable) -> void:
-	add_child(ListScreen.make_label(title, 30))
+	if title != "":
+		add_child(ListScreen.make_label(title, 30))
 	add_child(ListScreen.make_choices(FightNames.TITLES.keys().map(func(choice):
 		return [FightNames.TITLES[choice], choice == chosen, true, func():
 			choose.call(choice)
