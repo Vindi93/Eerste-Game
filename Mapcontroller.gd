@@ -258,7 +258,7 @@ func _fit_grid_to_screen() -> void:
 		backdrop.size = screen
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(backdrop)
-	map_view = MapView.new(city_map, screen, fit.origin)
+	map_view = MapView.new(city_map, screen, fit.origin, covers)
 	map_view.tapped.connect(_on_tile_tapped)
 	map_view.tapped_water.connect(_on_water_tapped)
 	add_child(map_view)
