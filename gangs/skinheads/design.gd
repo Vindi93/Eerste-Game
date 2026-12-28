@@ -14,7 +14,7 @@ func growth() -> String:
 
 func parts() -> Array[Dictionary]:
 	return [
-		{"id": "line", "name": "Boot factory line", "cost": 500, "workers": 14},
+		{"id": "line", "name": "Boot factory line", "cost": 500, "workers": 17},
 		{"id": "foundry", "name": "Steel foundry", "cost": 250, "steel_toes": 2},
 		{"id": "flats", "name": "Tower block", "cost": 350, "tough": 10},
 		{"id": "stage", "name": "Ska stage", "cost": 250, "party": 15},

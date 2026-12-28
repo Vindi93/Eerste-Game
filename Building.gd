@@ -48,12 +48,12 @@ const RECRUIT_TURNS := [3, 2, 1]     # het jeugdhuis levert om de zoveel beurten
 const INFO := {
 	VILLA: {"name": "Home base"},   # staat alleen op de startplekken
 	PLOT: {"name": "Empty plot"},
-	GYM: {"name": "Gym", "build": 60, "costs": [100, 200]},
-	HOSPITAL: {"name": "Hospital", "build": 60, "costs": [100, 200]},
-	YOUTH_CENTER: {"name": "Youth center", "build": 80, "costs": [120, 250]},
-	CAFE: {"name": "Café", "build": 30, "income": [10, 20, 35], "costs": [50, 100]},
-	SHOP: {"name": "Shop", "build": 45, "income": [15, 30, 50], "costs": [70, 140]},
-	NIGHTCLUB: {"name": "Nightclub", "build": 110, "income": [30, 55, 90], "costs": [120, 250]},
+	GYM: {"name": "Gym", "build": 40, "costs": [60, 120]},
+	HOSPITAL: {"name": "Hospital", "build": 40, "costs": [60, 120]},
+	YOUTH_CENTER: {"name": "Youth center", "build": 90, "costs": [130, 260]},
+	CAFE: {"name": "Café", "build": 30, "income": [12, 26, 45], "costs": [50, 100]},
+	SHOP: {"name": "Shop", "build": 45, "income": [16, 33, 54], "costs": [70, 140]},
+	NIGHTCLUB: {"name": "Nightclub", "build": 80, "income": [22, 40, 62], "costs": [100, 200]},
 	FIGHT_CLUB: {"name": "Fight club", "spot": "center", "neutral": true},
 	HARBOR: {"name": "Harbor", "build": 200, "limit": 1, "waterside": true, "income": [60, 110, 180], "costs": [160, 320]},
 	CASINO: {"name": "Casino", "build": 180, "limit": 1, "income": [50, 100, 170], "costs": [150, 300]},   # gemiddeld, zie CASINO_NIGHTS

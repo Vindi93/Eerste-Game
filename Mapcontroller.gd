@@ -44,6 +44,7 @@ const AI_SORTIE_RATIO := 1.5     # zoveel sterker wil hij zijn voor hij vanuit e
 const AI_EXTRA_WORTH := {Building.GYM: 12, Building.HOSPITAL: 12, Building.YOUTH_CENTER: 20, Building.NIGHTCLUB: 5, Building.HARBOR: 8}
 const AI_FIRST_WORTH := 1.4      # de eerste gym en het eerste ziekenhuis van een bende tellen zoveel zwaarder
 const AI_BUILD_TURNS := 25       # over zoveel beurten telt de computer wat een gebouw op een lege plot opbrengt
+const AI_SAME_WORTH := 0.85      # elk gebouw dat hij al van een soort heeft, maakt het volgende voor de computer zoveel minder waard
 const AI_TASTE := 0.3           # zoveel scheelt het hoogstens per bende hoe graag ze een soort gebouw bouwt
 const AI_GUARDED_DETOUR := 3    # zoveel stappen loopt de computer liever om dan door een bewaakte tegel van een ander
 const AI_LANDMARK_BONUS := 2.0  # zoveel liever verovert de computer een haven of casino
@@ -2127,6 +2128,7 @@ func _build_worth(gang: Gang, type: String, level := 1) -> float:
 	var worth := float(Building.income(type, level, gang) + AI_EXTRA_WORTH.get(type, 0) * level)
 	if type in [Building.GYM, Building.HOSPITAL] and _owned_of(gang, type) == 0:
 		worth *= AI_FIRST_WORTH
+	worth *= pow(AI_SAME_WORTH, _owned_of(gang, type))   # anders staat de stad vol met dezelfde gebouwen
 	return worth * (1.0 + AI_TASTE * (absi(hash([city_seed, gang.type, type])) % 101 / 50.0 - 1.0))
 
 ## Bouwt een onderdeel aan een thuisbasis, zie GangDesign.parts
