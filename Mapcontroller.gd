@@ -109,6 +109,7 @@ var start_troops := 10      # troepen waarmee elke bende begint
 var villa_troops := 1       # nieuwe troepen die elke thuisbasis per beurt voor haar eigenaar maakt
 var turn_number := 0        # hoeveelste beurt van de speler dit is
 var save_id := 0            # nummer van het opgeslagen spel, 0 = nog niet opgeslagen
+var save_name := ""         # de eigen naam van dat spel, leeg = geen
 var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan?
 var autosave_failed := false   # de speler weet al dat autosave niet lukt
 var menu_button: Button
@@ -603,6 +604,7 @@ func _to_save_data() -> Dictionary:
 func _load_game(data: Dictionary) -> void:
 	# JSON kent alleen kommagetallen, daarom overal int()
 	save_id = SaveGame.id_of(data)
+	save_name = SaveGame.name_of(save_id)
 	turn_number = int(data.turn)
 	grid_width = int(data.grid_width)
 	grid_height = int(data.grid_height)
@@ -748,11 +750,12 @@ func _add_missing_heirs() -> void:
 		if not others.is_empty() and not others.any(func(m): return m.is_heir):
 			_highest(others).set_rank(GangMember.Rank.CAPO)
 
-func _save_game(id: int) -> void:
-	if SaveGame.write_save(id, _to_save_data()):
+func _save_game(id: int, title: String) -> void:
+	if SaveGame.write_save(id, _to_save_data(), title):
 		save_id = id
+		save_name = title
 		unsaved = false
-		_show_menu("Saved as Game %d." % id)
+		_show_menu("Saved as %s." % SaveGame.title(id, title))
 	else:
 		_show_menu("Saving failed.")
 
@@ -770,35 +773,94 @@ func _autosave() -> void:
 
 func _on_autosave_pressed() -> void:
 	SaveGame.set_autosave(not SaveGame.autosave_on())
-	_show_menu("Turn %d" % turn_number)
+	_show_settings()
 
 # ---------- Menu tijdens het spel ----------
 
 func _on_menu_pressed() -> void:
 	if _player_can_act():
 		_hide_move_ui()
-		_show_menu("Turn %d" % turn_number)
+		_show_menu()
 
-func _show_menu(message: String) -> void:
-	var buttons := []
-	if save_id > 0:
-		buttons.append(["Save to Game %d" % save_id, func(): _save_game(save_id)])
-		buttons.append(["Save as new game", func(): _save_game(SaveGame.next_id())])
-	else:
-		buttons.append(["Save game", func(): _save_game(SaveGame.next_id())])
-	buttons.append([SaveGame.autosave_text(), _on_autosave_pressed])
-	buttons.append(["Gangs in this city", _show_gangs])
-	buttons.append(["Sound", _show_sound])
-	buttons.append(["Names in fights", _show_names])
-	buttons.append(["Main menu", _on_quit_pressed])
-	buttons.append(["Keep playing", _hide_menu])
-	_show_menu_panel(message, buttons)
+func _show_menu(message := "Turn %d" % turn_number) -> void:
+	_show_menu_panel(message, [
+		["Save", _show_save],
+		["Gangs in this city", _show_gangs],
+		["Settings", _show_settings],
+		["Main menu", _on_quit_pressed],
+		["Keep playing", _hide_menu],
+	])
+
+func _show_settings() -> void:
+	_show_menu_panel("Settings", [
+		["Sound", _show_sound],
+		["Names in fights", _show_names],
+		[SaveGame.autosave_text(), _on_autosave_pressed],
+		["Back", _show_menu],
+	])
 
 func _show_sound() -> void:
-	_show_menu_panel("Sound", [["Back", func(): _show_menu("Turn %d" % turn_number)]], SoundPanel.new())
+	_show_menu_panel("Sound", [["Back", _show_settings]], SoundPanel.new())
 
 func _show_names() -> void:
-	_show_menu_panel("Names in fights", [["Back", func(): _show_menu("Turn %d" % turn_number)]], NamesPanel.new())
+	_show_menu_panel("Names in fights", [["Back", _show_settings]], NamesPanel.new())
+
+func _show_save() -> void:
+	var buttons := []
+	if save_id > 0:
+		buttons.append(["Save to %s" % SaveGame.title(save_id, save_name), _save_game.bind(save_id, save_name)])
+	if not _other_saves().is_empty():
+		buttons.append(["Save to another game" if save_id > 0 else "Save to an existing game", _show_save_to])
+	buttons.append(["Save as new game", func():
+		var id := SaveGame.next_id()
+		_ask_name("Name your new save", id, "", "Save", func(title): _save_game(id, title))])
+	if save_id > 0:
+		buttons.append(["Change name", func(): _ask_name("Change name", save_id, save_name, "OK", _rename_save)])
+	buttons.append(["Back", _show_menu])
+	_show_menu_panel("Save", buttons)
+
+## De eigen opgeslagen spellen, behalve het spel waar je nu in zit
+func _other_saves() -> Array[Dictionary]:
+	return SaveGame.list_saves().filter(func(data): return not data.is_autosave and int(data.id) != save_id)
+
+## Lijst met opgeslagen spellen om er een te overschrijven
+func _show_save_to() -> void:
+	_hide_menu()
+	var screen := ListScreen.new("Save to", Figure.GOLD, get_viewport_rect().size, _show_save)
+	screen.close_button.text = "Back"
+	for data in _other_saves():
+		var box := screen.add_box(SaveGame.title_of(data))
+		box.add_child(ListScreen.make_text("Turn %d, as %s\n%s" % [int(data.turn), data.gangs[0].name, data.saved_text], 22, Color(0.7, 0.7, 0.76)))
+		box.add_child(ListScreen.make_button("Save here", _ask_overwrite.bind(data)))
+	_open_list(screen)
+
+func _ask_overwrite(data: Dictionary) -> void:
+	_show_menu_panel("Overwrite %s?\nThe game saved there, at turn %d, will be lost." % [SaveGame.title_of(data), int(data.turn)], [
+		["Overwrite", _save_game.bind(int(data.id), str(data.get("name", "")))],
+		["Back", _show_save_to],
+	])
+
+## Vraagt om een naam en geeft die aan action. Zonder naam heet het spel naar zijn nummer.
+func _ask_name(message: String, id: int, old_name: String, button: String, action: Callable) -> void:
+	var field := LineEdit.new()
+	field.text = old_name
+	field.placeholder_text = SaveGame.title(id, "")
+	field.max_length = SaveGame.MAX_NAME
+	field.custom_minimum_size = Vector2(0, 80)
+	field.add_theme_font_size_override("font_size", 30)
+	var confirm := func(): action.call(field.text.strip_edges())
+	field.text_submitted.connect(func(_text): confirm.call())
+	_show_menu_panel(message, [[button, confirm], ["Back", _show_save]], field)
+	menu_ui.get_child(0).anchor_bottom = 0.5   # in de bovenste helft, want onderin komt het toetsenbord van de telefoon
+	field.edit()
+	field.caret_column = old_name.length()
+
+func _rename_save(title: String) -> void:
+	if not SaveGame.rename(save_id, title):
+		_show_menu("Changing the name failed.")
+		return
+	save_name = title
+	_show_menu("This game is now called %s." % SaveGame.title(save_id, title))
 
 func _show_gangs() -> void:
 	_hide_menu()
@@ -864,7 +926,7 @@ func _on_quit_pressed() -> void:
 		return
 	_show_menu_panel("You have unsaved progress. Quit anyway?", [
 		["Quit without saving", _go_to_main_menu],
-		["Back", func(): _show_menu("Turn %d" % turn_number)],
+		["Back", _show_menu],
 	])
 
 func _go_to_main_menu() -> void:
@@ -922,6 +984,7 @@ func _show_menu_panel(message: String, buttons: Array, content: Control = null) 
 		var button := Button.new()
 		button.text = entry[0]
 		button.custom_minimum_size = Vector2(0, 90)
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS   # een eigen naam kan lang zijn
 		button.add_theme_font_size_override("font_size", 28)
 		button.disabled = entry.size() > 2 and not entry[2]
 		button.pressed.connect(entry[1])
