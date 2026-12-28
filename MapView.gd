@@ -10,6 +10,7 @@ signal zoomed   # ook als je alleen schuift
 
 const MAX_ZOOM := 3.0          # zoveel kun je altijd inzoomen, en op een grote kaart tot een blok MAX_BLOCK is
 const BUTTON_STEP := 1.6       # zoveel zoomt een tik op een knop
+const FAR_STEP := 1.3          # zoveel kleiner is de stad minstens als je helemaal uitzoomt
 const BUTTON_TIME := 0.2
 const EASY_BLOCK := 64.0       # een blok van deze grootte raak je makkelijk met een vinger
 const SMALL_BLOCK := 44.0      # zijn de blokken kleiner dan dit, dan begint de kaart ingezoomd
@@ -18,6 +19,9 @@ const DRAG_START := 14.0   # zover mag je vinger verschuiven voordat tikken slep
 const MIN_BLOCK := 24.0
 const MAX_BLOCK := 160.0
 const COAST := 0.5         # zoveel blokken blijven er samen aan twee kanten vrij voor de kust
+const FAR_COAST := 3.0     # hetzelfde als je helemaal uitzoomt, dan ligt er rondom water
+const FAR_GAP := 12.0      # en zoveel water blijft er dan tussen de stad en de knoppen
+const FAR_MIN_BLOCK := 8.0
 const FIT_STEPS := 10      # op zoveel plekken naast en onder elkaar past best_fit de stad
 const MOUSE := -1          # de muis telt als een extra vinger met dit nummer
 
@@ -25,14 +29,17 @@ var zoom := 1.0
 var city_map: CityMap
 var _tile := 0.0                # grootte van een blok zonder zoom
 var _sea := Rect2()             # wat er zonder zoom te zien is, verder kun je niet schuiven
+var _far_zoom := 1.0            # verder kun je niet uitzoomen, dan ligt de hele stad in het water
+var _far_center := Vector2.ZERO # het midden van het venster als je helemaal uitgezoomd bent
 var _center := Vector2.ZERO     # het punt in het midden van het venster, op de kaart zonder zoom
 var _fingers: Dictionary = {}   # nummer -> plek in het venster
 var _pressed_at := Vector2.ZERO
 var _is_tap := false
 var _zooming: Tween             # loopt na een tik op een zoomknop
 
-## Zonder zoom staat de linkerbovenhoek van de stad op origin in dit venster
-func _init(map: CityMap, window: Vector2, origin: Vector2) -> void:
+## Zonder zoom staat de linkerbovenhoek van de stad op origin in dit venster. Op de vakken in covers
+## liggen knoppen, daar komt de stad niet achter als je helemaal uitzoomt.
+func _init(map: CityMap, window: Vector2, origin: Vector2, covers: Array[Rect2]) -> void:
 	size = window
 	clip_contents = true
 	city_map = map
@@ -40,20 +47,23 @@ func _init(map: CityMap, window: Vector2, origin: Vector2) -> void:
 	_tile = map.tile_size
 	_sea = Rect2(-origin, size)
 	_center = _sea.get_center()
-	map.sea = _sea
+	var far := far_fit(map, window, covers)
+	_far_zoom = far.block / _tile
+	_far_center = (size / 2 - far.origin) / _far_zoom
+	map.sea = _sea.merge(Rect2(_far_center - size / 2 / _far_zoom, size / _far_zoom))
 	add_child(map)
 	_place_map()
 
 ## Zoekt de grootste blokken waarmee de hele stad in het venster past zonder dat er een blok achter een
 ## van deze vakken ligt. Water mag er wel achter liggen. Geeft de grootte en de linkerbovenhoek terug.
-static func best_fit(columns: int, rows: int, tiles: Array, window: Vector2, covers: Array[Rect2]) -> Dictionary:
+static func best_fit(columns: int, rows: int, tiles: Array, window: Vector2, covers: Array[Rect2], coast := COAST, smallest := MIN_BLOCK, biggest := MAX_BLOCK) -> Dictionary:
 	var land := {}
 	for pos in tiles:
 		land[pos] = true
-	var block := minf(MAX_BLOCK, minf(window.x / (columns + COAST), window.y / (rows + COAST)))
-	while block > MIN_BLOCK:
+	var block := minf(biggest, minf(window.x / (columns + coast), window.y / (rows + coast)))
+	while block > smallest:
 		var room := window - Vector2(columns, rows) * block
-		var edge := Vector2.ONE * block * COAST / 2
+		var edge := Vector2.ONE * block * coast / 2
 		var best := Vector2.INF
 		for x in range(FIT_STEPS + 1):
 			for y in range(FIT_STEPS + 1):
@@ -64,7 +74,15 @@ static func best_fit(columns: int, rows: int, tiles: Array, window: Vector2, cov
 		if best != Vector2.INF:
 			return {"block": floorf(block), "origin": best}
 		block *= 0.97
-	return {"block": MIN_BLOCK, "origin": (window - Vector2(columns, rows) * MIN_BLOCK) / 2}
+	return {"block": smallest, "origin": (window - Vector2(columns, rows) * smallest) / 2}
+
+## Hetzelfde voor helemaal uitgezoomd: een stap verder weg, met rondom water
+static func far_fit(map: CityMap, window: Vector2, covers: Array[Rect2]) -> Dictionary:
+	var wide: Array[Rect2] = []
+	for cover in covers:
+		wide.append(cover.grow(FAR_GAP))
+	var city := Vector2i((map.size / map.tile_size).round())
+	return best_fit(city.x, city.y, map.cells(), window, wide, FAR_COAST, FAR_MIN_BLOCK, map.tile_size / FAR_STEP)
 
 static func _is_uncovered(land: Dictionary, block: float, origin: Vector2, covers: Array[Rect2]) -> bool:
 	for cover in covers:
@@ -90,13 +108,19 @@ func zoom_step(zoom_in: bool, around := Vector2.INF) -> void:
 	var place := size / 2
 	if around != Vector2.INF and Rect2(Vector2.ZERO, size).has_point(point_of(around)):
 		place = point_of(around)
-	var goal := clampf(zoom * (BUTTON_STEP if zoom_in else 1 / BUTTON_STEP), 1.0, _max_zoom())
+	# De knoppen stoppen altijd eerst bij de stand zonder zoom. Daaronder is er alleen nog helemaal
+	# uitgezoomd. Ben je er al bijna, dan telt dat als die stand, anders lijkt een tik niets te doen.
+	var goal := minf(zoom * BUTTON_STEP, _max_zoom()) if zoom_in else maxf(zoom / BUTTON_STEP, 1.0)
+	if zoom_in and zoom < 0.95:
+		goal = 1.0
+	elif not zoom_in and zoom < 1.1:
+		goal = _far_zoom
 	_zooming = create_tween()
 	_zooming.tween_method(func(value: float): _zoom_at(place, place, value / zoom), zoom, goal, BUTTON_TIME).set_trans(Tween.TRANS_SINE)
 	_zooming.tween_callback(_sharpen)
 
 func can_zoom(zoom_in: bool) -> bool:
-	return zoom < _max_zoom() - 0.01 if zoom_in else zoom > 1.01
+	return zoom < _max_zoom() - 0.01 if zoom_in else zoom > _far_zoom * 1.01
 
 ## Zet deze plek (in blokken) in het midden, met blokken die groot genoeg zijn om aan te tikken. Doet
 ## niets als ze dat al zijn terwijl de hele stad in beeld is.
@@ -194,11 +218,15 @@ func _grip() -> Dictionary:
 ## Zoomt, en zet het punt van de kaart dat op from stond op to
 func _zoom_at(from: Vector2, to: Vector2, factor: float) -> void:
 	var point := _center + (from - size / 2) / zoom
-	zoom = clampf(zoom * factor, 1.0, _max_zoom())
+	zoom = clampf(zoom * factor, _far_zoom, _max_zoom())
 	_center = point - (to - size / 2) / zoom
-	# Niet voorbij het water. Zo kun je elk blok onder de knoppen vandaan schuiven.
-	var half := size / 2 / zoom
-	_center = _center.clamp(_sea.position + half, _sea.end - half)
+	if zoom < 1.0:
+		# De hele stad is in beeld, dus er valt niets te schuiven
+		_center = _sea.get_center().lerp(_far_center, inverse_lerp(1.0, 1 / _far_zoom, 1 / zoom))
+	else:
+		# Niet voorbij het water. Zo kun je elk blok onder de knoppen vandaan schuiven.
+		var half := size / 2 / zoom
+		_center = _center.clamp(_sea.position + half, _sea.end - half)
 	_place_map()
 	zoomed.emit()
 

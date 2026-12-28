@@ -110,6 +110,9 @@ func is_on_sign(pos: Vector2i, spot: Vector2) -> bool:
 func has_block(pos: Vector2i) -> bool:
 	return _blocks.has(pos)
 
+func cells() -> Array:
+	return _blocks.keys()
+
 ## Tekent dezelfde kaart met blokken van een andere grootte
 func resize_blocks(block_size: float) -> void:
 	var factor := block_size / tile_size
