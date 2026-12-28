@@ -170,7 +170,9 @@ func _perform(event: int, values: Array) -> void:
 		Event.PUNCH: unit.show_punch()
 		Event.DODGE: unit.show_dodge()
 		Event.STUMBLE: unit.show_stumble()
-		Event.HEALTH: unit.show_health(values[1])
+		Event.HEALTH: unit.show_health(values[1], values[2] if values.size() > 2 else "")
+		Event.MOVE: unit.show_anim(values[1], values[2])
+		Event.DOWN: unit.show_down(values[1], values[2])
 		Event.BLEED: unit.show_blood(values[1], values[2])
 		Event.GROW:
 			unit.member.level = values[1]

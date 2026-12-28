@@ -3,13 +3,21 @@ extends Node2D
 
 ## Een personage in een gevecht. De positie is het midden van het figuurtje.
 
-const ATTACK_RANGE := 62.0
-const PERSONAL_SPACE := 50.0   # binnen deze afstand duwen eenheden elkaar opzij
+const ATTACK_RANGE := 76.0
+const PERSONAL_SPACE := 60.0   # binnen deze afstand duwen eenheden elkaar opzij
 const HEIGHT_FACTOR := 0.62     # figuurtjes zijn hoger dan breed, dus boven elkaar is meer ruimte nodig
 const PUSH_SPEED := 200.0
 const KNOCK_BRAKE := 600.0      # zo snel stopt iemand weer na een duw
 const CIRCLE_SPEED := 2.5        # draaien om de vijand, per punt agility
 const BAR_WIDTH := 44.0
+# Vechtstijlen, zie FightStyle en FightMove
+const BESIDE := 52.0              # wie gaat slaan, staat het liefst zo ver naast zijn vijand...
+const BESIDE_NEAR := 34.0         # ...en niet dichterbij dan dit...
+const SAME_LINE := 9.0            # ...of zoveel hoger of lager
+const LINE_UP_TIME := 0.9         # maar zo lang zoekt hij daar hoogstens naar
+const ARMED_MOVE_CHANCE := 0.35   # met een wapen in de hand is soms toch een trap of kopstoot
+const MOVE_PAUSE := 0.45          # deel van de gewone pauze na een beweging, want die duurt zelf ook even
+const TOO_BIG := 1.3              # wie zoveel groter is, is niet op te tillen
 const LOW_LEVEL := Color.WHITE
 const LEVEL_COLORS := {3: Color("ffe23d"), 5: Color("ff8a1f"), 7: Color("ff4a3d")}   # vanaf dit level
 const DON_SCALE := 1.4
@@ -97,6 +105,10 @@ var backup := 0                   # hoeveel vrienden er vlak bij hem staan
 var height := 0.0                 # hoeveel hoger (of lager) dan de gewone vloer hij nu staat, op het scherm
 var inside := true                # nog buiten voor de deur of buiten beeld doet iemand niet mee
 
+var style := ""                    # zie FightStyle, leeg = geen
+var move: FightMove = null        # de beweging waar hij mee bezig is
+var held_by: Unit = null          # wie hem vastheeft en bepaalt waar hij is
+
 var in_bed := false               # een patiënt die nog ligt, zie Battle.PATIENT_FIGHTS_FROM
 
 var _bedside := Vector2.ZERO      # de plek op de vloer naast zijn bed
@@ -117,6 +129,9 @@ var _rage := 0                    # trap van de rage, 0 = geen
 var _rage_left := 0.0
 var _has_feared_death := false
 var _flame := RageFlame.new()
+var _down_left := 0.0              # zo lang ligt hij nog op de grond
+var _line_up_time := 0.0
+var _last_move := ""
 var _held: Prop = null            # voorwerp in de hand
 var _will_throw := false          # gooit hij het, of slaat hij ermee
 var _wanted: Prop = null          # voorwerp waar deze eenheid naartoe loopt
@@ -151,6 +166,9 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	gang = g
 	battle = in_battle
 	figure.show_member(member, gang.color, gang.type)
+	style = FightStyle.of(member, gang.type)
+	if not battle.skipped:
+		figure.fight_with(style)
 	figure.animated = not battle.skipped
 	figure.frame_time = battle.figure_frame_time()
 	figure.guard = true
@@ -182,6 +200,9 @@ func step(delta: float) -> void:
 		return
 	if in_bed and _too_weak:
 		return
+	if held_by != null or _down_left > 0 or move != null:
+		_step_move(delta)
+		return
 	if _surprise > 0:
 		if battle.alarm:
 			_surprise -= delta
@@ -207,14 +228,14 @@ func step(delta: float) -> void:
 		_think()
 		_think_wait = THINK_TIME
 
-	var move := Vector2.ZERO
+	var way := Vector2.ZERO
 	if target:
 		figure.look_towards(target.position.x - position.x)
-		move = _choose_move(delta)
-	figure.walking = move.length() > _walk_speed() * 0.5
+		way = _choose_move(delta)
+	figure.walking = way.length() > _walk_speed() * 0.5
 	if _fall_back_left > 0:
-		figure.look_towards(move.x)
-	position = battle.step(position, position + (move + _push() + _knock) * delta)
+		figure.look_towards(way.x)
+	position = battle.step(position, position + (way + _push() + _knock) * delta)
 	_knock = _knock.move_toward(Vector2.ZERO, KNOCK_BRAKE * delta)
 	follow_ground(delta)
 	if battle.room:
@@ -590,11 +611,21 @@ func _choose_move(delta: float) -> Vector2:
 		return (_way_back() - to_target.normalized() * 0.6).normalized() * _walk_speed()
 	if in_range:
 		_chase_time = 0
+		if style != "" and not target.in_bed:
+			if target.held_by != null or target.lies_down():
+				return Vector2.ZERO   # even wachten tot hij weer staat
+			var beside := _line_up(to_target, delta)
+			if beside != Vector2.ZERO:
+				return beside
 		if attack_cooldown <= 0:
-			_attack(target)
-			attack_cooldown = _attack_pause()
+			_line_up_time = 0
+			_start_attack(target)
+			if move != null:
+				return Vector2.ZERO
 		if _is_careful():
 			return _make_room(delta) if _escape_goal != Vector2.INF else _step_around(to_target)
+		if style != "":
+			return Vector2.ZERO
 		# Tussen twee klappen om de vijand heen draaien
 		return to_target.normalized().orthogonal() * _circle * member.agility * CIRCLE_SPEED
 	_chase_time += delta
@@ -612,6 +643,33 @@ func _choose_move(delta: float) -> Vector2:
 	if flank != Vector2.INF and _distance_to(target) > FLANK_UNTIL * scale.x:
 		return _walk_to(flank)
 	return _walk_to(target._reach_spot())
+
+## Eerst naast de vijand gaan staan, dan is de beweging goed te zien. Geeft ZERO als hij goed staat.
+func _line_up(to_target: Vector2, delta: float) -> Vector2:
+	if absf(to_target.y) <= SAME_LINE * scale.y and absf(to_target.x) >= BESIDE_NEAR * scale.x:
+		return Vector2.ZERO
+	_line_up_time += delta
+	if _line_up_time > LINE_UP_TIME:
+		return Vector2.ZERO
+	var side := signf(-to_target.x) if absf(to_target.x) > 3 else 1.0 if number > target.number else -1.0
+	if _is_taken(side):
+		side = -side
+		if _is_taken(side):
+			return Vector2.ZERO   # aan beide kanten staat al een vriend, dan maar van hier
+	var way := to_target + Vector2(side * BESIDE * scale.x, 0)
+	if way.length() < 5 or not battle.can_walk(feet(), feet() + way):
+		_line_up_time = LINE_UP_TIME
+		return Vector2.ZERO
+	return way.normalized() * _walk_speed()
+
+## Of er al een vriend aan deze kant van de vijand staat, dichterbij dan hij
+func _is_taken(side: float) -> bool:
+	var spot := target.position + Vector2(side * BESIDE * scale.x, 0)
+	for u in _near:
+		if is_instance_valid(u) and u.is_alive and u.gang == gang and u.target == target \
+				and u.position.distance_to(spot) < minf(position.distance_to(spot), BESIDE_NEAR * scale.x):
+			return true
+	return false
 
 ## De kant op waar het veilig is. Buiten gaat een aanvaller terug naar waar hij vandaan kwam.
 func _way_back() -> Vector2:
@@ -700,10 +758,14 @@ func _push() -> Vector2:
 # Een gemiddeld personage (alles 10) doet ongeveer 15 schade per seconde
 
 func _walk_speed() -> float:
-	return (100.0 + member.speed * 6.0) * (1.0 + _rage_bonus(RAGE_SPEED))
+	return (100.0 + member.speed * 6.0) * _style_value("walk") * (1.0 + _rage_bonus(RAGE_SPEED))
 
 func _attack_pause() -> float:
 	return clampf(1.4 - member.hit_speed * 0.04, 0.4, 1.4) / (1.0 + _rage_bonus(RAGE_SPEED))
+
+## Een waarde uit FightStyle.INFO die ergens mee vermenigvuldigd wordt
+func _style_value(value: String) -> float:
+	return FightStyle.INFO[style][value] if style != "" else 1.0
 
 ## Kracht van een klap, met het voorwerp in de hand of anders het eigen wapen
 func _power() -> int:
@@ -714,8 +776,8 @@ func _power() -> int:
 func _is_swinging() -> bool:
 	return _held != null and not _will_throw
 
-func _roll_damage(enemy: Unit, power: int) -> int:
-	var hit := power * randf_range(1.7, 2.7) * _damage_dealt(enemy)
+func _roll_damage(enemy: Unit, power: int, factor: float) -> int:
+	var hit := power * randf_range(1.7, 2.7) * factor * _damage_dealt(enemy)
 	return maxi(1, roundi(hit / (1.0 + enemy._defense() * 0.05) * enemy._damage_taken()))
 
 ## Tatoeages tellen mee, die krijgt iemand voor zijn kills
@@ -750,7 +812,7 @@ func _damage_dealt(enemy: Unit) -> float:
 
 ## Welk deel van een klap nu bij deze eenheid aankomt
 func _damage_taken() -> float:
-	var factor := battle.damage_factor(gang)
+	var factor := battle.damage_factor(gang) * _style_value("taken")
 	if member.is_don:
 		factor *= 1.0 - battle.perk(gang, "don_cover")
 	if member.has_perk(Perk.RECKLESS):
@@ -762,6 +824,75 @@ func _damage_taken() -> float:
 	elif battle.waits_for_others(gang):
 		factor *= RUSH_TAKEN
 	return factor
+
+## Een beweging van zijn vechtstijl, of een klap met zijn wapen
+func _start_attack(enemy: Unit) -> void:
+	var next := _choose_style_move(enemy)
+	if next == "":
+		_attack(enemy)
+		attack_cooldown = _attack_pause()
+		return
+	_last_move = next
+	figure.walking = false
+	var wait := _attack_pause() * MOVE_PAUSE * _style_value("pause")
+	# Hoe langer een beweging duurt, hoe harder die aankomt. Zo maakt het niet uit welke hij kiest.
+	var hits: int = FightStyle.move(next).hits.size()
+	move = FightMove.new(next, self, enemy, wait, (FightStyle.length(next) + wait) / hits / _attack_pause())
+
+func _choose_style_move(enemy: Unit) -> String:
+	if style == "" or enemy.in_bed:
+		return ""
+	var armed := figure.is_armed()
+	if armed and randf() > ARMED_MOVE_CHANCE:
+		return ""
+	var can: Array = FightStyle.INFO[style]["armed" if armed else "moves"].filter(func(id):
+		return enemy.can_be_grabbed(self) or not FightMove.grabs_at_once(id))
+	if can.size() > 1:
+		can.erase(_last_move)   # niet twee keer hetzelfde
+	return can.pick_random() if not can.is_empty() else ""
+
+## Terwijl hij een beweging maakt, vastgehouden wordt of op de grond ligt
+func _step_move(delta: float) -> void:
+	figure.walking = false
+	if held_by != null:
+		return   # wie hem vastheeft, beweegt hem
+	if _down_left > 0:
+		_down_left -= delta
+		position = battle.step(position, position + _knock * delta)
+		_knock = _knock.move_toward(Vector2.ZERO, KNOCK_BRAKE * delta)
+	else:
+		move.step(delta)
+	follow_ground(delta)
+
+## Een klap uit een beweging komt aan. zone is waar, zie FightStyle.move().
+func strike_with_move(enemy: Unit, damage: float, push: float, zone: String) -> void:
+	_strike(enemy, _power(), position, "", damage * _style_value("damage"), push, zone)
+
+func end_move() -> void:
+	attack_cooldown = move.pause
+	move = null
+	if is_alive:
+		show_anim("", figure.facing)
+
+func lies_down() -> bool:
+	return _down_left > 0
+
+## Of iemand hem kan optillen of omver kan slaan
+func can_be_grabbed(by: Unit) -> bool:
+	return is_alive and inside and not in_bed and style != "" and move == null and held_by == null and not lies_down() \
+			and not member.has_perk(Perk.GIANT) and figure.scale.x < by.figure.scale.x * TOO_BIG
+
+## Ligt even op de grond
+func knock_down(time: float, was_lying := false) -> void:
+	_down_left = time
+	show_down(time, was_lying)
+	if not was_lying:
+		battle.play_sound("fall")
+
+func let_go() -> void:
+	held_by = null
+	if is_alive:
+		knock_down(FightMove.GET_UP_TIME, true)
 
 func _attack(enemy: Unit) -> void:
 	show_punch()
@@ -793,13 +924,14 @@ func _wear_out_held(enemy: Unit) -> void:
 		battle.drop_near(left, enemy.feet())
 
 ## tool is waarmee, zie Battle.kill_tools
-func _strike(enemy: Unit, power: int, from: Vector2, tool: String) -> void:
-	var damage := _roll_damage(enemy, power)
+## De laatste drie zijn voor een beweging van een vechtstijl: hoeveel de klap telt, hoe ver hij duwt en waar hij raakt
+func _strike(enemy: Unit, power: int, from: Vector2, tool: String, factor := 1.0, push := 1.0, zone := "") -> void:
+	var damage := _roll_damage(enemy, power, factor)
 	_has_hit = true
 	enemy.bleed(from, damage)
-	battle.count_damage(member, enemy.member, enemy.take_damage(damage))
+	battle.count_damage(member, enemy.member, enemy.take_damage(damage, zone))
 	if enemy.is_alive:
-		enemy.knock_back(from, power)
+		enemy.knock_back(from, power * push)
 		battle.play_sound("grunt", enemy.voice_pitch())
 	else:
 		battle.killers[enemy.member] = member
@@ -905,14 +1037,16 @@ func _draw_level() -> void:
 	hp_bar.draw_string(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
 
 ## Geeft terug hoeveel levenspunten het echt kostte
-func take_damage(amount: int) -> int:
+func take_damage(amount: int, zone := "") -> int:
 	var health := maxi(battle.limit_of(member), member.health - amount)
 	var lost := member.health - health
 	if _surprise > 0:   # wie geraakt wordt, is meteen wakker
 		_surprise = 0
 		figure.guard = true
-	show_health(health)
+	show_health(health, zone)
 	if not is_alive:
+		if move != null:
+			move.finish()
 		_set_target(null)
 		_set_wanted(null)
 		if _held != null:
@@ -952,7 +1086,8 @@ func _wants_to_fall_back() -> bool:
 
 ## Of een klap mist. In bed kan niemand opzij.
 func dodges() -> bool:
-	return not in_bed and randf() < member.dodge_chance() + battle.perk(gang, "luck")
+	var extra: float = FightStyle.INFO[style].dodge if style != "" else 0.0
+	return not in_bed and randf() < member.dodge_chance() + battle.perk(gang, "luck") + extra
 
 func dodge(from: Vector2) -> void:
 	show_dodge()
@@ -963,7 +1098,7 @@ func bleed(from: Vector2, damage: int) -> void:
 	show_blood((position - from).normalized(), float(damage) / member.max_health)
 
 ## Een harde klap duwt iemand een stukje weg
-func knock_back(from: Vector2, power: int) -> void:
+func knock_back(from: Vector2, power: float) -> void:
 	if not member.has_perk(Perk.GIANT):
 		_knock += (position - from).normalized() * power * 7 * scale.x
 
@@ -990,6 +1125,9 @@ func _fall_down() -> void:
 func celebrate() -> void:
 	if in_bed:
 		return
+	move = null
+	held_by = null
+	_down_left = 0
 	figure.modulate = Color.WHITE
 	_calm_down()
 	figure.cheer()
@@ -1007,17 +1145,27 @@ func show_dodge() -> void:
 	figure.dodge()
 	Sound.play("swing")
 
+## Een beweging uit FightStyle, met zijn gezicht naar links (-1) of rechts (1). "" breekt hem af.
+func show_anim(anim: String, side: float) -> void:
+	battle.note(BattleRecording.Event.MOVE, [number, anim, side])
+	figure.look_towards(side * 100)
+	figure.play(anim)
+
+func show_down(time: float, was_lying: bool) -> void:
+	battle.note(BattleRecording.Event.DOWN, [number, time, was_lying])
+	figure.lie_down(time, was_lying)
+
 func show_stumble() -> void:
 	battle.note(BattleRecording.Event.STUMBLE, [number])
 	figure.take_hit()
 
-## Er kwam een klap aan, dit is wat er over is
-func show_health(health: int) -> void:
-	battle.note(BattleRecording.Event.HEALTH, [number, health])
+## Er kwam een klap aan, dit is wat er over is. zone is waar hij raakte, als het van een vechtstijl was.
+func show_health(health: int, zone := "") -> void:
+	battle.note(BattleRecording.Event.HEALTH, [number, health, zone])
 	member.health = health
 	_update_hp()
 	if is_alive:
-		figure.take_hit()
+		figure.take_hit(zone)
 	else:
 		_fall_down()
 

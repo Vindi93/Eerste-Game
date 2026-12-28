@@ -6,10 +6,11 @@ extends RefCounted
 ## Een wapen met forged is niet te koop, dat maakt een smederij, zie HomeRules.
 ## De namen links worden ook in opgeslagen spellen gebruikt, dus die niet meer veranderen.
 
+const KNUCKLES := "knuckles"
 const KATANA := "katana"
 
 const INFO := {
-	"knuckles": {"name": "Brass knuckles", "short": "Knuckles", "price": 15, "strength": 3, "speed": 0},
+	KNUCKLES: {"name": "Brass knuckles", "short": "Knuckles", "price": 15, "strength": 3, "speed": 0},
 	"knife": {"name": "Knife", "price": 30, "strength": 3, "speed": 5},
 	"bat": {"name": "Baseball bat", "short": "Bat", "price": 45, "strength": 8, "speed": 0},
 	"machete": {"name": "Machete", "price": 75, "strength": 9, "speed": 4},

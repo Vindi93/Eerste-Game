@@ -75,6 +75,8 @@ const DODGE_TIME := 0.35
 const FALL_TIME := 0.4
 const GRITTY_HITS := ["punch", "hook", "kick"]   # klappen zonder slagwapen
 const WALK_FRAMES := 6
+const GET_UP_TIME := 0.6
+const HIT_ZONES := {"mid": "r_body", "low": "r_leg"}   # waar een klap van een vechtstijl raakt, het hoofd is gewoon "hit"
 
 var animated := false: set = _set_animated
 var frame_time := 1.0 / 24   # tijd tussen twee tekeningen, langer kost minder rekenkracht
@@ -114,6 +116,15 @@ var _dodge_time := INF
 var _fall_time := INF
 var _cheering := false
 
+# Vechtstijl, zie FightStyle. Leeg = geen, bijvoorbeeld op een portret.
+var style := ""
+var _anim := ""                 # de beweging die nu te zien is
+var _anim_time := 0.0
+var _anim_holds := false        # blijft op het laatste beeld staan
+var _hit_zone := ""
+var _down_time := INF           # ligt even op de grond
+var _down_total := 0.0
+
 var _walk: float
 var _punch: float
 var _hit: float
@@ -149,8 +160,10 @@ func punch() -> void:
 	if _gritty:
 		_attack = "swing" if _swings() else GRITTY_HITS.pick_random()
 
-func take_hit() -> void:
+## zone is waar een beweging van een vechtstijl raakt, zie FightStyle.move()
+func take_hit(zone := "") -> void:
 	_hit_time = 0.0
+	_hit_zone = zone
 
 ## Leunt naar achteren, de klap gaat ernaast
 func dodge() -> void:
@@ -158,15 +171,45 @@ func dodge() -> void:
 
 func fall() -> void:
 	_hit_time = 0.0
+	if _anim not in FightStyle.LYING:   # wie net tegen de grond gegooid wordt, valt al
+		_anim = ""
+	if is_finite(_down_time):   # lag al
+		_fall_time = FALL_TIME
+		return
 	_fall_time = 0.0
 
 ## Waar het midden van iemand die gevallen is op de grond ligt, vanaf de voeten
 func fallen_middle() -> Vector2:
+	if _gritty and _anim != "":
+		return Vector2(_facing * _gritty.style_middle(FightStyle.frame(_anim, INF)) * scale.x, 2)
 	if _gritty:
 		return Vector2(_facing * _gritty.lying_middle() * scale.x, 2)
 	return Vector2(-_facing * 28 * scale.x, 5)
 
+## Maakt dit figuurtje klaar om met deze stijl te vechten, zie FightStyle.of()
+func fight_with(new_style: String) -> void:
+	style = new_style
+	if _gritty and style != "":
+		_gritty.prepare_fight(style)
+
+## Laat een beweging van een vechtstijl zien, "" breekt hem af. In de klassieke stijl zijn dat gewone klappen.
+func play(anim: String) -> void:
+	_anim = anim
+	_anim_time = 0.0
+	_anim_holds = anim in FightStyle.LYING
+	_down_time = INF
+	if _anim_holds and _gritty == null:
+		_down_time = 0.0
+		_down_total = INF
+
+## Gaat zolang op de grond liggen en staat dan weer op. was_lying: hij ligt er al.
+func lie_down(time: float, was_lying := false) -> void:
+	_anim = ""
+	_down_time = FALL_TIME if was_lying else 0.0
+	_down_total = time + _down_time
+
 func cheer(on := true) -> void:
+	play("")
 	_cheering = on
 	walking = false
 
@@ -176,6 +219,17 @@ func _process(delta: float) -> void:
 	_hit_time += delta
 	_dodge_time += delta
 	_fall_time += delta
+	_down_time += delta
+	if _anim != "":
+		_anim_time += delta
+		if _gritty == null and not _anim_holds:
+			for hit in FightStyle.move(_anim).hits:
+				if _anim_time >= hit and _anim_time - delta < hit:
+					_punch_time = 0.0
+		if not _anim_holds and _anim_time >= FightStyle.length(_anim):
+			_anim = ""
+	if _down_time > _down_total:
+		_down_time = INF
 	if walking:
 		_step += delta * (7.0 + _member.speed * 0.4)
 	_guard_amount = move_toward(_guard_amount, 1.0 if guard and not _cheering else 0.0, delta * 6)
@@ -299,6 +353,8 @@ func _draw() -> void:
 	_hit = _pulse(_hit_time, HIT_TIME)
 	_dodge = _pulse(_dodge_time, DODGE_TIME)
 	_fall = pow(clampf(_fall_time / FALL_TIME, 0, 1), 2) if is_finite(_fall_time) else 0.0
+	if is_finite(_down_time):
+		_fall = maxf(_fall, pow(clampf(minf(_down_time / FALL_TIME, (_down_total - _down_time) / GET_UP_TIME), 0, 1), 2))
 	if in_bed:
 		_draw_body(_on_bed(DRAW_SCALE))
 		_draw_blanket()
@@ -338,13 +394,41 @@ func _draw_gritty() -> void:
 		_pen.flush(self)
 	if _cheering:
 		ground.origin.y -= absf(sin(_time * 7)) * 5
-	_gritty.draw(self, _pose(), ground, held if held != "" else _weapon_drawing(), _member.wounds())
+	var carries := held if held != "" else _weapon_drawing()
+	var move := _style_anim()
+	if move != "":
+		var time := _anim_time if move == _anim else _hit_time if move == HIT_ZONES.get(_hit_zone) \
+				else GET_UP_TIME - (_down_total - _down_time) if move == "getup" else fmod(_time, FightStyle.length(move))
+		if style == FightStyle.SUMO and FightStyle.data().anims.has(move + "_sumo"):
+			move += "_sumo"
+		_gritty.draw_style(self, FightStyle.frame(move, time), ground, "" if _anim_holds and _anim != "" else carries, _member.wounds())
+	else:
+		_gritty.draw(self, _pose(), ground, carries, _member.wounds())
 	draw_set_transform(Vector2.ZERO)
+
+## De beweging uit FightStyle die nu te zien is, of "" voor een gewone houding uit _pose()
+func _style_anim() -> String:
+	if style == "" or (_anim == "" and (is_finite(_fall_time) or _cheering)):
+		return ""
+	if _anim != "":
+		return _anim
+	if is_finite(_down_time):
+		return "getup" if _down_total - _down_time < GET_UP_TIME else ""
+	if _hit_time < HIT_TIME:
+		return HIT_ZONES.get(_hit_zone, "")
+	if not guard or walking or _dodge_time < DODGE_TIME or _punch_time < PUNCH_TIME:
+		return ""
+	return "" if is_armed() else "stand_" + style
+
+## Met een wapen in de hand vecht iemand vooral daarmee. Een boksbeugel zit gewoon om zijn vuist.
+func is_armed() -> bool:
+	return held != "" or _member.weapon not in ["", Weapon.KNUCKLES]
 
 ## De houding die nu te zien is, zie GrittyLook
 func _pose() -> String:
-	if is_finite(_fall_time):
-		return "fallA" if _fall_time < 0.12 else "fallB" if _fall_time < 0.28 else "down"
+	if is_finite(_fall_time) or is_finite(_down_time):
+		var time := minf(_fall_time, _down_time)
+		return "fallA" if time < 0.12 else "fallB" if time < 0.28 else "down"
 	if _cheering:
 		return "cheer"
 	if _hit_time < HIT_TIME:
