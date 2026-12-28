@@ -1,25 +1,12 @@
 class_name GangScreen
 extends ListScreen
 
-## Scherm met gangs en hun sterktes en zwaktes, om er één te kiezen of om tijdens het spel
-## te zien hoe elke bende ervoor staat.
+## Scherm waarop je tijdens het spel ziet hoe elke bende ervoor staat, met haar sterktes en zwaktes.
 
 const GOOD := Color("7ee08a")
 const BAD := Color("f0a35e")
 const MUGSHOT := Vector2(96, 120)
 const GRAY := MenuTheme.DIM
-
-## Laat een gangtype zien. Met on_choose komt er een knop bij om die gang te kiezen.
-func add_gang(type: String, note := "", on_choose := Callable()) -> void:
-	var box := add_box(GangType.title(type), GangType.icon(type), GangType.INFO[type].color)
-	if GangType.INFO[type].has("club"):
-		box.add_child(make_text(GangType.INFO[type].club, 22, GangType.INFO[type].color.lightened(0.3)))
-	if note != "":
-		box.add_child(make_text(note, 22, Color("ffd76a")))
-	box.add_child(make_text(GangType.INFO[type].motto, 22, Color(0.75, 0.75, 0.8)))
-	_add_traits(box, type)
-	if on_choose.is_valid():
-		box.add_child(make_button("Play as " + GangType.title(type), on_choose))
 
 ## Laat zien hoe een bende in dit spel ervoor staat. stats komt uit MapController._stats_of().
 ## don_place is waar haar Don is, en on_go brengt je naar die plek.

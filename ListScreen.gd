@@ -241,6 +241,94 @@ static func style_choice(button: Button, chosen: bool, tint := MenuTheme.GOLD) -
 	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, MenuTheme.DARK_TEXT if chosen and gold else MenuTheme.CREAM)
 
+## Vakjes naast elkaar waarvan er één gekozen is. Elke keuze is [tekst, gekozen, actie, kan het].
+static func make_segments(choices: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", -2)
+	for choice in choices:
+		var button := make_button("", choice[2], choice.size() < 4 or choice[3])
+		button.text = choice[0]
+		button.custom_minimum_size.y = 52
+		button.clip_text = true
+		button.size_flags_stretch_ratio = 1.0
+		button.add_theme_font_override("font", ThemeDB.fallback_font)
+		button.add_theme_font_size_override("font_size", 19)
+		style_choice(button, choice[1])
+		row.add_child(button)
+	return row
+
+## Een regel met links een tekst en rechts iets om te bedienen
+static func add_line(box: Container, text: String, control: Control) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 58
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_child(row)
+	var label := make_label(text, 22)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	row.add_child(control)
+
+## Een regel met een schuif en de waarde erachter. on_change krijgt de nieuwe waarde.
+static func add_slider(box: Container, text: String, from: int, to: int, value: int, on_change: Callable, text_width := 100) -> SliderLine:
+	var line := SliderLine.new(text, from, to, value, on_change, text_width)
+	box.add_child(line)
+	return line
+
+## Een regel die iets opent, met rechts een korte tekst en een pijltje. Met een icoon komt note eronder.
+static func make_link(text: String, note: String, action: Callable, arrow := "next", icon := "") -> Control:
+	var area := MarginContainer.new()
+	area.custom_minimum_size.y = 58 if icon == "" else 84
+	area.mouse_filter = Control.MOUSE_FILTER_PASS
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(row)
+	if icon != "":
+		row.add_child(_make_icon(icon, 36, MenuTheme.GOLD))
+	var label := make_label(text, 22 if icon == "" else 25)
+	var side := make_label(note, 19 if icon == "" else 18, MenuTheme.GOLD if icon == "" else MenuTheme.DIM)
+	if icon == "":
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		row.add_child(side)
+	else:
+		var texts := VBoxContainer.new()
+		texts.alignment = BoxContainer.ALIGNMENT_CENTER
+		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		texts.add_theme_constant_override("separation", -4)
+		texts.add_child(label)
+		texts.add_child(side)
+		row.add_child(texts)
+	row.add_child(_make_icon(arrow, 22, MenuTheme.GOLD))
+	area.add_child(make_cover(action))
+	return area
+
+static func _make_icon(icon: String, icon_size: float, color_of_icon: Color) -> Control:
+	var picture := Control.new()
+	picture.custom_minimum_size = Vector2.ONE * icon_size
+	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.draw.connect(func(): MenuIcon.draw(picture, icon, picture.size / 2, icon_size, color_of_icon))
+	return picture
+
+## De gekozen stijlen. Aantikken opent een scherm met voorbeelden, zie StyleScreen.
+func add_styles(box: Container, with_map := true) -> void:
+	for part in ["map", "fights"] if with_map else ["fights"]:
+		var holder := MarginContainer.new()
+		box.add_child(holder)
+		var update := func():
+			for child in holder.get_children():
+				child.queue_free()
+			holder.add_child(make_link("Map style" if part == "map" else "Fight style",
+				Style.MAPS[Style.map] if part == "map" else Style.FIGHTS[Style.fights], holder.get_meta("open")))
+		holder.set_meta("open", func(): open_over(StyleScreen.new(part, size, update)))
+		update.call()
+
+## Legt een ander scherm over dit scherm, tot je het sluit
+func open_over(screen: ListScreen) -> void:
+	screen.close_button.pressed.connect(screen.queue_free)
+	add_child(screen)
+
 ## Een grote gouden knop voor waar het scherm om draait. Hij blijft onder de lijst staan.
 func add_main_button(text: String, action: Callable) -> Button:
 	var button := make_button(text, action, true, true)

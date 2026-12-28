@@ -42,9 +42,8 @@ func _add_settings_button() -> void:
 
 ## Komt over het schema heen, zodat gevechten die worden uitgerekend gewoon doorgaan
 func _show_settings() -> void:
-	var settings := FightSettingsScreen.new(size, func(): pass)
-	settings.close_button.pressed.connect(settings.queue_free)
-	add_child(settings)
+	var settings := SettingsScreen.new(SettingsScreen.Place.FIGHTS, size, func(): pass)
+	open_over(settings)
 
 ## busy = er wordt nu een gevecht uitgerekend
 func refresh(busy := false) -> void:

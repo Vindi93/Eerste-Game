@@ -15,8 +15,8 @@ const INFO_WIDTH := 692.0       # zo breed is het kaartje met uitleg over een pl
 const TAP_ROOM := 50.0          # zoveel blijft er rond de aangetikte bestemming vrij als je kiest wie er gaat
 const MIN_MOVE_LIST := 100.0    # en zo hoog blijft de lijst daarbij minstens
 const RESULT_WIDTH := 500.0     # zo breed is het kaartje aan het einde van het spel
+const MENU_FACE := Vector2(84, 105)
 const BACK_BUTTON := Vector2(320, 100)
-const SETTINGS_PATH := "user://settings.cfg"
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
 const MEMBERS_PER_CAPO := 5     # tijdens het spel mag een bende één Capo hebben per zoveel leden
@@ -287,9 +287,7 @@ func _create_ui() -> void:
 	nav.set_active(false)
 	add_child(nav)
 
-	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) == OK:
-		skip_fights = bool(config.get_value("game", "skip_fights", skip_fights))
+	skip_fights = SettingsScreen.skips_fights()
 
 	zoom_buttons = [_make_zoom_button("minus", false), _make_zoom_button("plus", true)]
 	map_view.zoomed.connect(_update_zoom_buttons)
@@ -341,14 +339,6 @@ func _make_zoom_button(icon: String, zoom_in: bool) -> Button:
 func _update_zoom_buttons() -> void:
 	zoom_buttons[0].disabled = not map_view.can_zoom(false)
 	zoom_buttons[1].disabled = not map_view.can_zoom(true)
-
-func _on_skip_pressed() -> void:
-	skip_fights = not skip_fights
-	var config := ConfigFile.new()
-	config.load(SETTINGS_PATH)   # de andere instellingen in dit bestand blijven staan
-	config.set_value("game", "skip_fights", skip_fights)
-	config.save(SETTINGS_PATH)
-	_show_settings()
 
 func _create_gangs(player_type: String, ai_count: int) -> void:
 	var player := Gang.create(player_type)
@@ -734,7 +724,7 @@ func _save_game(id: int, title: String) -> void:
 		unsaved = false
 		_show_menu("Saved as %s." % SaveGame.title(id, title))
 	else:
-		_show_menu("Saving failed.")
+		_show_menu("Saving failed.", MenuTheme.ORANGE)
 
 ## Bewaart het spel als autosave aan staat. Alleen tijdens de beurt van de speler, want na het
 ## laden gaat het spel verder met een beurt van de speler.
@@ -748,10 +738,6 @@ func _autosave() -> void:
 		autosave_failed = true
 		_notify("Autosave failed.\nOpen the menu to save the game yourself.")
 
-func _on_autosave_pressed() -> void:
-	SaveGame.set_autosave(not SaveGame.autosave_on())
-	_show_settings()
-
 # ---------- Menu tijdens het spel ----------
 
 func _on_menu_pressed() -> void:
@@ -759,29 +745,44 @@ func _on_menu_pressed() -> void:
 		_hide_move_ui()
 		_show_menu()
 
-func _show_menu(message := "Turn %d" % turn_number) -> void:
-	_show_menu_panel(message, [
-		["Save", _show_save],
-		["Gangs in this city", _show_gangs],
-		["Settings", _show_settings],
-		["Main menu", _on_quit_pressed],
-		["Keep playing", _hide_menu],
-	])
+## Het menu tijdens het spel. news is iets wat net gebeurd is, zoals dat het spel is opgeslagen.
+func _show_menu(news := "", color := MenuTheme.GREEN) -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 18)
+	box.add_child(top)
+	var members := _members_of(current_gang)
+	var leader := _highest(members)
+	var gang := current_gang
+	if gang.type != "":   # spellen van voor de gangtypes
+		var face := Control.new()
+		face.custom_minimum_size = MENU_FACE
+		face.draw.connect(func(): Mugshot.draw(face, gang.type, Mugshot.key_of(leader, gang.type), Rect2(Vector2.ZERO, MENU_FACE), gang.color))
+		top.add_child(face)
+	var texts := VBoxContainer.new()
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.add_theme_constant_override("separation", 0)
+	top.add_child(texts)
+	texts.add_child(ListScreen.make_heading("Paused", MenuTheme.GOLD, 42))
+	texts.add_child(ListScreen.make_text("%s  ·  Turn %d  ·  %d troops" % [gang.gang_name, turn_number, members.size()], 20, MenuTheme.DIM))
+	if news != "":
+		texts.add_child(ListScreen.make_text(news, 20, color))
+	for entry in [
+		["Save game", "Saved this turn" if not unsaved else "Keep this moment to come back to", _show_save, "save"],
+		["Gangs in this city", "Compare your rivals", _show_gangs, "troops"],
+		["Settings", "Sound, names, autosave", _show_settings, "settings"],
+		["Main menu", "Stop playing this game", _on_quit_pressed, "door"],
+	]:
+		box.add_child(ListScreen.make_link(entry[0], entry[1], entry[2], "next", entry[3]))
+	_show_menu_panel("", [["Keep playing", _hide_menu, true, true]], box)
 
 func _show_settings() -> void:
-	_show_menu_panel("Settings", [
-		["Sound", _show_sound],
-		["Names in fights", _show_names],
-		["Fights of other gangs: %s" % ("skip" if skip_fights else "watch"), _on_skip_pressed],
-		[SaveGame.autosave_text(), _on_autosave_pressed],
-		["Back", _show_menu],
-	])
-
-func _show_sound() -> void:
-	_show_menu_panel("Sound", [["Back", _show_settings]], SoundPanel.new())
-
-func _show_names() -> void:
-	_show_menu_panel("Names in fights", [["Back", _show_settings]], NamesPanel.new())
+	_hide_menu()
+	_open_list(SettingsScreen.new(SettingsScreen.Place.GAME, get_viewport_rect().size, func():
+		skip_fights = SettingsScreen.skips_fights()
+		_show_menu()))
 
 func _show_save() -> void:
 	var buttons := []
@@ -804,12 +805,7 @@ func _other_saves() -> Array[Dictionary]:
 ## Lijst met opgeslagen spellen om er een te overschrijven
 func _show_save_to() -> void:
 	_hide_menu()
-	var screen := ListScreen.new("Save to", Figure.GOLD, get_viewport_rect().size, _show_save)
-	for data in _other_saves():
-		var box := screen.add_box(SaveGame.title_of(data))
-		box.add_child(ListScreen.make_text("Turn %d, as %s\n%s" % [int(data.turn), data.gangs[0].name, data.saved_text], 22, Color(0.7, 0.7, 0.76)))
-		box.add_child(ListScreen.make_button("Save here", _ask_overwrite.bind(data)))
-	_open_list(screen)
+	_open_list(LoadScreen.new("Save to", _other_saves(), "Save", get_viewport_rect().size, _show_save, _ask_overwrite))
 
 func _ask_overwrite(data: Dictionary) -> void:
 	_show_menu_panel("Overwrite %s?\nThe game saved there, at turn %d, will be lost." % [SaveGame.title_of(data), int(data.turn)], [
@@ -834,7 +830,7 @@ func _ask_name(message: String, id: int, old_name: String, button: String, actio
 
 func _rename_save(title: String) -> void:
 	if not SaveGame.rename(save_id, title):
-		_show_menu("Changing the name failed.")
+		_show_menu("Changing the name failed.", MenuTheme.ORANGE)
 		return
 	save_name = title
 	_show_menu("This game is now called %s." % SaveGame.title(save_id, title))
@@ -961,13 +957,13 @@ func _show_menu_panel(message: String, buttons: Array, content: Control = null) 
 	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size = Vector2(460, 0)
+	vbox.custom_minimum_size = Vector2(520, 0)
 	vbox.add_theme_constant_override("separation", 18)
 	panel.add_child(vbox)
 
 	# De eerste regel is de titel. Is die lang, dan is het gewone tekst.
 	var lines := message.split("\n", true, 1)
-	if lines[0].length() <= 26:
+	if lines[0] != "" and lines[0].length() <= 26:
 		var title := ListScreen.make_heading(lines[0], MenuTheme.GOLD, 36)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(title)
@@ -980,7 +976,7 @@ func _show_menu_panel(message: String, buttons: Array, content: Control = null) 
 		vbox.add_child(content)
 
 	for entry in buttons:
-		var button := ListScreen.make_button(entry[0], entry[1], entry.size() < 3 or entry[2])
+		var button := ListScreen.make_button(entry[0], entry[1], entry.size() < 3 or entry[2], entry.size() > 3 and entry[3])
 		button.custom_minimum_size.y = 80
 		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS   # een eigen naam kan lang zijn
 		vbox.add_child(button)
