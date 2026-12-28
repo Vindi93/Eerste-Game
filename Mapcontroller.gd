@@ -866,8 +866,20 @@ func _show_gangs() -> void:
 	_hide_menu()
 	var screen := GangScreen.new("Gangs in this city", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 	for gang in gangs:
-		screen.add_standing(gang, _stats_of(gang))
+		var stats := _stats_of(gang)
+		var place := _node_of(stats.don) if stats.don else null
+		screen.add_standing(gang, stats, place, _go_to.bind(place))
 	_open_list(screen)
+
+## Sluit de lijst en laat deze plek op de kaart zien, alsof de speler haar heeft aangetikt
+func _go_to(node: MapNode) -> void:
+	_hide_menu()
+	var can_move := node.owner == current_gang and node.unmoved_count > 0
+	selected_pos = node.position if can_move else Vector2i(-1, -1)
+	viewed_pos = Vector2i(-1, -1) if can_move else node.position
+	map_view.go_to(node.middle())
+	_highlight_selection()
+	_update_info()
 
 func _on_log_pressed() -> void:
 	if _player_can_act() and not move_ui:
@@ -1054,7 +1066,7 @@ func _reopen(open: Callable, scroll_value: int) -> void:
 func _member_options(member: GangMember) -> Dictionary:
 	var node := _node_of(member)
 	if member in node.patients:
-		return {"note": "In the hospital, back when fully healed", "buttons": []}
+		return {"note": "In the hospital, back when fully healed", "buttons": [], "place": node, "go": _go_to.bind(node)}
 	var note := ""
 	if node.building == Building.HOSPITAL and member in node.in_bed():
 		note = "Stands at the hospital and uses a bed, but can still move and fight"
@@ -1070,7 +1082,7 @@ func _member_options(member: GangMember) -> Dictionary:
 			var lost := _lost_without(current_gang, node, 1)
 			if not lost.is_empty():
 				note = "Going to the hospital costs you %s" % _blocks_text(lost)
-	return {"note": note, "buttons": buttons}
+	return {"note": note, "buttons": buttons, "place": node, "go": _go_to.bind(node)}
 
 func _show_weapons(member: GangMember) -> void:
 	var scroll_value: int = menu_ui.scroll.scroll_vertical

@@ -79,7 +79,7 @@ func _fill() -> void:
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The mugshot is the leader of the group that stands there: the highest in rank. The number is how many troops there are.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "home": GangType.MAFIA, "parts": ["wall", "palazzo"], "building": Building.VILLA}), "A home base is where a gang started. On the map it is %d by %d blocks big. The sign shows whose base it was, and the color of the sign who owns it now." % [HomeBase.SIZE, HomeBase.SIZE])
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is. To find one, tap the list of gangs and then Go to block under that Don.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
 	_add_text(box, "The list under the Menu button compares the gangs: how many troops each one has, and how much money it earns per turn. Tap it to see more, like their money, buildings and Don.")
@@ -224,7 +224,7 @@ func _fill() -> void:
 	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while outnumbered. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. With enough aura they get a star next to their name.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
-	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Green stats are strong, orange stats are weak.")
+	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Tap someone to see where they are, and Go to block takes you there. Green stats are strong, orange stats are weak.")
 	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded, in a hospital bed or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
 
 	var rookie := GangMember.new()

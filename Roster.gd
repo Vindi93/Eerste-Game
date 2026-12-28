@@ -2,11 +2,12 @@ class_name Roster
 extends ListScreen
 
 ## Scherm met alle personages uit een groep, zo compact dat er veel onder elkaar passen.
-## Tikken op iemand klapt de rest uit: wat perks doen, de volgende rang en wat je kunt kopen.
+## Tikken op iemand klapt de rest uit: wat perks doen, de volgende rang, waar diegene is en wat je kunt kopen.
 ## Met de tabs bovenaan zie je alleen wie een bepaalde rang heeft of iets nodig heeft.
 ## promotion_status(member) geeft terug wat er met de volgende rang kan:
 ## "" = nog niet, "full" = geen plek vrij, "ready" = kan nu.
-## options(member) geeft {"note": tekst, "buttons": [[tekst, actie, kan het nu], ...]}.
+## options(member) geeft {"note": tekst, "buttons": [[tekst, actie, kan het nu], ...],
+## "place": waar diegene is, "go": actie om daarnaartoe te gaan}.
 
 enum Tab { ALL, CAPOS, SOLDIERS, RUNNERS, TURNCOATS, ARMED, UNARMED, WOUNDED, IN_HOSPITAL, READY }
 const TAB_NAMES := {
@@ -165,9 +166,10 @@ func _add_member(member: GangMember) -> void:
 		extras.add_child(make_label("Can be promoted", 19, Figure.GOLD))
 		extras.move_child(extras.get_child(-1), 0)
 
-	var details := _details_of(member)
-	box.add_child(details)
 	var option: Dictionary = options.call(member)
+	var details := _details_of(member)
+	details.add_child(make_place(option.place, option.go))
+	box.add_child(details)
 	var actions := VBoxContainer.new()
 	box.add_child(actions)
 	if option.note != "":

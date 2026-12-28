@@ -22,7 +22,8 @@ func add_gang(type: String, note := "", on_choose := Callable()) -> void:
 		box.add_child(make_button("Play as " + GangType.title(type), on_choose))
 
 ## Laat zien hoe een bende in dit spel ervoor staat. stats komt uit MapController._stats_of().
-func add_standing(gang: Gang, stats: Dictionary) -> void:
+## don_place is waar haar Don is, en on_go brengt je naar die plek.
+func add_standing(gang: Gang, stats: Dictionary, don_place: MapNode, on_go: Callable) -> void:
 	var box := add_box(gang.gang_name, GangType.icon(gang.type), gang.color)
 	if not stats.alive:
 		box.add_child(make_text("Defeated", 22, GRAY))
@@ -65,6 +66,7 @@ func add_standing(gang: Gang, stats: Dictionary) -> void:
 		var label := make_text(text.strip_edges(), 22, Figure.GOLD)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
+		box.add_child(make_place(don_place, on_go))
 	var heirs: Array = stats.heirs.map(func(m): return "%s (%s)" % [m.name, m.rank_name])
 	box.add_child(make_text("Next in line: " + ("nobody" if heirs.is_empty() else ", ".join(heirs)), 22, Figure.GOLD))
 	if gang.type != "":   # spellen van voor de gangtypes

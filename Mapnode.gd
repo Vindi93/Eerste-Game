@@ -144,3 +144,7 @@ func title() -> String:
 ## De naam met hoe ver het gebouw is verbeterd, voor boven een kaartje
 func heading() -> String:
 	return title() if is_home or is_plot or Building.is_neutral(building) else "%s, level %d" % [title(), level]
+
+## Hoe je deze plek op de kaart noemt, ook als er geen gebouw staat
+func place_name() -> String:
+	return "Bridge" if is_bridge else "Park" if is_park else "Houses" if building == "" else heading()
