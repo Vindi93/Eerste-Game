@@ -83,6 +83,7 @@ var _cover_label: Label
 var _title: Label
 var title_space := 0.0       # zoveel ruimte blijft rechts naast de titel vrij, voor het geld
 var _speed_bar: HBoxContainer
+var _pause_button: Button
 var _tactic_label: Label
 var _holding: Gang = null    # de bende die voorzichtig vecht
 var _is_losing := false      # de bende in de minderheid heeft al mensen verloren en blijft bij elkaar
@@ -456,6 +457,9 @@ func _add_speed_bar() -> void:
 	_speed_bar = HBoxContainer.new()
 	_speed_bar.add_theme_constant_override("separation", 6)
 	_speed_bar.z_index = 3
+	_speed_bar.process_mode = Node.PROCESS_MODE_ALWAYS   # de knoppen werken ook als de rest stilstaat
+	_pause_button = _make_text_button("Pause", 100, _toggle_pause)
+	_speed_bar.add_child(_pause_button)
 	_speed_bar.add_child(_make_sound_button())
 	var group := ButtonGroup.new()
 	for value in SPEEDS:
@@ -479,6 +483,30 @@ func _add_speed_bar() -> void:
 func _place_speed_bar() -> void:
 	var bar := _speed_bar.get_combined_minimum_size()
 	_speed_bar.position = screen - bar - Vector2(8, 10)   # in de hoek, het midden blijft vrij
+
+## Zet een knop met tekst links van de andere knoppen
+func _add_text_button(text: String, width: float, action: Callable) -> void:
+	var button := _make_text_button(text, width, action)
+	_speed_bar.add_child(button)
+	_speed_bar.move_child(button, 0)
+	_place_speed_bar()
+
+func _make_text_button(text: String, width: float, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(width, SPEED_BUTTON.y)
+	button.add_theme_font_size_override("font_size", 26)
+	for state in ["normal", "hover", "pressed"]:
+		button.add_theme_stylebox_override(state, _button_style(false))
+	button.pressed.connect(action)
+	return button
+
+## Zet alles in de arena stil, of laat het weer verder gaan
+func _toggle_pause() -> void:
+	var pausing := process_mode != Node.PROCESS_MODE_DISABLED
+	process_mode = Node.PROCESS_MODE_DISABLED if pausing else Node.PROCESS_MODE_INHERIT
+	_pause_button.text = "Play" if pausing else "Pause"
 
 func _button_style(chosen: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

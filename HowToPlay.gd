@@ -166,6 +166,7 @@ func _fill() -> void:
 	_add_row(box, _make_burning_figure(true), "Revenge: blue flames. When someone of the Mexican Cartels falls, friends close by hit %d%% harder for %d seconds. It does not add up with rage, only the strongest of the two counts." % [
 		roundi(GangType.revenge(GangType.CARTELS) * 100), roundi(GangType.REVENGE_TIME)])
 	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
+	_add_text(box, "Tap Pause to freeze a fight and Play to go on. This works in every fight, also in a custom fight or a tournament.")
 	_add_text(box, "Tick Skip fights of other gangs on the map if you only want to watch your own battles. The other gangs still fight by the same rules, and you see on the map who won.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
