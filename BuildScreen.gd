@@ -13,10 +13,10 @@ func add_option(type: String, gang: Gang, cost: int, problem: String, owned: int
 	var box := add_box(Building.title(type), type, gang.color)
 	box.add_child(make_text(Building.description(type, 1, gang), 22, GRAY))
 	if problem != "":
-		box.add_child(make_text(problem, 22, Color("ffd76a")))
+		box.add_child(make_text(problem, 22, MenuTheme.GOLD))
 		return
 	if owned > 0:
-		box.add_child(make_text("You already own %d. Each one makes the next more expensive." % owned, 22, Color("ffd76a")))
+		box.add_child(make_text("You already own %d. Each one makes the next more expensive." % owned, 22, MenuTheme.GOLD))
 	var count := BuildingArt.looks(gang.type, type)
 	var looks := ButtonGroup.new()
 	var row := HBoxContainer.new()
@@ -40,10 +40,10 @@ func _make_picture(type: String, gang: Gang, look: int, group: ButtonGroup, chos
 		var style := StyleBoxFlat.new()
 		style.bg_color = CityMapDay.ROAD
 		style.draw_center = state != "focus"
-		style.set_corner_radius_all(14)
+		style.set_corner_radius_all(5)
 		if "pressed" in state:
-			style.border_color = Figure.GOLD
-			style.set_border_width_all(6)
+			style.border_color = MenuTheme.GOLD
+			style.set_border_width_all(4)
 		button.add_theme_stylebox_override(state, style)
 	button.draw.connect(func():
 		var ground := Rect2((PICTURE.x - GROUND) / 2, PICTURE.y - GROUND - 6, GROUND, GROUND)

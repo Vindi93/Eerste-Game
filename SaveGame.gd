@@ -171,6 +171,3 @@ static func set_autosave(on: bool) -> void:
 	config.load(SETTINGS_PATH)   # de andere instellingen in dit bestand blijven staan
 	config.set_value("game", "autosave", on)
 	config.save(SETTINGS_PATH)
-
-static func autosave_text() -> String:
-	return "Autosave: on" if autosave_on() else "Autosave: off"

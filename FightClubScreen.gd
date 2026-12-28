@@ -7,8 +7,8 @@ extends ListScreen
 signal decided(agreed: bool)
 
 const GRAY := MenuTheme.DIM
-const YELLOW := Color("ffd76a")
-const RED := Color("ff9a8f")
+const YELLOW := MenuTheme.GOLD
+const RED := MenuTheme.ORANGE
 
 var club: FightClub
 var deal: FightClub.Deal
@@ -79,9 +79,9 @@ func _changed(new_team := false) -> void:
 
 func _add_challenge() -> void:
 	var enemy := _enemy()
-	var box := add_box("%s challenge you!" % enemy.name_with_the.capitalize(), GangType.icon(enemy.type), enemy.color)
+	var box := add_gang_box("%s challenge you!" % enemy.name_with_the.capitalize(), enemy.type, enemy.color)
 	box.add_child(make_text("%s%s with bare fists." % [_size_text(deal.size), " between leaders" if deal.leaders else ""], 26))
-	box.add_child(make_text("If you win: %s." % club.prize_text(deal, player), 24, Color("7ee08a")))
+	box.add_child(make_text("If you win: %s." % club.prize_text(deal, player), 24, MenuTheme.GREEN))
 	box.add_child(make_text("If you lose: %s." % club.prize_text(deal, enemy), 24, RED))
 	var fighters: Array = deal.teams[enemy].map(func(m): return "%s (%s, level %d)" % [m.first_name, m.rank_name, m.level])
 	box.add_child(make_text("They send: " + ", ".join(fighters), 22, GRAY))

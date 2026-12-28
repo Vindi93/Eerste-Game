@@ -1,52 +1,15 @@
 class_name HowToPlay
-extends MarginContainer
+extends ListScreen
 
 ## Scherm met de speluitleg. De getallen komen zoveel mogelijk uit de spelregels zelf,
 ## zodat de uitleg blijft kloppen als die veranderen.
 
-signal closed
-
 const PLAYER_COLOR: Color = MapController.GANG_COLORS["Player"]
 const TILE := 84.0
 
-var _list: VBoxContainer
-
-static func create() -> HowToPlay:
-	var help := HowToPlay.new()
-	help.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		help.add_theme_constant_override("margin_" + side, 24)
-	return help
-
-func _ready() -> void:
-	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size.x = minf(672, get_viewport_rect().size.x - 48)
-	vbox.size_flags_horizontal = Control.SIZE_SHRINK_CENTER   # op een breed scherm niet uitrekken
-	vbox.add_theme_constant_override("separation", 20)
-	add_child(vbox)
-
-	var title := _make_label("How to play", 56)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = 16
-	vbox.add_child(scroll)
-	_list = VBoxContainer.new()
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.mouse_filter = Control.MOUSE_FILTER_PASS
-	_list.add_theme_constant_override("separation", 20)
-	scroll.add_child(_list)
+func _init(screen: Vector2, on_close: Callable) -> void:
+	super("How to play", Figure.GOLD, screen, on_close)
 	_fill()
-
-	var back := Button.new()
-	back.text = "Back"
-	back.custom_minimum_size = Vector2(0, 110)
-	back.add_theme_font_size_override("font_size", 40)
-	back.pressed.connect(closed.emit)
-	vbox.add_child(back)
 
 # ---------- Inhoud ----------
 
@@ -166,9 +129,9 @@ func _fill() -> void:
 		roundi(Unit.LAST_STAND_HEALTH * 100), roundi(Unit.LAST_STAND_CHANCE * 100)])
 	_add_row(box, _make_burning_figure(true), "Revenge: blue flames. When someone of the Mexican Cartels falls, friends close by hit %d%% harder for %d seconds. It does not add up with rage, only the strongest of the two counts." % [
 		roundi(GangType.revenge(GangType.CARTELS) * 100), roundi(GangType.REVENGE_TIME)])
-	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, open the menu at the top left and tap Settings and then Sound.")
+	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, open the menu at the top left and tap Settings.")
 	_add_text(box, "Tap Pause to freeze a fight and Play to go on. This works in every fight, also in a custom fight or a tournament.")
-	_add_text(box, "Only want to watch your own battles? Open the menu at the top left, tap Settings and set Fights of other gangs to skip. The other gangs still fight by the same rules, and you see on the map who won.")
+	_add_text(box, "Only want to watch your own battles? Open the menu at the top left, tap Settings and switch on Skip fights of other gangs. The other gangs still fight by the same rules, and you see on the map who won.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
@@ -306,7 +269,7 @@ func _fill() -> void:
 	_add_point(box, "Choose the arena and the rules. In a raid between two gangs, the first one attacks and the other does not see it coming.")
 	_add_point(box, "Simulate works out the same fight many times and shows how often each gang wins.")
 	_add_point(box, "A tournament is for up to %d gangs. In a knockout the winner goes on to the next round, in a league everyone fights everyone. Watch every fight, or skip the ones you do not want to see." % FightSetup.MAX_ENTRANTS)
-	_add_point(box, "In Settings, under Names in fights, you choose whose names you see: everyone, level %d and up, only Dons or nobody. Custom fights have their own choice, which you can also change during a tournament with Settings." % FightNames.LEADER_LEVEL)
+	_add_point(box, "In Settings, you choose whose names you see: everyone, level %d and up, only Dons or nobody. Custom fights have their own choice, which you can also change during a tournament." % FightNames.LEADER_LEVEL)
 
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")
@@ -315,7 +278,7 @@ func _fill() -> void:
 
 	box = _add_section("Saving")
 	_add_text(box, "With autosave on, the game saves by itself when you end your turn and again when your next turn starts. Every game has one autosave, and the autosaves of your last %d games are kept. You can turn it on or off in Settings, also while playing." % SaveGame.MAX_AUTOSAVES)
-	_add_text(box, "You can also save a game yourself: open the menu at the top left during your turn and tap Save. Save to your current game, over another saved game, or as a new game, and give it a name if you like. Autosave never changes those games. Continue any of them with Load game in the main menu.")
+	_add_text(box, "You can also save a game yourself: open the menu at the top left during your turn and tap Save game. Save to your current game, over another saved game, or as a new game, and give it a name if you like. Autosave never changes those games. Continue any of them with Load game in the main menu.")
 	_add_text(box, "Saved games are stored on this device, in this browser. Clearing the browser data also deletes them.")
 
 	box = _add_section("New game options")
@@ -335,33 +298,17 @@ func _bonus_text(rank: int) -> String:
 # ---------- Bouwstenen ----------
 
 func _add_section(title: String) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_PASS   # zodat je overal kunt scrollen
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.17, 0.17, 0.22)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(20)
-	panel.add_theme_stylebox_override("panel", style)
-	_list.add_child(panel)
-
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_PASS
-	box.add_theme_constant_override("separation", 16)
-	panel.add_child(box)
-	box.add_child(_make_label(title, 34, Figure.GOLD))
+	var box := add_box(title)
+	box.add_theme_constant_override("separation", 20)
 	return box
 
-func _make_label(text: String, font_size: int, color := Color.WHITE) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _make_label(text: String, font_size: int, color := MenuTheme.CREAM) -> Label:
+	var label := make_text(text, font_size, color)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
 	return label
 
 func _add_text(box: Control, text: String) -> void:
-	box.add_child(_make_label(text, 26))
+	box.add_child(_make_label(text, 22))
 
 ## Een regel met een afbeelding links en tekst rechts
 func _add_row(box: Control, picture: Control, text: String) -> void:
@@ -370,7 +317,7 @@ func _add_row(box: Control, picture: Control, text: String) -> void:
 	row.add_theme_constant_override("separation", 20)
 	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(picture)
-	var label := _make_label(text, 26)
+	var label := _make_label(text, 22)
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(label)
 	box.add_child(row)

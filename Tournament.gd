@@ -46,11 +46,41 @@ func _add_match(who: Array[int]) -> void:
 ## Verdeelt iedereen zo eerlijk mogelijk. Wie overschiet, mag zonder gevecht door.
 func _plan_round(order: Array[int]) -> void:
 	rounds += 1
+	for group in _split(order):
+		var who: Array[int] = []
+		who.assign(group)
+		_add_match(who)
+
+func _split(order: Array) -> Array:
+	var groups := []
 	var count := ceili(float(order.size()) / setup.per_fight)
 	for i in range(count):
 		var size := order.size() / count + int(i < order.size() % count)
 		var from := i * (order.size() / count) + mini(i, order.size() % count)
-		_add_match(order.slice(from, from + size))
+		groups.append(order.slice(from, from + size))
+	return groups
+
+## Het hele schema van een afvaltoernooi, ook de rondes die nog moeten komen. Elke ronde is een lijst
+## met per gevecht: match (null = nog niet bekend), size (hoeveel bendes) en from (de gevechten uit de
+## ronde ervoor waarvan de winnaars hier tegen elkaar vechten).
+func bracket() -> Array:
+	var plan := [matches_in(1).map(func(m): return {"match": m, "size": m.who.size(), "from": []})]
+	while plan[-1].size() > 1:
+		var known := matches_in(plan.size() + 1)
+		var groups := _split(_next_order(plan[-1].map(func(spot): return spot.size)))
+		var next := []
+		for i in range(groups.size()):
+			next.append({"match": known[i] if i < known.size() else null, "size": groups[i].size(), "from": groups[i]})
+		plan.append(next)
+	return plan
+
+## In welke volgorde de winnaars van een ronde de volgende in gaan. Alleen het laatste gevecht kan er
+## een zonder tegenstander zijn. Wie daar vrij was, komt dan vooraan en vecht dus zeker.
+func _next_order(sizes: Array) -> Array:
+	var order := range(sizes.size())
+	if sizes[-1] == 1:
+		order.reverse()
+	return order
 
 ## Iedereen schuift elke ronde een plek op rond de eerste, dan komt elk paar precies één keer voor
 func _plan_league(order: Array[int]) -> void:
@@ -68,8 +98,12 @@ func matches_in(round: int) -> Array[Match]:
 	return matches.filter(func(m): return m.round == round)
 
 func round_title(round: int) -> String:
+	return round_name(round, matches_in(round).size())
+
+## fights is hoeveel gevechten er in die ronde zijn
+func round_name(round: int, fights: int) -> String:
 	if not setup.league:
-		match matches_in(round).size():
+		match fights:
 			1: return "Final"
 			2: return "Semi-finals"
 			4: return "Quarter-finals"
@@ -95,7 +129,7 @@ func sides_for(fight: Match) -> Array[FightSide]:
 func report(fight: Match, sides: Array[FightSide], winner: FightSide) -> void:
 	var won := fight.who[sides.find(winner)]
 	fight.wins[won] += 1
-	fight.note = "%d of %d still standing" % [winner.standing.size(), winner.members.size()]
+	fight.note = "%s won with %d of %d still standing" % [winner.gang.gang_name, winner.standing.size(), winner.members.size()]
 	for i in range(sides.size()):
 		table[fight.who[i]].kills += sides[i].total_kills()
 		table[fight.who[i]].standing += sides[i].standing.size()
@@ -115,12 +149,10 @@ func wins_needed() -> int:
 	return 1 if setup.between != FightSetup.Between.FRESH and not setup.league else setup.wins_needed
 
 func _plan_next() -> void:
-	var winners: Array[int] = []
-	var rested: Array[int] = []   # wie nu vrij was, vecht volgende keer zeker
-	for m in matches_in(rounds):
-		(rested if m.who.size() == 1 else winners).append(m.winner)
-	winners.shuffle()
-	_plan_round(rested + winners)
+	var last := matches_in(rounds)
+	var order: Array[int] = []
+	order.assign(_next_order(last.map(func(m): return m.who.size())).map(func(i): return last[i].winner))
+	_plan_round(order)
 
 ## Met wie een winnaar verdergaat
 func _carry_over(entrant: FightSide, after: FightSide) -> void:

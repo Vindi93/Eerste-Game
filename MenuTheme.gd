@@ -60,6 +60,14 @@ static func create() -> Theme:
 		var filled := track.duplicate()
 		filled.bg_color = EDGE
 		theme.set_stylebox(state, "HSlider", filled)
+	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		theme.set_icon(state, "HSlider", _make_grabber())
+	for state in ["normal", "hover", "pressed", "disabled"]:   # een vak dat een lijstje opent
+		var choice := box(FIELD, FIELD_EDGE, 2)
+		choice.set_content_margin_all(10)
+		theme.set_stylebox(state, "OptionButton", choice)
+	theme.set_stylebox("focus", "OptionButton", StyleBoxEmpty.new())
+	theme.set_font("font", "OptionButton", ThemeDB.fallback_font)
 	theme.set_constant("scrollbar_h_separation", "ScrollContainer", 8)
 	var rail := StyleBoxFlat.new()
 	rail.bg_color = Color.TRANSPARENT
@@ -78,6 +86,18 @@ static func create() -> Theme:
 	theme.set_stylebox("panel", "PopupMenu", popup)
 	_theme = theme
 	return theme
+
+## Het rondje van een schuif: licht met een rode rand
+static func _make_grabber() -> Texture2D:
+	const SIDE := 32
+	var picture := Image.create_empty(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+	for x in range(SIDE):
+		for y in range(SIDE):
+			var away := Vector2(x + 0.5, y + 0.5).distance_to(Vector2.ONE * SIDE / 2)
+			var color := CREAM.lerp(EDGE, clampf(away - 11.5, 0, 1))
+			color.a = clampf(15.5 - away, 0, 1)
+			picture.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(picture)
 
 static func _style_buttons(theme: Theme, type: String, back: Color, edge: Color, text: Color) -> void:
 	theme.set_stylebox("normal", type, slanted(back, edge))

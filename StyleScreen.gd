@@ -33,6 +33,10 @@ func _init(part: String, screen: Vector2, on_close: Callable) -> void:
 func _add_style(style: String, chosen: bool, width: float) -> void:
 	var titles: Dictionary = Style.MAPS if _part == "map" else Style.FIGHTS
 	var box := add_box(titles[style])
+	if chosen:
+		var card: StyleBoxFlat = list.get_child(-1).get_theme_stylebox("panel")
+		card.border_color = MenuTheme.GOLD
+		card.set_border_width_all(3)
 	var frame := Control.new()
 	frame.clip_contents = true
 	frame.custom_minimum_size = Vector2(0, HEIGHT)
@@ -42,7 +46,7 @@ func _add_style(style: String, chosen: bool, width: float) -> void:
 		_show_map(frame, style, width)
 	else:
 		_show_fight(frame, style, width)
-	box.add_child(make_text(NOTES[_part][style], 22, Color(0.75, 0.75, 0.8)))
+	box.add_child(make_text(NOTES[_part][style], 20, MenuTheme.DIM))
 	box.add_child(make_button("Chosen now" if chosen else "Choose " + titles[style], _choose.bind(style), not chosen))
 
 func _choose(style: String) -> void:
