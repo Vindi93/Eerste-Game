@@ -46,26 +46,12 @@ func _build(here: Array, on_confirm: Callable) -> void:
 	groups.add_child(make_button("Nobody", _choose.bind([])))
 
 	for member in members:
-		var row := Roster.make_row(member, gang)
-		var button := Button.new()
-		button.flat = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.mouse_filter = Control.MOUSE_FILTER_PASS   # zo kun je ook op een regel beginnen met scrollen
-		button.pressed.connect(_toggle.bind(member))
-		row.add_child(button)
+		var row := Roster.make_row(member, gang, true)
+		row.add_child(make_cover(_toggle.bind(member)))
 		list.add_child(row)
 		_rows[member] = row
 
-	# Bevestigen komt naast de knop om terug te gaan
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 16)
-	close_button.add_sibling(buttons)
-	close_button.text = "Back"
-	close_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close_button.reparent(buttons)
-	_confirm = make_button("", func(): on_confirm.call(chosen))
-	_confirm.add_theme_font_size_override("font_size", 30)
-	buttons.add_child(_confirm)
+	_confirm = add_main_button("", func(): on_confirm.call(chosen))
 
 	_choose(members.slice(0, gang.in_stock(type)))   # wat er al ligt, kost niets
 
@@ -99,13 +85,8 @@ func _update(left_out := 0) -> void:
 	if left_out > 0:
 		lines.append("Not enough %s for %d more" % ["in stock" if forged else "money", left_out])
 	_summary.text = "\n".join(lines)
-	_summary.add_theme_color_override("font_color", Color.WHITE if deal.possible else Color(1, 0.6, 0.55))
-	_confirm.text = "Give out" if deal.cost == 0 else "Pay $%d" % deal.cost
+	_summary.add_theme_color_override("font_color", MenuTheme.CREAM if deal.possible else MenuTheme.ORANGE)
+	_confirm.text = "GIVE OUT" if deal.cost == 0 else "PAY $%d" % deal.cost
 	_confirm.disabled = chosen.is_empty() or not deal.possible
 	for member in _rows:
-		var selected: bool = member in chosen
-		var row: PanelContainer = _rows[member]
-		row.modulate = Color.WHITE if selected else Color(1, 1, 1, 0.5)
-		var style: StyleBoxFlat = row.get_theme_stylebox("panel")
-		style.border_color = gang.color
-		style.set_border_width_all(3 if selected else 0)
+		mark_row(_rows[member], member in chosen, gang.color)

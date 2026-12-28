@@ -1,31 +1,28 @@
 class_name GangBar
 extends Button
 
-## Lijstje onder de menuknop met per bende het aantal troepen en de inkomsten per beurt. Wie aan de
-## beurt is, heeft een gekleurde achtergrond. Aantikken opent het hele overzicht, zie GangScreen.
+## Rij onder de bovenste balk met per bende het gezicht van haar Don, het aantal troepen en de inkomsten
+## per beurt. Wie aan de beurt is, licht op. Aantikken opent het hele overzicht, zie GangScreen.
 
-const WIDTH := 184.0
+const HEIGHT := 82.0
 const PADDING := 8.0
-const ROW := 42.0          # hoogte per bende, bij heel veel bendes wordt dat minder
-const MIN_ROW := 30.0
-const FADED := Color("8a8496")
+const GAP := 6.0
+const MAX_CHIP := 170.0    # op een breed scherm worden de vakken niet breder dan dit
+const FACE := Vector2(40, 50)
+const FADED := Color("6a6178")
 
-var _entries: Array[Dictionary] = []   # per bende: name, short, color, alive, troops en income
+var _entries: Array[Dictionary] = []   # per bende: type, color, alive, troops, income, rogue en face
 var _current := 0                      # welke bende aan de beurt is
-var _row := ROW
-var _font := FontVariation.new()
+var _bold := FontVariation.new()
 
-## Past zoveel bendes onder elkaar, het liefst binnen deze hoogte
-func _init(count: int, max_height: float) -> void:
-	_row = clampf((max_height - PADDING * 2) / maxi(1, count), MIN_ROW, ROW)
-	size = Vector2(WIDTH, _row * count + PADDING * 2)
+func _init(width: float) -> void:
+	size = Vector2(width, HEIGHT)
 	focus_mode = Control.FOCUS_NONE
-	_font.base_font = ThemeDB.fallback_font
-	_font.variation_embolden = 0.5
+	_bold.base_font = ThemeDB.fallback_font
+	_bold.variation_embolden = 0.5
 	for state in ["normal", "hover", "pressed"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("e4e0ea") if state == "pressed" else Color.WHITE
-		style.set_corner_radius_all(18)
+		style.bg_color = Color("0f0d1e", 0.94)
 		add_theme_stylebox_override(state, style)
 
 func show_gangs(entries: Array[Dictionary], current: int) -> void:
@@ -34,53 +31,43 @@ func show_gangs(entries: Array[Dictionary], current: int) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	for i in range(_entries.size()):
-		_draw_gang(_entries[i], PADDING + _row * i, i == _current)
-
-func _draw_gang(entry: Dictionary, top: float, is_current: bool) -> void:
-	if is_current:
-		var back := StyleBoxFlat.new()
-		back.bg_color = entry.color.lerp(Color.WHITE, 0.72)
-		back.set_corner_radius_all(9)
-		draw_style_box(back, Rect2(5, top, size.x - 10, _row))
-	var stripe := StyleBoxFlat.new()
-	stripe.bg_color = entry.color if entry.alive else FADED.lightened(0.4)
-	stripe.set_corner_radius_all(3)
-	draw_style_box(stripe, Rect2(11, top + 5, 6, _row - 10))
-
-	var left := 24.0
-	var space := size.x - left - 10
-	var title_size := roundi(_row * 0.38)
-	var title: String = entry.name
-	if entry.short != "" and _title_width(title, title_size) > space:
-		title = entry.short
-	while title_size > 10 and _title_width(title, title_size) > space:
-		title_size -= 1
-	draw_string(ThemeDB.fallback_font, Vector2(left, top + _row * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, space, title_size,
-		Color("5a5468") if entry.alive else FADED)
-	var baseline := top + _row * 0.86
-	var font_size := roundi(_row * 0.43)
-	if not entry.alive:
-		draw_string(ThemeDB.fallback_font, Vector2(left, baseline), "Defeated", HORIZONTAL_ALIGNMENT_LEFT, space, title_size, FADED)
+	if _entries.is_empty():
 		return
-	# Een poppetje betekent troepen, het bedrag is wat er per beurt bij komt
-	draw_circle(Vector2(left + 5, baseline - 10), 3.6, CityMap.INK, true, -1, true)
-	var body := StyleBoxFlat.new()
-	body.bg_color = CityMap.INK
-	body.corner_radius_top_left = 5
-	body.corner_radius_top_right = 5
-	draw_style_box(body, Rect2(left, baseline - 5.5, 10, 6))
-	var troops := str(entry.troops)
-	var income := "+$%d" % entry.income if not entry.rogue else ""   # rogues verdienen niets
-	# Grote getallen worden iets kleiner geschreven, want een afgekapt bedrag zou niet kloppen
-	while font_size > 10 and 14 + _width(troops, font_size) + 10 + _width(income, font_size) > space:
+	var width := minf(MAX_CHIP, (size.x - PADDING * 2 + GAP) / _entries.size() - GAP)
+	for i in range(_entries.size()):
+		_draw_gang(_entries[i], Rect2(PADDING + (width + GAP) * i, PADDING, width, HEIGHT - PADDING * 2), i == _current)
+
+func _draw_gang(entry: Dictionary, chip: Rect2, is_current: bool) -> void:
+	var back := StyleBoxFlat.new()
+	back.bg_color = MenuTheme.CARD.lerp(entry.color, 0.38) if is_current else Color("1c1830")
+	back.border_color = entry.color if entry.alive else FADED
+	back.border_width_bottom = 5
+	back.set_corner_radius_all(4)
+	draw_style_box(back, chip)
+
+	# Met heel veel bendes is er alleen plek voor een smaller gezicht
+	var face := Rect2(chip.position + Vector2(5, 5), FACE)
+	if chip.size.x < 95:
+		face = Rect2(chip.position + Vector2(4, 9), FACE * 0.8)
+	if entry.alive and entry.face != "":
+		Mugshot.draw(self, entry.type, entry.face, face, entry.color)
+	else:
+		draw_rect(face, entry.color if entry.alive else MenuTheme.TRACK)
+		BuildingIcon.draw(self, GangType.icon(entry.type), face.get_center(), face.size.x * 0.8,
+			Color.WHITE if entry.alive else FADED, entry.color if entry.alive else MenuTheme.TRACK)
+	var left := face.end.x + 6
+	var room := chip.end.x - left - 3
+	if not entry.alive:
+		_write("OUT", TitleLogo.FONT, Vector2(left, chip.position.y + 41), 22, room, FADED)
+		return
+	_write(str(entry.troops), TitleLogo.FONT, Vector2(left, chip.position.y + 28), 23, room, MenuTheme.CREAM)
+	if entry.rogue:   # rogues verdienen niets
+		_write("Rogue", _bold, Vector2(left, chip.position.y + 51), 16, room, MenuTheme.ORANGE)
+	else:
+		_write("+$%d" % entry.income, _bold, Vector2(left, chip.position.y + 51), 16, room, MenuTheme.GREEN)
+
+## Schrijft kleiner als het niet past, want een afgekapt bedrag zou niet kloppen
+func _write(text: String, font: Font, place: Vector2, font_size: int, room: float, color: Color) -> void:
+	while font_size > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > room:
 		font_size -= 1
-	draw_string(_font, Vector2(left + 14, baseline), troops, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CityMap.INK)
-	draw_string(_font, Vector2(left + 14 + _width(troops, font_size) + 10, baseline), income,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("2f7d46"))
-
-func _title_width(text: String, font_size: int) -> float:
-	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-
-func _width(text: String, font_size: int) -> float:
-	return _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, place, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

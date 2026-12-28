@@ -6,7 +6,7 @@ extends ListScreen
 signal more_pressed
 
 const AMOUNTS := [20, 50, 100]
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 
 var goal: int = AMOUNTS[0]
 var _gangs: Array[Gang] = []
@@ -19,7 +19,6 @@ var _texts: Array[Label] = []
 
 func _init(gangs: Array[Gang], screen: Vector2, on_close: Callable) -> void:
 	super("Who would win?", Figure.GOLD, screen, on_close)
-	close_button.text = "Back"
 	_gangs = gangs
 	_progress = make_text("", 24, GRAY)
 	list.add_child(_progress)
@@ -45,7 +44,7 @@ func _init(gangs: Array[Gang], screen: Vector2, on_close: Callable) -> void:
 		goal += amount
 		_update()
 		more_pressed.emit()])
-	list.add_child(make_choices(choices, 3, Color.WHITE))
+	list.add_child(make_choices(choices, 3))
 	_update()
 
 func is_done() -> bool:

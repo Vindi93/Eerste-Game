@@ -5,7 +5,6 @@ extends ListScreen
 
 func _init(screen: Vector2, on_close: Callable) -> void:
 	super("Settings", Figure.GOLD, screen, on_close)
-	close_button.text = "Back"
 	add_box("Sound").add_child(SoundPanel.new())
 	add_box("Names in fights").add_child(NamesPanel.new(true))
 	var look := add_box("Fight style")

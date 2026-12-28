@@ -7,7 +7,7 @@ signal watch_pressed
 signal skip_pressed
 signal finish_pressed
 
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 const DIM := Color(0.5, 0.5, 0.56)
 
 var tournament: Tournament
@@ -17,12 +17,12 @@ var _again: Button
 func _init(shown: Tournament, screen: Vector2, on_close: Callable, on_again: Callable) -> void:
 	super("Tournament", Figure.GOLD, screen, on_close)
 	tournament = shown
-	close_button.text = "Leave the tournament"
+	show_close("Leave the tournament", true)
 	_add_settings_button()
 	_buttons.add_theme_constant_override("separation", 8)
 	scroll.add_sibling(_buttons)
 	_again = add_main_button("Play it again", on_again)
-	var watch := make_button("Watch next fight", watch_pressed.emit, true, Figure.GOLD)
+	var watch := make_button("Watch next fight", watch_pressed.emit, true, true)
 	watch.size_flags_stretch_ratio = 1.5
 	for button in [watch, make_button("Skip it", skip_pressed.emit), make_button("Skip all", finish_pressed.emit)]:
 		button.custom_minimum_size.y = 90
@@ -37,8 +37,7 @@ func _add_settings_button() -> void:
 	close_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_button.size_flags_stretch_ratio = 2.0
 	var button := make_button("Settings", _show_settings)
-	button.custom_minimum_size.y = 100
-	button.add_theme_font_size_override("font_size", 30)
+	button.custom_minimum_size.y = 90
 	row.add_child(button)
 
 ## Komt over het schema heen, zodat gevechten die worden uitgerekend gewoon doorgaan
@@ -58,7 +57,7 @@ func refresh(busy := false) -> void:
 	for button: Button in _buttons.get_children():
 		button.disabled = busy
 	if champion:
-		close_button.text = "Change the tournament"
+		show_close("Change the tournament", true)
 		_add_champion(champion)
 	if tournament.setup.league:
 		_add_table()

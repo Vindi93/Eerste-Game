@@ -4,11 +4,11 @@ extends ListScreen
 ## De uitslag van een eigen gevecht: wie won, en hoe elke bende het deed.
 
 const FACE := Vector2(84, 105)
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 
 func _init(sides: Array[FightSide], winner: FightSide, deadly: bool, screen: Vector2, on_close: Callable, on_again: Callable) -> void:
 	super("%s win!" % winner.gang.gang_name, winner.gang.color.lightened(0.35), screen, on_close)
-	close_button.text = "Change the fight"
+	show_close("Change the fight")
 	add_main_button("Fight again", on_again)
 	var order := sides.duplicate()
 	order.sort_custom(func(a, b): return _score(a, winner) > _score(b, winner))

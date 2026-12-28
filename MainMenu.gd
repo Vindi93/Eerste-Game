@@ -226,7 +226,7 @@ func _fill_save_list() -> void:
 		child.queue_free()
 	var saves := SaveGame.list_saves()
 	if saves.is_empty():
-		save_list.add_child(_make_text("You have no saved games yet.\nTap Menu while playing to save,\nor turn on autosave in Settings."))
+		save_list.add_child(_make_text("You have no saved games yet.\nOpen the menu while playing to save,\nor turn on autosave in Settings."))
 	for data in saves:
 		save_list.add_child(_make_save_row(data))
 

@@ -10,7 +10,7 @@ const GAMES := "games"
 const CUSTOM := "custom"
 const TABS := {OVERVIEW: "Overview", OWN: "My gangs", RIVALS: "Rivals", GAMES: "Games", CUSTOM: "Custom fights"}
 
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 const GOOD := Color("7ee08a")
 const BAD := Color("f0a35e")
 const PAGE := 30               # zoveel spellen tegelijk in de lijst
@@ -26,7 +26,6 @@ var _shown := PAGE
 
 func _init(screen: Vector2, on_close: Callable) -> void:
 	super("Statistics", Figure.GOLD, screen, on_close)
-	close_button.text = "Back"
 	add_tabs(TABS, _show_tab)
 	_show_tab(OVERVIEW)
 

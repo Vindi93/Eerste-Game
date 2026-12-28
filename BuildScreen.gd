@@ -5,7 +5,7 @@ extends ListScreen
 
 const PICTURE := Vector2(132, 150)
 const GROUND := 100.0              # zo breed is de grond van het gebouw op het plaatje
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 
 ## Een gebouw om uit te kiezen. problem is waarom het hier niet kan, of "". owned is hoeveel de bende
 ## er al heeft. on_build krijgt het gekozen ontwerp mee.
@@ -24,7 +24,7 @@ func add_option(type: String, gang: Gang, cost: int, problem: String, owned: int
 	box.add_child(row)
 	for look in range(count):
 		row.add_child(_make_picture(type, gang, look, looks, look == owned % count))
-	row.add_child(make_button("Build for $%d" % cost, func(): on_build.call(looks.get_pressed_button().get_index()), gang.money >= cost))
+	row.add_child(make_button("Build\n$%d" % cost, func(): on_build.call(looks.get_pressed_button().get_index()), gang.money >= cost))
 
 ## Een ontwerp om aan te tikken, het gekozen ontwerp heeft een gouden rand
 func _make_picture(type: String, gang: Gang, look: int, group: ButtonGroup, chosen: bool) -> Button:

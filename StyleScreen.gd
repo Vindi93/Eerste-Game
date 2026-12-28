@@ -28,7 +28,7 @@ func _init(part: String, screen: Vector2, on_close: Callable) -> void:
 	_part = part
 	var chosen: String = Style.map if part == "map" else Style.fights
 	for style: String in (Style.MAPS if part == "map" else Style.FIGHTS):
-		_add_style(style, style == chosen, screen.x - MARGIN * 2 - 24)
+		_add_style(style, style == chosen, minf(screen.x - MARGIN * 2, MAX_WIDTH) - 24)
 
 func _add_style(style: String, chosen: bool, width: float) -> void:
 	var titles: Dictionary = Style.MAPS if _part == "map" else Style.FIGHTS

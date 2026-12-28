@@ -13,7 +13,7 @@ const EMPTY_TEXTS := {
 	EventLog.BIG: "No fight with %d or more people yet." % Battle.BIG_FIGHT,
 }
 const PAGE := 50               # zoveel vermeldingen tegelijk, een lange lijst is traag op een telefoon
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 const NO_GANG := Color(0.5, 0.5, 0.55)
 
 var _entries: Array[Dictionary]
@@ -74,4 +74,4 @@ func _add_entry(entry: Dictionary) -> void:
 	if entry.text != "":
 		box.add_child(make_text(entry.text, 21, GRAY))
 	if BattleRecording.exists(entry.replay):
-		box.add_child(make_button("Watch replay", _on_watch.bind(entry.replay), true, Figure.GOLD))
+		box.add_child(make_button("Watch replay", _on_watch.bind(entry.replay), true, true))

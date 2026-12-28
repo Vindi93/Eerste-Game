@@ -9,15 +9,19 @@ extends RefCounted
 const KATANA := "katana"
 
 const INFO := {
-	"knuckles": {"name": "Brass knuckles", "price": 15, "strength": 3, "speed": 0},
+	"knuckles": {"name": "Brass knuckles", "short": "Knuckles", "price": 15, "strength": 3, "speed": 0},
 	"knife": {"name": "Knife", "price": 30, "strength": 3, "speed": 5},
-	"bat": {"name": "Baseball bat", "price": 45, "strength": 8, "speed": 0},
+	"bat": {"name": "Baseball bat", "short": "Bat", "price": 45, "strength": 8, "speed": 0},
 	"machete": {"name": "Machete", "price": 75, "strength": 9, "speed": 4},
 	KATANA: {"name": "Katana", "price": 110, "strength": 12, "speed": 5, "forged": true},
 }
 
 static func title(type: String) -> String:
 	return INFO[type].name
+
+## De naam zoals die in een klein vak past
+static func short_title(type: String) -> String:
+	return INFO[type].get("short", INFO[type].name)
 
 ## Prijs van een wapen, of 0 zonder wapen
 static func price(type: String) -> int:

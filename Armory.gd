@@ -123,7 +123,7 @@ func open() -> void:
 				prices[amount] = map._weapon_price(gang, Weapon.price(type)) * amount
 		screen.add_weapon(type, gang, in_use, prices, not candidates(gang, type).is_empty(),
 			_on_buy.bind(type), _open_hand_out.bind(type), _ask_sell.bind(type))
-	map._open_list(screen)
+	map._open_list(screen, "inventory")
 
 func _on_buy(amount: int, type: String) -> void:
 	var scroll_value: int = map.menu_ui.scroll.scroll_vertical
@@ -138,7 +138,7 @@ func _open_hand_out(type: String) -> void:
 	map._open_list(HandOutScreen.create(self, type, map.current_gang, here, map.get_viewport_rect().size, back, func(members):
 		if hand_out(map.current_gang, type, members):
 			map._after_purchase()
-		back.call()))
+		back.call()), "inventory")
 
 func _ask_sell(type: String) -> void:
 	var back := map._reopen.bind(open, map.menu_ui.scroll.scroll_vertical)

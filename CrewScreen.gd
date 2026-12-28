@@ -4,7 +4,7 @@ extends ListScreen
 ## Hier stelt de speler één bende in voor een eigen gevecht: welke gang, hoeveel mensen van elke rang,
 ## hun wapens, hun level en hoe gezond ze zijn.
 
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 const ROW := 66.0
 
 var crew: FightCrew
@@ -16,7 +16,7 @@ func _init(of_crew: FightCrew, screen: Vector2, on_close: Callable, on_copy: Cal
 	super("", Color.WHITE, screen, on_close)
 	crew = of_crew
 	_on_copy = on_copy
-	close_button.text = "Done"
+	show_close("Done")
 	_fill()
 
 func _fill() -> void:
@@ -24,7 +24,7 @@ func _fill() -> void:
 	for child in list.get_children():
 		list.remove_child(child)
 		child.queue_free()
-	heading.text = GangType.title(crew.type)
+	bar.show_title(GangType.title(crew.type))
 	heading.add_theme_color_override("font_color", _color().lightened(0.3))
 	_add_gang()
 	_add_size()
@@ -54,7 +54,7 @@ func _add_gang() -> void:
 		choices.append([short if short != "" else GangType.title(type), type == crew.type, true, func():
 			crew.choose_gang(type)
 			_fill(), GangType.INFO[type].color])
-	box.add_child(make_choices(choices, 3, _color()))
+	box.add_child(make_choices(choices, 3))
 	for line in GangType.strengths(crew.type).filter(_counts_in_fight):
 		box.add_child(make_text("+  " + line, 20, GangScreen.GOOD))
 	for line in GangType.weaknesses(crew.type).filter(_counts_in_fight):
@@ -74,7 +74,7 @@ func _add_size() -> void:
 		choices.append([FightCrew.MIXES[mix].name, mix == crew.mix, true, func():
 			crew.use_mix(mix, crew.count())
 			_fill()])
-	box.add_child(make_choices(choices, 4, _color()))
+	box.add_child(make_choices(choices, 4))
 
 func _add_ranks() -> void:
 	var box := add_box("Ranks and weapons")
@@ -113,7 +113,7 @@ func _add_ranks() -> void:
 		box.add_child(make_choices(GangDesign.of(crew.type).dons().map(func(option):
 			return [option.name, option.id == crew.don, true, func():
 				crew.don = option.id
-				_fill()]), 2, _color()))
+				_fill()]), 2))
 
 func _make_step(text: String, rank: int, by: int) -> Button:
 	var button := make_button(text, func():

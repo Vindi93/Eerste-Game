@@ -7,7 +7,7 @@ extends ListScreen
 const PICTURE := Vector2(116, 84)
 const PICTURE_LENGTH := 92.0   # zo lang is een wapen hoogstens getekend...
 const PICTURE_SCALE := 3.2     # ...maar een klein wapen wordt niet verder vergroot dan dit
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 
 func add_summary(unarmed: int, total: int) -> void:
 	var text := "Everyone has a weapon." if unarmed == 0 else "%d of your %d troops %s no weapon." % [unarmed, total, "has" if unarmed == 1 else "have"]
@@ -54,7 +54,7 @@ func add_weapon(type: String, gang: Gang, in_use: int, prices: Dictionary, can_g
 		box.add_child(make_text("Not for sale. Only a sword forge makes these.", 21, GRAY))
 	var actions := _add_row(box)
 	actions.add_child(make_button("Give out" if stock > 0 or prices.is_empty() else "Buy for troops", on_give, can_give and (stock > 0 or not prices.is_empty()),
-		Figure.GOLD if stock > 0 and can_give else Color.WHITE))
+		stock > 0 and can_give))
 	actions.add_child(make_button("Sell", on_sell, stock > 0))
 
 func _add_row(box: VBoxContainer) -> HBoxContainer:
