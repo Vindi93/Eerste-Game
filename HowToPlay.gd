@@ -139,6 +139,7 @@ func _fill() -> void:
 	_add_point(box, "Taking a new tile or attacking is only possible from a tile directly next to it.")
 	_add_point(box, "Newly captured territory slows you down: in the turn you capture a tile, troops can only move 1 tile from, through or to it. From your next turn on it counts as your own territory.")
 	_add_text(box, "Next, choose who goes. Tap people to add or remove them, or use the slider to quickly pick the healthiest. Your Don stays behind unless you add them or nobody else can move.")
+	_add_text(box, "In a hurry? Tap the destination twice. Everyone who can go moves or attacks right away, without your Don. If you changed who goes, the second tap sends the people you picked.")
 	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight.")
 
 	box = _add_section("Closing off territory")

@@ -15,6 +15,8 @@ const SKIP_BOX := Vector2(176, 56)
 const ACTION_BUTTON := Vector2(176, 80)
 const INFO_WIDTH := 320.0       # zo breed is het kaartje met uitleg over een plek
 const INFO_SCALE := 0.8         # en zoveel kleiner is alles wat erop staat
+const TAP_ROOM := 50.0          # zoveel blijft er rond de aangetikte bestemming vrij als je kiest wie er gaat
+const MIN_MOVE_LIST := 100.0    # en zo hoog blijft de lijst daarbij minstens
 const RESULT_WIDTH := 500.0     # zo breed is het kaartje aan het einde van het spel
 const ACTION_BUTTONS := 5        # zoveel staan er rechts onder
 const BACK_BUTTON := Vector2(320, 100)
@@ -86,6 +88,7 @@ var city_seed := 0                # bepaalt welke gewone huizen waar staan
 var selected_pos: Vector2i = Vector2i(-1, -1)
 var viewed_pos: Vector2i = Vector2i(-1, -1)   # aangetikt om te bekijken, niet om te verplaatsen
 var move_ui: PanelContainer
+var move_scroll: ScrollContainer   # de lijst met wie er mee kan
 var amount_slider: HSlider
 var amount_label: Label
 var loss_label: Label        # waarschuwing dat je met deze aanval gebied kunt kwijtraken
@@ -1242,7 +1245,12 @@ func _update_inventory_button() -> void:
 # ---------- Invoer van de speler ----------
 
 func _on_tile_tapped(pos: Vector2i, spot: Vector2) -> void:
-	if not _player_can_act() or move_ui:
+	if not _player_can_act():
+		return
+	if move_ui:
+		# Nogmaals op de bestemming tikken = meteen gaan, met iedereen die aan staat
+		if pos == _pending_move.to and not confirm_button.disabled:
+			_on_confirm_move()
 		return
 	Sound.play("tap")
 	var node: MapNode = nodes[pos]
@@ -1266,7 +1274,7 @@ func _on_tile_tapped(pos: Vector2i, spot: Vector2) -> void:
 		# Nogmaals op de geselecteerde tegel tikken = selectie opheffen
 		selected_pos = Vector2i(-1, -1)
 	elif selected_pos != Vector2i(-1, -1) and pos in _reachable(current_gang, selected_pos):
-		_ask_and_move(selected_pos, pos)
+		_ask_and_move(selected_pos, pos, spot)
 		return
 	elif node.owner == current_gang and node.unmoved_count > 0:
 		# Eigen tegel selecteren
@@ -1304,7 +1312,7 @@ func _on_water_tapped() -> void:
 func _player_can_act() -> bool:
 	return menu_ui == null and not in_battle and not is_moving and not game_over and not ending_turn and current_gang != null and current_gang.is_player
 
-func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
+func _ask_and_move(from: Vector2i, to: Vector2i, spot: Vector2) -> void:
 	var available = nodes[from].unmoved_count   # alleen troepen die nog niet bewogen hebben
 	if available <= 0:
 		return
@@ -1313,7 +1321,7 @@ func _ask_and_move(from: Vector2i, to: Vector2i) -> void:
 		_notify("You lost a truce in the fight club.\nYou cannot attack %s for %d more turn%s." % [
 			nodes[to].owner.name_with_the, turns, "" if turns == 1 else "s"])
 		return
-	_pending_move = {"from": from, "to": to}
+	_pending_move = {"from": from, "to": to, "spot": spot}
 	_show_move_ui(nodes[from].movable_troops(), nodes[to].owner != null and nodes[to].owner != current_gang)
 
 func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
@@ -1379,14 +1387,14 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	vbox.add_child(amount_slider)
 
 	# Tikken op een personage zet het aan of uit
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(scroll)
+	move_scroll = ScrollContainer.new()
+	move_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(move_scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
 	list.add_theme_constant_override("separation", 8)
-	scroll.add_child(list)
+	move_scroll.add_child(list)
 	move_rows.clear()
 	for member in movable:
 		var row := Roster.make_row(member, current_gang)
@@ -1427,16 +1435,36 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	amount_slider.set_value_no_signal(chosen.size())
 	_update_chosen()
 
-	# De lijst krijgt de hoogte van zijn regels, tot ongeveer de helft van het scherm
-	await get_tree().process_frame
-	if not is_instance_valid(scroll):
-		return
-	scroll.custom_minimum_size.y = minf(list.get_combined_minimum_size().y, screen.y * 0.5)
+	_place_move_ui()
 
-	# Paneel midden op het scherm zetten (na één frame is de grootte bekend)
+## Zet het paneel het liefst midden op het scherm, maar nooit over de plek waar de speler tikte. Daar
+## kan hij dan nog een keer tikken om meteen te gaan.
+func _place_move_ui() -> void:
+	# Na één frame is bekend hoe hoog de teksten en de regels zijn
 	await get_tree().process_frame
-	if move_ui:
-		move_ui.position = (screen - move_ui.size) / 2.0
+	if not move_ui or move_ui.is_queued_for_deletion():
+		return
+	var screen := get_viewport_rect().size
+	var other_height := move_ui.get_combined_minimum_size().y - move_scroll.get_combined_minimum_size().y
+	# De lijst krijgt de hoogte van zijn regels, tot ongeveer de helft van het scherm
+	var list_height := minf(move_scroll.get_child(0).get_combined_minimum_size().y, screen.y * 0.5)
+	var box := Vector2(move_ui.get_combined_minimum_size().x, other_height + list_height)
+	var place := (screen - box) / 2
+	var tap := Rect2(map_view.point_of(_pending_move.spot), Vector2.ZERO).grow(TAP_ROOM)
+	if Rect2(place, box).intersects(tap):
+		var on_left := tap.get_center().x > screen.x / 2
+		var on_top := tap.get_center().y > screen.y / 2
+		if (tap.position.x if on_left else screen.x - tap.end.x) >= box.x + GAP:
+			place.x = tap.position.x - box.x if on_left else tap.end.x
+		else:
+			# Boven of onder de bestemming, desnoods met een kortere lijst
+			var room := (tap.position.y if on_top else screen.y - tap.end.y) - GAP
+			list_height = clampf(room - other_height, minf(list_height, MIN_MOVE_LIST), list_height)
+			box.y = other_height + list_height
+			place.y = maxf(GAP, tap.position.y - box.y) if on_top else minf(tap.end.y, screen.y - GAP - box.y)
+	move_scroll.custom_minimum_size.y = list_height
+	move_ui.size = box
+	move_ui.position = place
 
 func _on_slider_changed(value: float) -> void:
 	# Snel kiezen: de gezondste personages gaan mee
@@ -1463,7 +1491,9 @@ func _update_chosen() -> void:
 	var lost: Array[MapNode] = []
 	if is_battle:
 		lost = _lost_without(current_gang, nodes[_pending_move.from], chosen.size())
-	loss_label.visible = not lost.is_empty()
+	if loss_label.visible == lost.is_empty():
+		loss_label.visible = not lost.is_empty()
+		_place_move_ui()   # het paneel wordt hoger of lager
 	loss_label.text = "You are cut off here. If you lose this battle, you also lose %s." % _blocks_text(lost)
 	for member in move_rows:
 		var selected: bool = member in chosen
