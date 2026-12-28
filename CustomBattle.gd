@@ -41,10 +41,8 @@ func start_fight(fighting: Array[FightSide], place: String, raid := false) -> vo
 	if skipped:
 		return
 	_add_counters()
-	for entry in [["Skip", _skip], ["Stop", _stop]]:
-		_speed_bar.add_child(_make_text_button(entry[0], entry[1]))
-		_speed_bar.move_child(_speed_bar.get_child(-1), 0)
-	_place_speed_bar()
+	_add_text_button("Skip", 84, _skip)
+	_add_text_button("Stop", 84, _stop)
 
 func names_shown() -> String:
 	return FightNames.custom_fights
@@ -54,20 +52,10 @@ func _title_text() -> String:
 		return "%d gangs, one winner" % sides.size()
 	return "%s  %s  %s" % [sides[0].gang.gang_name, "raid" if _raid else "vs", sides[1].gang.gang_name]
 
-func _make_text_button(text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(84, SPEED_BUTTON.y)
-	button.add_theme_font_size_override("font_size", 26)
-	for state in ["normal", "hover", "pressed"]:
-		button.add_theme_stylebox_override(state, _button_style(false))
-	button.pressed.connect(action)
-	return button
-
 ## Rekent de rest van het gevecht uit zonder het te laten zien
 func _skip() -> void:
 	skipped = true
+	process_mode = Node.PROCESS_MODE_INHERIT   # ook als het gevecht op pauze stond
 	hide()
 	Engine.time_scale = 1.0
 	Sound.ambience("")

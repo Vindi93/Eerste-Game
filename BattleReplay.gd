@@ -17,7 +17,6 @@ var _clock := 0.0
 var _frame := 0
 var _next_event := 0
 var _end_wait := END_TIME
-var _pause_button: Button
 
 func start_replay(from: BattleRecording) -> void:
 	_recording = from
@@ -32,12 +31,8 @@ func start_replay(from: BattleRecording) -> void:
 
 	_fit_to_screen()
 	_build_arena(stage.place)
-	_pause_button = _make_button("Pause", 100, _toggle_pause)
-	for button in [_pause_button, _make_button("Restart", 116, _close.bind(true)), _make_button("Stop", 84, _close)]:
-		_speed_bar.add_child(button)
-		_speed_bar.move_child(button, 0)
-	_speed_bar.process_mode = Node.PROCESS_MODE_ALWAYS   # de knoppen werken ook als de rest stilstaat
-	_place_speed_bar()
+	_add_text_button("Restart", 116, _close.bind(true))
+	_add_text_button("Stop", 84, _close)
 	if stage.place == Building.FIGHT_CLUB:
 		_add_cage()
 	_unit_scale = stage.scale
@@ -82,23 +77,6 @@ func _fit_to_screen() -> void:
 		edge.z_index = 10
 		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(edge)
-
-func _make_button(text: String, width: float, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(width, SPEED_BUTTON.y)
-	button.add_theme_font_size_override("font_size", 26)
-	for state in ["normal", "hover", "pressed"]:
-		button.add_theme_stylebox_override(state, _button_style(false))
-	button.pressed.connect(action)
-	return button
-
-## Zet alles in de arena stil, of laat het weer verder gaan
-func _toggle_pause() -> void:
-	var pausing := process_mode != Node.PROCESS_MODE_DISABLED
-	process_mode = Node.PROCESS_MODE_DISABLED if pausing else Node.PROCESS_MODE_INHERIT
-	_pause_button.text = "Play" if pausing else "Pause"
 
 func _close(again := false) -> void:
 	if is_queued_for_deletion():
