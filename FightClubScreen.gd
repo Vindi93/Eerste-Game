@@ -6,7 +6,7 @@ extends ListScreen
 
 signal decided(agreed: bool)
 
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 const YELLOW := Color("ffd76a")
 const RED := Color("ff9a8f")
 
@@ -30,7 +30,7 @@ func _init(fight_club: FightClub, new_deal: FightClub.Deal, own_gang: Gang, scre
 		deal.teams[player] = picked
 		decided.emit(true))
 	if _is_challenged():
-		close_button.text = "Refuse (your Don loses %d aura)" % FightClub.REFUSE_AURA
+		show_close("Refuse (your Don loses %d aura)" % FightClub.REFUSE_AURA, true)
 	else:
 		_fit_size()
 	_fill(true)
@@ -168,13 +168,8 @@ func _add_team(new_team: bool) -> void:
 	box.add_child(_count)
 	_rows.clear()
 	for member in fit:
-		var row := Roster.make_row(member, player)
-		var button := Button.new()
-		button.flat = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.mouse_filter = Control.MOUSE_FILTER_PASS
-		button.pressed.connect(_toggle.bind(member))
-		row.add_child(button)
+		var row := Roster.make_row(member, player, true)
+		row.add_child(make_cover(_toggle.bind(member)))
 		list.add_child(row)
 		_rows[member] = row
 	_update_team()
@@ -190,12 +185,8 @@ func _toggle(member: GangMember) -> void:
 
 func _update_team() -> void:
 	for member in _rows:
-		var selected: bool = member in picked
-		_rows[member].modulate = Color.WHITE if selected else Color(1, 1, 1, 0.45)
-		var style: StyleBoxFlat = _rows[member].get_theme_stylebox("panel")
-		style.border_color = player.color
-		style.set_border_width_all(3 if selected else 0)
-	_fight_button.text = "Fight!" if _is_challenged() else "Challenge " + deal.opponent.name_with_the
+		mark_row(_rows[member], member in picked, player.color)
+	_fight_button.text = ("Fight!" if _is_challenged() else "Challenge " + deal.opponent.name_with_the).to_upper()
 	var ready := picked.size() == deal.size
 	_fight_button.disabled = not ready
 	_count.text = "%d of %d chosen." % [picked.size(), deal.size]
@@ -232,4 +223,4 @@ func _fit_size() -> void:
 	club.fix_stake(deal)
 
 func _add_choices(box: Control, choices: Array, columns: int) -> void:
-	box.add_child(make_choices(choices, columns, player.color))
+	box.add_child(make_choices(choices, columns))

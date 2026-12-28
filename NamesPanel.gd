@@ -3,8 +3,6 @@ extends VBoxContainer
 
 ## Knoppen om te kiezen van wie je in gevechten de naam ziet, zie FightNames.
 
-const TINT := Color("8d5fd3")
-
 var _only_custom: bool
 
 ## only_custom = alleen de keuze voor eigen gevechten
@@ -31,4 +29,4 @@ func _add_choices(title: String, chosen: String, choose: Callable) -> void:
 		return [FightNames.TITLES[choice], choice == chosen, true, func():
 			choose.call(choice)
 			FightNames.save_settings()
-			_fill()]), 2, TINT))
+			_fill()]), 2))

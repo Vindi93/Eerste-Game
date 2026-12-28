@@ -4,35 +4,47 @@ extends CanvasLayer
 ## Het geld van de speler, rechtsboven op elk scherm van het spel. Staat op een eigen laag,
 ## dus ook boven menu's en lijsten, en tijdens gevechten als de kaart verborgen is.
 
-const MARGIN := 16.0
-const TOP := 20.0
+const MARGIN := 18.0
 
 var _panel := PanelContainer.new()
-var _label := Label.new()
+var _money := Label.new()
+var _income := Label.new()
+var _box := MenuTheme.box(Color(MenuTheme.BAR, 0.9), MenuTheme.CARD_EDGE)
 
 func _init() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color.WHITE
-	style.set_corner_radius_all(16)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 5
-	style.content_margin_bottom = 5
-	_panel.add_theme_stylebox_override("panel", style)
+	_box.content_margin_left = 12
+	_box.content_margin_right = 12
+	_box.content_margin_top = 3
+	_box.content_margin_bottom = 5
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Aan de rechterkant vast, een groter bedrag maakt het vakje naar links breder
 	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_panel.offset_left = -MARGIN
-	_panel.offset_right = -MARGIN
-	_panel.offset_top = TOP
-	_label.add_theme_font_size_override("font_size", 26)
-	_label.add_theme_color_override("font_color", CityMap.INK)
-	_panel.add_child(_label)
 	add_child(_panel)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", -9)
+	_panel.add_child(lines)
+	_money.add_theme_font_override("font", TitleLogo.FONT)
+	_money.add_theme_font_size_override("font_size", 34)
+	_money.add_theme_color_override("font_color", MenuTheme.GOLD)
+	_income.add_theme_font_size_override("font_size", 19)
+	for label: Label in [_money, _income]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		lines.add_child(label)
+	set_boxed(false)
+
+## In een gevecht is er geen balk achter het geld, dan krijgt het een eigen vak
+func set_boxed(boxed: bool) -> void:
+	_panel.add_theme_stylebox_override("panel", _box if boxed else StyleBoxEmpty.new())
+	_panel.offset_right = -8.0 if boxed else -MARGIN
+	_panel.offset_left = _panel.offset_right
+	_panel.offset_top = 8 if boxed else 5
+	_income.visible = not boxed   # anders komt het over de teksten boven in de arena
 
 func show_money(money: int, income: int) -> void:
-	_label.text = "$%d (+%d)" % [money, income]
+	_money.text = "$%d" % money
+	_income.text = "%s$%d per turn" % ["+" if income >= 0 else "−", absi(income)]
+	_income.add_theme_color_override("font_color", MenuTheme.GREEN if income >= 0 else MenuTheme.ORANGE)
 
 ## Zoveel ruimte moet een titel bovenaan rechts vrijlaten
 func space() -> float:

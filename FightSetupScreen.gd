@@ -8,8 +8,7 @@ signal start_pressed
 signal simulate_pressed
 signal crew_pressed(crew: FightCrew)
 
-const GRAY := Color(0.75, 0.75, 0.8)
-const TINT := Color("8d5fd3")
+const GRAY := MenuTheme.DIM
 const FACE := Vector2(72, 90)
 
 var setup: FightSetup
@@ -18,7 +17,6 @@ var _start: Button
 func _init(fight_setup: FightSetup, screen: Vector2, on_close: Callable) -> void:
 	super("Custom fight", Figure.GOLD, screen, on_close)
 	setup = fight_setup
-	close_button.text = "Back"
 	_start = add_main_button("", start_pressed.emit)
 	_fill()
 
@@ -26,7 +24,7 @@ func _fill() -> void:
 	for child in list.get_children():
 		list.remove_child(child)
 		child.queue_free()
-	list.add_child(make_choices([_option("Single fight", "is_tournament", false), _option("Tournament", "is_tournament", true)], 2, TINT))
+	list.add_child(make_choices([_option("Single fight", "is_tournament", false), _option("Tournament", "is_tournament", true)], 2))
 	_add_crews()
 	if setup.is_tournament:
 		_add_tournament()
@@ -36,7 +34,7 @@ func _fill() -> void:
 		var box := add_box("Who would win?")
 		box.add_child(make_text("Let the game work out this fight many times and see how often each gang wins.", 20, GRAY))
 		box.add_child(make_button("Simulate", simulate_pressed.emit))
-	_start.text = "Start the tournament" if setup.is_tournament else "Fight!"
+	_start.text = "START THE TOURNAMENT" if setup.is_tournament else "FIGHT!"
 	setup.save()
 
 ## Een knop voor _fill die deze instelling zo zet
@@ -93,12 +91,7 @@ func _add_crew(crew: FightCrew) -> void:
 	if crew.health < 1:
 		extras += ", %d%% health" % roundi(crew.health * 100)
 	texts.add_child(make_text(extras, 20, GRAY))
-	var open := Button.new()
-	open.flat = true
-	open.focus_mode = Control.FOCUS_NONE
-	open.mouse_filter = Control.MOUSE_FILTER_PASS
-	open.pressed.connect(func(): crew_pressed.emit(crew))
-	panel.add_child(open)
+	panel.add_child(make_cover(func(): crew_pressed.emit(crew)))
 	if setup.crews.size() > FightSetup.MIN_GANGS:
 		var remove := make_button("×", func():
 			setup.crews.erase(crew)
@@ -110,17 +103,17 @@ func _add_crew(crew: FightCrew) -> void:
 
 func _add_tournament() -> void:
 	var box := add_box("Tournament")
-	box.add_child(make_choices([_option("Knockout", "league", false), _option("League", "league", true)], 2, TINT))
+	box.add_child(make_choices([_option("Knockout", "league", false), _option("League", "league", true)], 2))
 	box.add_child(make_text("Everyone fights everyone once. Most wins takes it." if setup.league
 		else "The winner of every fight goes on to the next round, until one gang is left.", 20, GRAY))
 	if not setup.league:
 		box.add_child(make_text("Gangs in one fight", 22))
-		box.add_child(make_choices(range(2, FightSetup.MAX_GANGS + 1).map(func(n): return _option(str(n), "per_fight", n)), 3, TINT))
+		box.add_child(make_choices(range(2, FightSetup.MAX_GANGS + 1).map(func(n): return _option(str(n), "per_fight", n)), 3))
 		box.add_child(make_text("Between fights", 22))
 		box.add_child(make_choices([
 			_option("Fresh", "between", FightSetup.Between.FRESH),
 			_option("Healed", "between", FightSetup.Between.HEALED),
-			_option("Wounded", "between", FightSetup.Between.WOUNDED)], 3, TINT))
+			_option("Wounded", "between", FightSetup.Between.WOUNDED)], 3))
 		box.add_child(make_text({
 			FightSetup.Between.FRESH: "Everyone is back for the next fight, also those who fell.",
 			FightSetup.Between.HEALED: "Whoever fell stays gone. The others recover and keep their experience.",
@@ -128,12 +121,12 @@ func _add_tournament() -> void:
 		}[setup.between], 20, GRAY))
 	if setup.league or setup.between == FightSetup.Between.FRESH:
 		box.add_child(make_text("Wins needed to beat someone", 22))
-		box.add_child(make_choices([1, 2, 3].map(func(n): return _option(str(n), "wins_needed", n)), 3, TINT))
+		box.add_child(make_choices([1, 2, 3].map(func(n): return _option(str(n), "wins_needed", n)), 3))
 
 func _add_places() -> void:
 	var box := add_box("Arena")
 	box.add_child(make_choices(([FightSetup.RANDOM_PLACE] + FightSetup.places()).map(func(place):
-		return _option(FightSetup.place_title(place), "place", place)), 3, TINT))
+		return _option(FightSetup.place_title(place), "place", place)), 3))
 	if setup.place == Building.FIGHT_CLUB:
 		box.add_child(make_text("In the cage there is nothing to pick up. Weapons they bring along do count.", 20, GRAY))
 
@@ -146,20 +139,20 @@ func _add_rules() -> void:
 		if not can_raid:
 			choices[0][1] = true
 			choices[1][1] = false
-		box.add_child(make_choices(choices, 2, TINT))
+		box.add_child(make_choices(choices, 2))
 		box.add_child(make_text("A raid is for two gangs, and not in the fight club." if not can_raid
 			else "The %s come in, and the %s do not see it coming." % [_name(0), _name(1)] if setup.raid
 			else "Every gang starts together in its own part of the arena.", 20, GRAY))
 	box.add_child(make_text("When someone is out", 22))
-	box.add_child(make_choices([_option("To the death", "deadly", true), _option("Knocked out", "deadly", false)], 2, TINT))
+	box.add_child(make_choices([_option("To the death", "deadly", true), _option("Knocked out", "deadly", false)], 2))
 	if not setup.deadly:
 		box.add_child(make_text("Whoever drops to %d%% health is out, but nobody dies." % roundi(FightClub.KNOCKOUT * 100), 20, GRAY))
 	box.add_child(make_text("Things to pick up and throw", 22))
 	box.add_child(make_choices([
 		_option("None", "things", FightSetup.Things.NONE), _option("Normal", "things", FightSetup.Things.NORMAL),
-		_option("Lots", "things", FightSetup.Things.LOTS)], 3, TINT))
+		_option("Lots", "things", FightSetup.Things.LOTS)], 3))
 	box.add_child(make_text("Home base bonuses", 22))
-	box.add_child(make_choices([_option("Off", "at_home", false), _option("On", "at_home", true)], 2, TINT))
+	box.add_child(make_choices([_option("Off", "at_home", false), _option("On", "at_home", true)], 2))
 	box.add_child(make_text("Some gangs fight better thanks to what they build at home, like the Bullring or the Steel foundry. On means that they have all of it.", 20, GRAY))
 
 func _name(index: int) -> String:

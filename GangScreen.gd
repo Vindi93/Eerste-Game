@@ -7,7 +7,7 @@ extends ListScreen
 const GOOD := Color("7ee08a")
 const BAD := Color("f0a35e")
 const MUGSHOT := Vector2(96, 120)
-const GRAY := Color(0.75, 0.75, 0.8)
+const GRAY := MenuTheme.DIM
 
 ## Laat een gangtype zien. Met on_choose komt er een knop bij om die gang te kiezen.
 func add_gang(type: String, note := "", on_choose := Callable()) -> void:

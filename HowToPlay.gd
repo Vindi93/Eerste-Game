@@ -61,10 +61,10 @@ func _fill() -> void:
 		var color: Color = GangType.INFO[type].color
 		_add_row(box, _make_tile({"owner": color, "home": type, "building": Building.VILLA}), "%s. Strong: %s. Weak: %s." % [
 			GangType.title(type), _in_one_line(GangType.strengths(type)), _in_one_line(GangType.weaknesses(type))])
-	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the list of gangs on the map.")
+	_add_text(box, "The prices and earnings on this page are the normal ones. In the game you see what your own gang pays and earns. To look up the gangs you are up against, tap the row of gangs above the map.")
 
 	box = _add_section("Your turn")
-	_add_text(box, "The gangs take turns. At the top left, next to Menu, you see which turn it is. When your turn starts:")
+	_add_text(box, "The gangs take turns. At the top left, next to the menu button, you see which turn it is. When your turn starts:")
 	_add_point(box, "Everyone in your gang recovers %d to %d health." % [MapController.REGEN_MIN, MapController.REGEN_MAX])
 	_add_point(box, "Every home base you own brings you money and new troops, also one you captured.")
 	_add_point(box, "Your buildings do their work: they earn money, train people, heal patients and bring in recruits.")
@@ -79,13 +79,13 @@ func _fill() -> void:
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "8"}), "The color shows which gang owns the block. Blocks of the same gang grow together into one territory. The mugshot is the leader of the group that stands there: the highest in rank. The number is how many troops there are.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "3/8", "look": 5}), "Only 3 of these 8 troops can still move this turn.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "home": GangType.MAFIA, "parts": ["wall", "palazzo"], "building": Building.VILLA}), "A home base is where a gang started. On the map it is %d by %d blocks big. The sign shows whose base it was, and the color of the sign who owns it now." % [HomeBase.SIZE, HomeBase.SIZE])
-	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is. To find one, tap the list of gangs and then Go to block under that Don.")
+	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "4", "crown": true, "look": 3}), "The crown shows where a Don is. To find one, tap the row of gangs and then Go to block under that Don.")
 	_add_row(box, _make_tile({"owner": PLAYER_COLOR, "text": "5", "health": 0.6}), "The bar shows the average health of wounded troops. No bar means everyone is fully healthy.")
 	_add_row(box, _make_tile({"building": Building.CAFE, "level": 3}), "Gold dots show the level of a building. No dots means level 1.")
-	_add_text(box, "The list under the Menu button compares the gangs: how many troops each one has, and how much money it earns per turn. Tap it to see more, like their money, buildings and Don.")
+	_add_text(box, "The row of faces above the map compares the gangs: how many troops each one has, and how much money it earns per turn. The one that lights up is taking its turn. Tap the row to see more, like their money, buildings and Don.")
 
 	box = _add_section("Buildings")
-	_add_text(box, "A new city has no special buildings, only home bases and empty plots. Take a plot and you decide what comes there. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the cross or the water to close it. If there is a building, tap the card to open it: you see everything it does, also when it belongs to another gang. Of a home base you see which parts it has, what they do and what can still be added. What is yours, you can improve right there.")
+	_add_text(box, "A new city has no special buildings, only home bases and empty plots. Take a plot and you decide what comes there. Tap any place on the map, and a card tells you what it is, who owns it and who is there. Tap the cross or the water to close it. If there is a building, tap Open on the card: you see everything it does, also when it belongs to another gang. Of a home base you see which parts it has, what they do and what can still be added. What is yours, you can improve right there.")
 	_add_row(box, _make_tile({"building": Building.PLOT, "art": 0}), "An empty plot. Take it like any other block, and tap its hammer to see what you can build. You choose the building and how it looks. Every gang builds in its own style. It works for you from your next turn on.")
 	_add_text(box, "This is what you can build. The prices are for your first one:")
 	for type in Building.in_city():
@@ -99,7 +99,7 @@ func _fill() -> void:
 	_add_text(box, "The youth center and the businesses work for you even when nobody stands there, but then anyone can walk in and take them. A new owner of a youth center starts counting again.")
 
 	box = _add_section("Building up your home base")
-	_add_text(box, "A home base starts small and has no levels. Instead you add parts to it, and each part does something of its own. Tap your base and then its card, or Money, to see what you can build. Every gang has its own base, its own parts and its own way to build:")
+	_add_text(box, "A home base starts small and has no levels. Instead you add parts to it, and each part does something of its own. Tap your base and then Open, or tap Money, to see what you can build. Every gang has its own base, its own parts and its own way to build:")
 	for type in GangType.INFO:
 		_add_row(box, _make_tile({"owner": GangType.INFO[type].color, "home": type, "building": Building.VILLA}),
 			"%s. %s" % [GangType.title(type), HomeBase.GROWTH[GangDesign.of(type).growth()]])
@@ -107,7 +107,7 @@ func _fill() -> void:
 	_add_text(box, "The parts stay when another gang takes the base and work for them. The new owner can build more of them, in the same way as the gang it was built for. Loans are not passed on.")
 
 	box = _add_section("Upgrading buildings")
-	_add_text(box, "Every other building has %d levels. Tap a building you own and then its card to see what the next level does and what it costs. Tap Money to see all your buildings in one list." % Building.MAX_LEVEL)
+	_add_text(box, "Every other building has %d levels. Tap a building you own and then Open to see what the next level does and what it costs. Tap Money to see all your buildings in one list." % Building.MAX_LEVEL)
 	for type in Building.INFO.keys().filter(func(t): return Building.INFO[t].has("costs")):
 		var costs: Array = Building.INFO[type].costs
 		_add_row(box, _make_tile({"building": type, "level": Building.MAX_LEVEL}), "%s: $%d for level 2, $%d for level 3. At level 3: %s" % [
@@ -115,13 +115,13 @@ func _fill() -> void:
 	_add_text(box, "A building keeps its level when another gang takes it, so guard your best ones.")
 
 	box = _add_section("The hospital")
-	_add_text(box, "If you own a hospital, you can send the wounded there from anywhere on the map. Tap Troops and then To hospital. They must not have moved yet this turn, and there must be a free bed.")
+	_add_text(box, "If you own a hospital, you can send the wounded there from anywhere on the map. Tap Troops, open the filter Wounded and tap To hospital. They must not have moved yet this turn, and there must be a free bed.")
 	_add_text(box, "Patients cannot move. Once they are fully healed, they leave their bed and stand at the hospital, ready to move from there. Tap the hospital on the map to see who is in bed.")
 	_add_text(box, "Wounded troops who stand at the hospital use the beds that are left, the worst wounded first. If all beds are taken, they recover at the normal speed.")
 	_add_text(box, "If the hospital is attacked, the patients are lying in their beds. Those with at least %d%% health get up and fight. The others stay in bed, until someone hits them. If the hospital falls, all patients die with it, so guard it well. It cannot bring back the dead." % roundi(Battle.PATIENT_FIGHTS_FROM * 100))
 
 	box = _add_section("Money")
-	_add_text(box, "Your money is always at the top right, also during fights, with what you earn each turn in brackets. Tap Money to spend it. Rival gangs also save up to build and upgrade, and spend extra on troops and weapons when their home base is in danger.")
+	_add_text(box, "Your money is always at the top right, also during fights. Below it on the map you see what you earn each turn. Tap Money to spend it. Rival gangs also save up to build and upgrade, and spend extra on troops and weapons when their home base is in danger.")
 	_add_point(box, "Recruit troops. Each one costs $%d, plus $%d for every member your gang already has. They arrive at your home base and can move next turn. Without a home base you cannot recruit, but a captured one works too." % [MapController.RECRUIT_PRICE, MapController.RECRUIT_PRICE_PER_MEMBER])
 	_add_point(box, "Buy melee weapons for your troops.")
 	_add_point(box, "Put up buildings on your empty plots, upgrade them, and add parts to your home base.")
@@ -130,7 +130,7 @@ func _fill() -> void:
 	_add_text(box, "Tap Inventory to buy 1, 5 or 10 at once and to see what you have in stock. Tap Give out to choose who gets one: a whole group, or people one by one. What is not in stock is bought right away, so with nothing in stock the button says Buy for troops. Everyone can carry one weapon. For a better one you only pay the difference. If the owner falls, the weapon is lost.")
 	for type in Weapon.for_sale():
 		_add_row(box, _make_figure({"weapon": type}), "%s, $%d: %s." % [Weapon.title(type), Weapon.price(type), Weapon.bonus_text(type)])
-	_add_text(box, "Katanas are not for sale. A sword forge puts them in your inventory, and you decide who gets them. The word Inventory turns gold when something in stock is better than what one of your troops carries.")
+	_add_text(box, "Katanas are not for sale. A sword forge puts them in your inventory, and you decide who gets them. Inventory gets a red mark when something in stock is better than what one of your troops carries.")
 	_add_text(box, "To move a weapon from one person to another, tap Troops, then the person, then Change weapon. You can put it back in your inventory there. Weapons in stock can also be sold, for half of what a new one costs you.")
 
 	box = _add_section("Moving")
@@ -166,9 +166,9 @@ func _fill() -> void:
 		roundi(Unit.LAST_STAND_HEALTH * 100), roundi(Unit.LAST_STAND_CHANCE * 100)])
 	_add_row(box, _make_burning_figure(true), "Revenge: blue flames. When someone of the Mexican Cartels falls, friends close by hit %d%% harder for %d seconds. It does not add up with rage, only the strongest of the two counts." % [
 		roundi(GangType.revenge(GangType.CARTELS) * 100), roundi(GangType.REVENGE_TIME)])
-	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, tap Menu and then Sound.")
+	_add_text(box, "Tap 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, open the menu at the top left and tap Settings and then Sound.")
 	_add_text(box, "Tap Pause to freeze a fight and Play to go on. This works in every fight, also in a custom fight or a tournament.")
-	_add_text(box, "Tick Skip fights of other gangs on the map if you only want to watch your own battles. The other gangs still fight by the same rules, and you see on the map who won.")
+	_add_text(box, "Only want to watch your own battles? Open the menu at the top left, tap Settings and set Fights of other gangs to skip. The other gangs still fight by the same rules, and you see on the map who won.")
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")
@@ -225,8 +225,8 @@ func _fill() -> void:
 	_add_row(box, _make_figure({}), "Loyalty: how quickly they help a friend, and how hard they fight while outnumbered. Each point above or below 10 means %d%% more or less damage then. Promotions add loyalty." % roundi(Unit.LOYALTY_DAMAGE * 100))
 	_add_row(box, _make_figure({"aura": GangMember.REPUTATIONS[0].aura}), "Aura: how much others look up to them. With enough aura they get a star next to their name.")
 	_add_row(box, _make_figure({}), "Charisma: how easily they win people over. They are born with it, and it does not grow. The section below explains both.")
-	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Tap someone to see where they are, and Go to block takes you there. Green stats are strong, orange stats are weak.")
-	_add_text(box, "Use the tabs at the top to see only your Capos, Soldiers or Runners, who is armed, unarmed, wounded, in a hospital bed or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
+	_add_text(box, "Tap Troops to see your whole gang, or select a tile first to see only who is there. Tap someone to see where they are, and Go to block takes you there. Green bars are strong, orange bars are weak.")
+	_add_text(box, "Use the tabs at the top to see only your leaders, Soldiers or Runners. Tap Filter to see who is armed, unarmed, wounded, in a hospital bed or ready to upgrade, or who came over from another gang. Such a turncoat also shows the name of their old gang. Tap someone in the list to see what their perks do, when they can be promoted and what you can buy for them.")
 
 	var rookie := GangMember.new()
 	var talker := GangMember.new()
@@ -275,7 +275,7 @@ func _fill() -> void:
 	_add_rank(box, GangMember.Rank.SOLDIER, "No limit on how many you have.")
 	_add_rank(box, GangMember.Rank.CAPO, "One for every %d gang members, and always at least one." % MapController.MEMBERS_PER_CAPO)
 	_add_rank(box, GangMember.Rank.UNDERBOSS, "Only one per gang.")
-	_add_text(box, "When someone is ready, the Troops button turns gold. Open it, choose the tab Ready to upgrade and tap Promote. If all spots are taken, they have to wait. Rival gangs promote their people too.")
+	_add_text(box, "When someone is ready, Troops gets a red mark. Open it, tap the filter Ready to upgrade and then Promote. If all spots are taken, they have to wait. Rival gangs promote their people too.")
 	_add_text(box, "At the start of the game, every gang has one Don, one Capo for every %d members (at least one) and %d Soldiers for every Capo. The rest are Runners." % [
 		MapController.START_MEMBERS_PER_CAPO, MapController.START_SOLDIERS_PER_CAPO])
 
@@ -290,7 +290,7 @@ func _fill() -> void:
 	_add_text(box, "Rival Dons never leave their tile. Yours can move and attack, but losing them hurts.")
 
 	box = _add_section("The event log")
-	_add_text(box, "Tap Event log on the map to look back at what happened, turn by turn: captured buildings and territory, %sfallen Capos, Underbosses and Dons, and big fights." %
+	_add_text(box, "Tap Log below the map to look back at what happened, turn by turn: captured buildings and territory, %sfallen Capos, Underbosses and Dons, and big fights." %
 		("the fight club, " if Building.FIGHT_CLUB_OPEN else ""))
 	_add_text(box, "A fight with %d or more people is a big fight. You can watch %s again with Watch replay, also those between rival gangs. You can pause or restart a replay at any time. Each game keeps the last %d replays of big fights%s." % [
 		Battle.BIG_FIGHT, "big fights and all fights in the fight club" if Building.FIGHT_CLUB_OPEN else "them", BattleRecording.MAX_PER_CITY,
@@ -315,7 +315,7 @@ func _fill() -> void:
 
 	box = _add_section("Saving")
 	_add_text(box, "With autosave on, the game saves by itself when you end your turn and again when your next turn starts. Every game has one autosave, and the autosaves of your last %d games are kept. You can turn it on or off in Settings, also while playing." % SaveGame.MAX_AUTOSAVES)
-	_add_text(box, "You can also save a game yourself: tap Menu during your turn and then Save. Save to your current game, over another saved game, or as a new game, and give it a name if you like. Autosave never changes those games. Continue any of them with Load game in the main menu.")
+	_add_text(box, "You can also save a game yourself: open the menu at the top left during your turn and tap Save. Save to your current game, over another saved game, or as a new game, and give it a name if you like. Autosave never changes those games. Continue any of them with Load game in the main menu.")
 	_add_text(box, "Saved games are stored on this device, in this browser. Clearing the browser data also deletes them.")
 
 	box = _add_section("New game options")
