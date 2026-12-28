@@ -301,7 +301,7 @@ func _fill() -> void:
 	_add_point(box, "Choose the arena and the rules. In a raid between two gangs, the first one attacks and the other does not see it coming.")
 	_add_point(box, "Simulate works out the same fight many times and shows how often each gang wins.")
 	_add_point(box, "A tournament is for up to %d gangs. In a knockout the winner goes on to the next round, in a league everyone fights everyone. Watch every fight, or skip the ones you do not want to see." % FightSetup.MAX_ENTRANTS)
-	_add_point(box, "In Settings, under Names in fights, you choose whose names you see: everyone, level %d and up, only Dons or nobody. Custom fights have their own choice." % FightNames.LEADER_LEVEL)
+	_add_point(box, "In Settings, under Names in fights, you choose whose names you see: everyone, level %d and up, only Dons or nobody. Custom fights have their own choice, which you can also change during a tournament with Settings." % FightNames.LEADER_LEVEL)
 
 	box = _add_section("The police")
 	_add_text(box, "The city has a police force, but they do not take part in the game yet. These are their ranks, from low to high:")

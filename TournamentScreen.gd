@@ -18,6 +18,7 @@ func _init(shown: Tournament, screen: Vector2, on_close: Callable, on_again: Cal
 	super("Tournament", Figure.GOLD, screen, on_close)
 	tournament = shown
 	close_button.text = "Leave the tournament"
+	_add_settings_button()
 	_buttons.add_theme_constant_override("separation", 8)
 	scroll.add_sibling(_buttons)
 	_again = add_main_button("Play it again", on_again)
@@ -26,6 +27,25 @@ func _init(shown: Tournament, screen: Vector2, on_close: Callable, on_again: Cal
 	for button in [watch, make_button("Skip it", skip_pressed.emit), make_button("Skip all", finish_pressed.emit)]:
 		button.custom_minimum_size.y = 90
 		_buttons.add_child(button)
+
+## Naast de knop om het toernooi te verlaten
+func _add_settings_button() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	close_button.add_sibling(row)
+	close_button.reparent(row, false)
+	close_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close_button.size_flags_stretch_ratio = 2.0
+	var button := make_button("Settings", _show_settings)
+	button.custom_minimum_size.y = 100
+	button.add_theme_font_size_override("font_size", 30)
+	row.add_child(button)
+
+## Komt over het schema heen, zodat gevechten die worden uitgerekend gewoon doorgaan
+func _show_settings() -> void:
+	var settings := FightSettingsScreen.new(size, func(): pass)
+	settings.close_button.pressed.connect(settings.queue_free)
+	add_child(settings)
 
 ## busy = er wordt nu een gevecht uitgerekend
 func refresh(busy := false) -> void:
