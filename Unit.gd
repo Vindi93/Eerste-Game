@@ -72,6 +72,7 @@ const WALL_SPACE := 70.0          # staat er zo dichtbij een muur achter hem, da
 # Omsingelen met overmacht
 const FLANK_UNTIL := 80.0         # komt een vijand zo dichtbij, dan stopt iemand met omlopen
 const STUCK_TIME := 1.0           # wie zo lang loopt maar niet vooruitkomt, staat vast...
+const CHASE_TIME := 15.0         # zo lang mogen twee vechters achter elkaar aan lopen, daarna wacht er één
 const STUCK_RANGE := 30.0         # ...als hij binnen deze afstand blijft
 const SQUEEZE_TIME := 1.0         # zo lang loopt hij daarna dwars door zijn vrienden heen
 const ROUTE_TIME := 0.3           # zo vaak zoekt iemand opnieuw een weg om de meubels heen
@@ -135,6 +136,7 @@ var _route_wait := 0.0
 var _stuck_place := Vector2.INF   # hier begon iemand die misschien vaststaat
 var _stuck_time := 0.0
 var _squeeze_left := 0.0
+var _chase_time := 0.0            # zo lang loopt hij al achter een vijand aan zonder erbij te komen
 
 var is_alive: bool:
 	get: return member.health > battle.limit_of(member)
@@ -587,6 +589,7 @@ func _choose_move(delta: float) -> Vector2:
 		# Weg van de vijand en richting de eigen kant
 		return (_way_back() - to_target.normalized() * 0.6).normalized() * _walk_speed()
 	if in_range:
+		_chase_time = 0
 		if attack_cooldown <= 0:
 			_attack(target)
 			attack_cooldown = _attack_pause()
@@ -594,6 +597,9 @@ func _choose_move(delta: float) -> Vector2:
 			return _make_room(delta) if _escape_goal != Vector2.INF else _step_around(to_target)
 		# Tussen twee klappen om de vijand heen draaien
 		return to_target.normalized().orthogonal() * _circle * member.agility * CIRCLE_SPEED
+	_chase_time += delta
+	if _chase_time > CHASE_TIME and target.target == self and target._chase_time > CHASE_TIME and number < target.number:
+		return Vector2.ZERO   # lopen ze allebei om dezelfde kast heen, dan wacht er één tot de ander er is
 	if battle.holds_formation(gang) and _distance_to(target) > WAIT_RANGE * scale.x:
 		return Vector2.ZERO
 	if _is_careful():
