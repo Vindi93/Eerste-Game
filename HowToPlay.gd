@@ -29,8 +29,8 @@ func _fill() -> void:
 	_add_text(box, "A gang is defeated when it has nobody left, or when its Don falls and there is no Capo or Underboss to take over.")
 	_add_text(box, "To hold the city, own at least %d%% of it at the start of %d of your turns in a row, or %d%% in a game that started with %d gangs or more. Drop below that at any moment and the count starts again. Rival gangs can win this way too, so stop them in time. Click the gangs on the left to see how much everyone has." % [
 		roundi(CityRules.WIN_SHARE * 100), CityRules.WIN_TURNS, roundi(CityRules.WIN_SHARE_CROWDED * 100), CityRules.CROWDED])
-	_add_text(box, "Strength is the average share a gang has of all income, businesses and troops. If one gang gets much stronger than the rest, all others go for it first, also if that is you. That starts at %d%% with 3 gangs left, and at %d%% with 8. It does not happen before turn %d, or with only 2 gangs left." % [
-		roundi(CityRules.limit(3) * 100), roundi(CityRules.limit(8) * 100), CityRules.FROM_TURN])
+	_add_text(box, "Strength is the average share a gang has of all income, troops and businesses. Businesses only count once at least %d%% of all places for one are built. If one gang gets much stronger than the rest, all others go for it first, also if that is you. That starts at %d%% with 3 gangs left, and at %d%% with 8. It does not happen before turn %d, or with only 2 gangs left." % [
+		roundi(CityRules.BUILT_FROM * 100), roundi(CityRules.limit(3) * 100), roundi(CityRules.limit(8) * 100), CityRules.FROM_TURN])
 
 	box = _add_section("The gangs")
 	_add_text(box, "Choose your gang when you start a new game. You also choose how many rivals you face, up to all %d other gangs. The map gets a size that fits the number of gangs, and you can change that size yourself. Who they are is picked at random. Each gang has its own strengths and weaknesses, and they count for rivals too." % (GangType.INFO.size() - 1))

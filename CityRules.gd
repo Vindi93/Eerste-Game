@@ -12,7 +12,8 @@ const WIN_TURNS := 5           # zoveel beurten lang
 const LIMIT_TIMES := 1.5
 const LIMIT_STEP := 0.2        # ...en zoveel meer voor elke bende extra. Met twee bendes geldt de regel niet.
 const LEAST_GANGS := 3
-const FROM_TURN := 10          # eerder zegt het niets, dan is één winkel al een groot deel van alle zaken
+const FROM_TURN := 10          # eerder zijn alle bendes nog zo klein dat een toevallige voorsprong niets zegt
+const BUILT_FROM := 0.9        # zaken tellen pas mee als zoveel van alle plekken voor een zaak bebouwd is, eerder is één winkel al een groot deel
 const AI_HUNT := 4.0           # zoveel liever valt de computer die bende aan...
 const AI_SPARE := 2.0          # ...en zoveel minder graag een ander
 const AI_DARE := 0.8           # tegen die bende durft hij ook met minder overmacht aan te vallen, zie MapController.AI_ATTACK_RATIO
@@ -66,7 +67,13 @@ func winner() -> Gang:
 static func limit(count: int) -> float:
 	return (LIMIT_TIMES + LIMIT_STEP * (count - LEAST_GANGS)) / count if count >= LEAST_GANGS else INF
 
-## Welk deel van het totaal elke bende heeft, als bende -> {income, businesses, troops, all}. all is het gemiddelde.
+## Of er genoeg zaken gebouwd zijn om ze mee te tellen
+func counts_businesses() -> bool:
+	var places := map.nodes.values().filter(func(n): return n.building != "" and not n.is_home and map._can_enter(n.position))
+	return not places.is_empty() and places.filter(func(n): return not n.is_plot).size() >= places.size() * BUILT_FROM
+
+## Welk deel van het totaal elke bende heeft, als bende -> {income, businesses, troops, all}. all is het
+## gemiddelde, zonder de zaken zolang die nog niet meetellen.
 func strengths() -> Dictionary:
 	var amounts := {}
 	var totals := {"income": 0.0, "businesses": 0.0, "troops": 0.0}
@@ -78,7 +85,7 @@ func strengths() -> Dictionary:
 		}
 		for key in totals:
 			totals[key] += amounts[gang][key]
-	var counted := totals.keys().filter(func(key): return totals[key] > 0)
+	var counted := totals.keys().filter(func(key): return totals[key] > 0 and (key != "businesses" or counts_businesses()))
 	for gang in amounts:
 		var parts: Dictionary = amounts[gang]
 		for key in totals:

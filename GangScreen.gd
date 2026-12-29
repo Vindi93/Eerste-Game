@@ -56,8 +56,10 @@ func _add_city(box: VBoxContainer, gang: Gang, rules: CityRules) -> void:
 		return
 	var limit := CityRules.limit(parts.size())
 	var part: Dictionary = parts[gang]
-	box.add_child(make_text("Strength: %d%% (income %d%%, businesses %d%%, troops %d%%)" % [
-		floori(part.all * 100), roundi(part.income * 100), roundi(part.businesses * 100), roundi(part.troops * 100)], 20))
+	var shares := "income %d%%, troops %d%%" % [roundi(part.income * 100), roundi(part.troops * 100)]
+	if rules.counts_businesses():
+		shares += ", businesses %d%%" % roundi(part.businesses * 100)
+	box.add_child(make_text("Strength: %d%% (%s)" % [floori(part.all * 100), shares], 20))
 	box.add_child(_make_marked_bar(part.all, gang.color, limit))
 	if gang == rules.strongest:
 		box.add_child(make_text("The others go for %s first" % ("you" if gang.is_player else "them"), 20, MenuTheme.ORANGE))
