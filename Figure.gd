@@ -76,13 +76,15 @@ const FALL_TIME := 0.4
 const GRITTY_HITS := ["punch", "hook", "kick"]   # klappen zonder slagwapen
 const WALK_FRAMES := 6
 const GET_UP_TIME := 0.6
-const HIT_ZONES := {"mid": "r_body", "low": "r_leg"}   # waar een klap van een vechtstijl raakt, het hoofd is gewoon "hit"
+const HIT_ZONES := {"mid": "r_body", "low": "r_leg"}   # hoe iemand op een klap reageert, bij het hoofd is dat "r_head"
+const SHAKE_TIME := 0.13      # zo lang trilt iemand na een klap
 
 var animated := false: set = _set_animated
 var frame_time := 1.0 / 24   # tijd tussen twee tekeningen, langer kost minder rekenkracht
 var walking := false
 var held := ""        # voorwerp in de hand, zie Prop
 var guard := false   # vuisten omhoog
+var own_shadow := true   # tekent zijn schaduw zelf. In een gevecht doet FightShadows dat meestal.
 var in_bed := false  # ligt op zijn rug op een bed, onder de deken
 
 var _member: GangMember
@@ -180,8 +182,8 @@ func fall() -> void:
 
 ## Waar het midden van iemand die gevallen is op de grond ligt, vanaf de voeten
 func fallen_middle() -> Vector2:
-	if _gritty and _anim != "":
-		return Vector2(_facing * _gritty.style_middle(FightStyle.frame(_anim, INF)) * scale.x, 2)
+	if _gritty and _gritty.can_fight():
+		return Vector2(_facing * _gritty.style_middle(FightStyle.frame(FightStyle.anim_for(style, _anim if _anim != "" else "ko"), INF)) * scale.x, 2)
 	if _gritty:
 		return Vector2(_facing * _gritty.lying_middle() * scale.x, 2)
 	return Vector2(-_facing * 28 * scale.x, 5)
@@ -191,6 +193,7 @@ func fight_with(new_style: String) -> void:
 	style = new_style
 	if _gritty and style != "":
 		_gritty.prepare_fight(style)
+		queue_redraw()
 
 ## Laat een beweging van een vechtstijl zien, "" breekt hem af. In de klassieke stijl zijn dat gewone klappen.
 func play(anim: String) -> void:
@@ -387,38 +390,67 @@ func _draw_gritty() -> void:
 		_pen.flush(self)
 		return
 	var ground := Transform2D(0, Vector2(_facing, 1), 0, Vector2(0, FEET))
-	if not is_finite(_fall_time):
-		_pen.clear()
-		_pen.draw_set_transform_matrix(ground)
-		_draw_ground()
-		_pen.flush(self)
-	if _cheering:
-		ground.origin.y -= absf(sin(_time * 7)) * 5
+	if _hit_time < SHAKE_TIME:
+		ground.origin.x += sin(_hit_time * 95) * 1.6
+	if own_shadow:
+		draw_shadow(self)
 	var carries := held if held != "" else _weapon_drawing()
-	var move := _style_anim()
-	if move != "":
-		var time := _anim_time if move == _anim else _hit_time if move == HIT_ZONES.get(_hit_zone) \
-				else GET_UP_TIME - (_down_total - _down_time) if move == "getup" else fmod(_time, FightStyle.length(move))
-		if style == FightStyle.SUMO and FightStyle.data().anims.has(move + "_sumo"):
-			move += "_sumo"
-		_gritty.draw_style(self, FightStyle.frame(move, time), ground, "" if _anim_holds and _anim != "" else carries, _member.wounds())
+	if _gritty.can_fight():
+		var now := _moment()
+		var anim: String = now[0]
+		var nr := FightStyle.frame(FightStyle.anim_for(style, anim), now[1])
+		_gritty.draw_style(self, nr, ground, "" if anim in FightStyle.LYING or anim in ["ko", "getup"] else carries, _member.wounds())
 	else:
+		if _cheering:
+			ground.origin.y -= absf(sin(_time * 7)) * 5
 		_gritty.draw(self, _pose(), ground, carries, _member.wounds())
 	draw_set_transform(Vector2.ZERO)
 
-## De beweging uit FightStyle die nu te zien is, of "" voor een gewone houding uit _pose()
-func _style_anim() -> String:
-	if style == "" or (_anim == "" and (is_finite(_fall_time) or _cheering)):
-		return ""
+## Tekent de schaduw, met een vlek in de bendekleur eronder. place is waar dit figuurtje op canvas staat.
+func draw_shadow(canvas: CanvasItem, place := Transform2D(), alpha := 1.0) -> void:
+	if _gritty == null or in_bed:
+		return
+	if not is_finite(_fall_time):
+		canvas.draw_set_transform_matrix(place * Transform2D(0, Vector2(1, 0.27), 0, Vector2(0, FEET)))
+		canvas.draw_circle(Vector2.ZERO, _half + 9, Color(_color, 0.45 * alpha), true, -1, true)
+	var ground := place * Transform2D(0, Vector2(_facing, 1), 0, Vector2(0, FEET))
+	if _gritty.can_fight():
+		var now := _moment()
+		_gritty.draw_style_shadow(canvas, FightStyle.frame(FightStyle.anim_for(style, now[0]), now[1]), ground, alpha)
+	else:
+		_gritty.draw_shadow(canvas, _pose(), ground, alpha)
+
+## De beweging die nu te zien is en hoe lang die al bezig is, zie FightStyle
+func _moment() -> Array:
 	if _anim != "":
-		return _anim
+		return [_anim, _anim_time]
+	if is_finite(_fall_time):
+		return ["ko", _fall_time]
 	if is_finite(_down_time):
-		return "getup" if _down_total - _down_time < GET_UP_TIME else ""
-	if _hit_time < HIT_TIME:
-		return HIT_ZONES.get(_hit_zone, "")
-	if not guard or walking or _dodge_time < DODGE_TIME or _punch_time < PUNCH_TIME:
-		return ""
-	return "" if is_armed() else "stand_" + style
+		var left := _down_total - _down_time
+		return ["getup", GET_UP_TIME - left] if left < GET_UP_TIME else ["ko", _down_time]
+	if _cheering:
+		return _looping("cheer")
+	var hit: String = HIT_ZONES.get(_hit_zone, "r_head")
+	if _hit_time < FightStyle.length(hit):
+		return [hit, _hit_time]
+	if _dodge_time < DODGE_TIME:
+		return ["dodge", _dodge_time * FightStyle.length("dodge") / DODGE_TIME]
+	if _punch_time < PUNCH_TIME:
+		if _attack == "swing":
+			return ["weapon", _punch_time]
+		# De klap komt meteen aan, daarom duurt het uithalen maar heel even
+		if _punch_time < 0.05 or _punch_time > 0.22:
+			return ["chamber" if _attack == "kick" else "windup", 0.0]
+		return ["jab" if _attack == "hook" else _attack, 0.0]
+	if walking:
+		return ["walk", fposmod(_step / TAU, 1.0) * FightStyle.length("walk")]
+	if not guard:
+		return ["stand", 0.0]
+	return _looping("idle" if style == "" or is_armed() else "stand_" + style)
+
+func _looping(anim: String) -> Array:
+	return [anim, fmod(_time, FightStyle.length(anim))]
 
 ## Met een wapen in de hand vecht iemand vooral daarmee. Een boksbeugel zit gewoon om zijn vuist.
 func is_armed() -> bool:

@@ -2,33 +2,40 @@ class_name GrittyLook
 extends RefCounted
 
 ## Tekent een personage in de ruwe nachtstijl. Elke gang heeft één plaatje met acht verschillende
-## lichamen in alle houdingen, in res://gritty/gangs. Een Don is meestal nummer 0 (zie GangDesign.dons) en
+## lichamen in de gewone houdingen, in res://gritty/gangs. Een Don is meestal nummer 0 (zie GangDesign.dons) en
 ## de vrouw nummer 7, de anderen krijgen een lichaam met ongeveer dezelfde huidskleur. Een Don is
 ## compleet getekend, op de andere lichamen komt het hoofd dat bij hun mugshot hoort. Figure bepaalt
 ## welke houding er te zien is.
 ##
 ## De houdingen staan in het json-bestand naast het plaatje, onder "looks", met per houding: de plek in
 ## het plaatje (x, y, breedte, hoogte), de verschuiving vanaf de voeten, de hand met de richting van het
-## wapen, en het gezicht met zijn kanteling. Bij een lichaam zonder hoofd komen daar bij: het midden van het
-## hoofd, hoever het gedraaid is, welke stand van het hoofd erbij hoort, en soms wat er voor het
-## gezicht langs komt, zoals een arm. Onder "heads" staat per mugshot elke stand van het hoofd.
-## Alles in pixels, het personage kijkt naar rechts.
+## wapen, en het gezicht met zijn kanteling. Daarna komt voor het losse hoofd: het midden, hoever het
+## gedraaid is, welke stand erbij hoort, wat er voor het gezicht langs komt (zoals een arm, 0 als er niets is)
+## en of het hoofd gespiegeld is. Als laatste de schaduw op de grond. Onder "heads" staat per mugshot elke
+## stand van het hoofd. Alles in pixels, het personage kijkt naar rechts.
 ##
-## De houdingen van de vechtstijlen staan apart, in res://gritty/styles, met één plaatje per lichaam. Die worden
-## pas geladen als iemand echt gaat vechten, zie prepare_fight(). De plekken in het plaatje zijn verkleind
-## ("scale"), de rest is in dezelfde maten. Een hoofd kan daar gespiegeld zijn, dat staat achteraan. De extra
-## standen van het hoofd, voor als iemand draait of valt, staan per gang in <gang>h.
+## De vloeiende bewegingen voor een gevecht staan apart, in res://gritty/styles, met een json-bestand per
+## lichaam, en een plaatje per vechtstijl. In "basis" staat wat iedereen nodig heeft, zoals lopen en
+## vallen. Een plaatje wordt pas geladen als iemand echt gaat vechten, zie prepare_fight(). De plekken in
+## die plaatjes zijn verkleind ("scale"), de rest is in dezelfde maten.
 
 const FOLDER := "res://gritty/gangs/"
 const STYLES := "res://gritty/styles/"
+const BASIS := "basis"
 const SCALE := 0.385         # van pixels in het plaatje naar de maten van Figure
 const PROP_SCALE := 1 / 6.0  # hetzelfde voor de voorwerpen
+const SHADOW_ZOOM := 1 / 3.0 # een schaduw is zoveel kleiner getekend, hij is toch zacht
 const DON := 0
 const WOMAN := 7
 const MEN := [1, 2, 3, 4, 5, 6]
-const FIST := 6.0            # zoveel van de vuist komt voor het wapen langs
+const FIST := 6.5            # zoveel van de vuist komt voor het wapen langs
 const LYING := ["fallA", "fallB", "down"]
 const WOUND := Color("7d0c0c")
+
+# Wat er op welke plek van een houding staat
+const FRONT := 16
+const MIRRORED := 17
+const SHADOW := 18
 
 static var _atlases := {}    # gang -> inhoud van het json-bestand
 static var _props := {}      # voorwerp -> plek in het plaatje
@@ -40,19 +47,13 @@ var _head_texture: Texture2D
 var _head := []              # de standen van het hoofd, leeg als dat al aan het lichaam vastzit
 var _width := 1.0            # wie veel kan hebben, is breder
 
-var _body := ""              # gang en nummer van het lichaam
-var _face_gang := ""
-var _face := 0
+var _type := ""              # gang en nummer van het lichaam
+var _number := 0
 # Alleen voor wie vecht:
 var _style_data: JSON = null   # vasthouden, dan laadt de volgende met dit lichaam hem niet opnieuw
-var _style_texture: Texture2D
-var _style_frames := {}
+var _style_textures := {}      # vechtstijl of BASIS -> plaatje
+var _style_frames := []
 var _style_zoom := 1.0
-var _heads_data: JSON = null
-var _heads_texture: Texture2D
-var _extra_heads := []
-var _heads_zoom := 1.0
-var _as_sumo := false        # een sumoworstelaar is breder, ook als hij gewoon staat of loopt
 
 static func create(member: GangMember, gang_type: String) -> GrittyLook:
 	var type := gang_type
@@ -62,29 +63,32 @@ static func create(member: GangMember, gang_type: String) -> GrittyLook:
 	var number := number_of(member, type)
 	look._texture = load(FOLDER + type + ".webp")
 	look._frames = _atlas_of(type).looks[number]
-	look._body = type + str(number)
+	look._type = type
+	look._number = number
 	look._width = remap(clampi(member.max_health, 70, 140), 70, 140, 0.93, 1.09)
 	if number != DON and type != Police.TYPE:
 		# Wie overliep, heeft de kleren van zijn nieuwe gang en zijn eigen gezicht
 		var face_gang := member.face_gang if member.face > 0 else type
-		look._face_gang = face_gang
-		look._face = member.face if member.face > 0 else number
 		look._head_texture = load(FOLDER + face_gang + ".webp")
-		look._head = _atlas_of(face_gang).heads[look._face - 1]
+		look._head = _atlas_of(face_gang).heads[(member.face if member.face > 0 else number) - 1]
 	return look
 
-## Laadt de houdingen van de vechtstijl. Portretten hebben die niet nodig.
+## Laadt de bewegingen van de vechtstijl. Portretten hebben die niet nodig.
 func prepare_fight(style: String) -> void:
-	_style_data = load(STYLES + _body + ".json")
-	_style_texture = load(STYLES + _body + ".webp")
+	_style_data = load(STYLES + "%s/%d.json" % [_type, _number])
 	_style_frames = _style_data.data.frames
 	_style_zoom = _style_data.data.scale
-	_as_sumo = style == FightStyle.SUMO
-	if not _head.is_empty():
-		_heads_data = load(STYLES + _face_gang + "h.json")
-		_heads_texture = load(STYLES + _face_gang + "h.webp")
-		_extra_heads = _heads_data.data.heads[_face - 1]
-		_heads_zoom = _heads_data.data.scale
+	_style_texture(BASIS)
+	_style_texture(style)
+
+func can_fight() -> bool:
+	return not _style_frames.is_empty()
+
+## Het plaatje van een vechtstijl. In een herhaling kan iemand ook een beweging van een andere stijl doen.
+func _style_texture(style: String) -> Texture2D:
+	if not _style_textures.has(style):
+		_style_textures[style] = load(STYLES + "%s/%d_%s.webp" % [_type, _number, style])
+	return _style_textures[style]
 
 static func _known(gang_type: String) -> String:
 	return gang_type if GangType.INFO.has(gang_type) else GangType.INFO.keys()[0]
@@ -123,24 +127,40 @@ static func number_of(member: GangMember, gang_type: String) -> int:
 
 ## Tekent deze houding met de voeten op ground. carries is een wapen of voorwerp, of leeg.
 func draw(canvas: CanvasItem, pose: String, ground: Transform2D, carries: String, wounds: int) -> void:
-	if pose in LYING:
-		carries = ""
-	if _as_sumo:
-		draw_style(canvas, int(FightStyle.data().sumo[pose]), ground, carries, wounds)
-		return
-	var frame: Array = _frames.get(pose, _frames.idle if _frames.has("idle") else _frames.values()[0])
-	_draw_frame(canvas, frame, _texture, 1.0, ground, carries, wounds)
+	_draw_frame(canvas, _pose_frame(pose), _texture, 1.0, ground, "" if pose in LYING else carries, wounds)
 
-## Hetzelfde voor een beeld van een vechtstijl, zie FightStyle.frame()
+## Hetzelfde voor een beeld van een beweging, zie FightStyle.frame()
 func draw_style(canvas: CanvasItem, nr: int, ground: Transform2D, carries: String, wounds: int) -> void:
-	_draw_frame(canvas, _style_frames[str(nr)], _style_texture, _style_zoom, ground, carries, wounds)
+	_draw_frame(canvas, _style_frames[nr], _style_texture(FightStyle.part_of(nr)), _style_zoom, ground, carries, wounds)
+
+## De schaduw op de grond die bij deze houding hoort
+func draw_shadow(canvas: CanvasItem, pose: String, ground: Transform2D, alpha := 1.0) -> void:
+	_draw_shadow(canvas, _pose_frame(pose), _texture, 1.0, ground, alpha)
+
+func draw_style_shadow(canvas: CanvasItem, nr: int, ground: Transform2D, alpha := 1.0) -> void:
+	_draw_shadow(canvas, _style_frames[nr], _style_texture(FightStyle.part_of(nr)), _style_zoom, ground, alpha)
+
+func _pose_frame(pose: String) -> Array:
+	return _frames.get(pose, _frames.idle)
+
+func _place(ground: Transform2D) -> Transform2D:
+	return ground * Transform2D(0, Vector2(SCALE * _width, SCALE), 0, Vector2.ZERO)
+
+func _draw_shadow(canvas: CanvasItem, frame: Array, texture: Texture2D, zoom: float, ground: Transform2D, alpha: float) -> void:
+	if frame[SHADOW] is Array:
+		canvas.draw_set_transform_matrix(_place(ground))
+		_draw_piece(canvas, texture, frame[SHADOW], zoom * SHADOW_ZOOM, Color(1, 1, 1, alpha))
 
 func _draw_frame(canvas: CanvasItem, frame: Array, texture: Texture2D, zoom: float, ground: Transform2D, carries: String, wounds: int) -> void:
-	var place := ground * Transform2D(0, Vector2(SCALE * _width, SCALE), 0, Vector2.ZERO)
+	var place := _place(ground)
 	canvas.draw_set_transform_matrix(place)
 	_draw_piece(canvas, texture, frame, zoom)
 	if not _head.is_empty():
-		_draw_head(canvas, place, frame, texture, zoom)
+		canvas.draw_set_transform_matrix(place * Transform2D(frame[14], Vector2(-1 if frame[MIRRORED] else 1, 1), 0, Vector2(frame[12], frame[13])))
+		_draw_piece(canvas, _head_texture, _head[int(frame[15])], 1.0)
+		canvas.draw_set_transform_matrix(place)
+		if frame[FRONT] is Array:
+			_draw_piece(canvas, texture, frame[FRONT], zoom)
 	if wounds > 0:
 		_draw_wounds(canvas, place, frame, wounds)
 	if carries == "":
@@ -155,25 +175,13 @@ func _draw_frame(canvas: CanvasItem, frame: Array, texture: Texture2D, zoom: flo
 	canvas.draw_texture_rect_region(texture, fist, Rect2((fist.position - corner) * zoom + Vector2(frame[0], frame[1]), fist.size * zoom))
 
 ## Een stuk uit een plaatje: plek en maat in het plaatje, en waar de linkerbovenhoek komt
-static func _draw_piece(canvas: CanvasItem, texture: Texture2D, piece: Array, zoom: float) -> void:
+static func _draw_piece(canvas: CanvasItem, texture: Texture2D, piece: Array, zoom: float, color := Color.WHITE) -> void:
 	var size := Vector2(piece[2], piece[3])
-	canvas.draw_texture_rect_region(texture, Rect2(Vector2(piece[4], piece[5]), size / zoom), Rect2(Vector2(piece[0], piece[1]), size))
-
-func _draw_head(canvas: CanvasItem, place: Transform2D, frame: Array, texture: Texture2D, zoom: float) -> void:
-	var mirrored := frame.size() > 17
-	canvas.draw_set_transform_matrix(place * Transform2D(frame[14], Vector2(-1 if mirrored else 1, 1), 0, Vector2(frame[12], frame[13])))
-	var stance := int(frame[15])
-	if stance < _head.size():
-		_draw_piece(canvas, _head_texture, _head[stance], 1.0)
-	else:
-		_draw_piece(canvas, _heads_texture, _extra_heads[stance - _head.size()], _heads_zoom)
-	canvas.draw_set_transform_matrix(place)
-	if frame.size() > 16 and frame[16] is Array:
-		_draw_piece(canvas, texture, frame[16], zoom)
+	canvas.draw_texture_rect_region(texture, Rect2(Vector2(piece[4], piece[5]), size / zoom), Rect2(Vector2(piece[0], piece[1]), size), color)
 
 ## Waar het midden van het lichaam in een beeld van een vechtstijl is, vanaf de voeten en kijkend naar rechts
 func style_middle(nr: int) -> float:
-	var frame: Array = _style_frames[str(nr)]
+	var frame: Array = _style_frames[nr]
 	return (frame[4] + frame[2] / _style_zoom / 2.0) * SCALE
 
 ## Waar het midden van iemand die ligt zich bevindt, vanaf de voeten en kijkend naar rechts
