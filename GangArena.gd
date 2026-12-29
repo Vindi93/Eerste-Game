@@ -26,16 +26,6 @@ const ARENAS := {
 		"miami": "Tiki bar",
 		"cartels": "Cantina",
 	}},
-	Building.CASINO: {"folder": "casinos", "names": {
-		"irish": "Pot of Gold",
-		"bikers": "Lucky 13",
-		"skinheads": "Top Hat",
-		"mafia": "Il Padrino",
-		"hooligans": "Lucky Dog",
-		"yakuza": "Cho-Han",
-		"miami": "Casino boat",
-		"cartels": "El Sol",
-	}},
 	Building.HOSPITAL: {"folder": "hospitals", "names": {
 		"irish": "St. Brigid's",
 		"bikers": "Body shop",
@@ -45,6 +35,16 @@ const ARENAS := {
 		"yakuza": "Lotus clinic",
 		"miami": "Beauty clinic",
 		"cartels": "Farmacia",
+	}},
+	Building.CASINO: {"folder": "casinos", "names": {
+		"irish": "Pot of Gold",
+		"bikers": "Lucky 13",
+		"skinheads": "Top Hat",
+		"mafia": "Il Padrino",
+		"hooligans": "Lucky Dog",
+		"yakuza": "Cho-Han",
+		"miami": "Casino boat",
+		"cartels": "El Sol",
 	}},
 	Building.SHOP: {"folder": "shops", "names": {
 		"irish": "Caps & Coats",
