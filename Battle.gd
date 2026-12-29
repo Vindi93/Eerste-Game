@@ -48,6 +48,12 @@ const PATIENT_FIGHTS_FROM := 0.4   # vanaf dit deel van zijn gezondheid
 const BIG_FIGHT := 30           # vanaf zoveel mensen samen komt het een groot gevecht is, zie EventLog
 const TURNCOAT_HEALTH := 0.3   # met zoveel van zijn levenspunten staat een overloper weer op
 
+# Wie zijn Don beschermt, staat in een kring om hem heen, zie Tactic.PROTECT
+const RING_NEAR := 78.0        # zo ver van de Don staat iedereen minstens
+const RING_GAP := 58.0         # zoveel ruimte krijgt ieder op de kring
+const QUIET_TIME := 10.0       # valt er zo lang geen klap, dan gaat iedereen gewoon vechten
+const INTRO_TIME := 5.0
+
 const MOST_NAMES := 5
 const MAX_CAGE_SCALE := 1.8    # een duel in de fight club staat groot in beeld
 
@@ -109,6 +115,10 @@ var _is_prepared := false     # de verdedigers staan klaar in formatie
 var _is_entered := false      # de eerste aanvaller is binnen
 var screen: Vector2           # zo groot is het beeld waarin gevochten wordt
 var recording: BattleRecording = null   # van grote gevechten en de fight club, om later terug te kijken
+var tactics := {}             # bende -> Tactic, leeg als er niets te kiezen viel zoals in de fight club
+var _leaders := {}            # bende die dicht bij elkaar blijft -> om wie ze heen staat
+var _quiet := 0.0             # zo lang raakte niemand iemand
+var _intro_left := 0.0        # zo lang staat nog in beeld wat beide bendes van plan zijn
 var perks := {}               # bende -> wat haar thuisbasis in dit gevecht doet, zie HomeRules.battle_perks
 var killers := {}             # wie er sneuvelde -> door wie
 var kill_tools := {}          # wie er sneuvelde -> waarmee: een wapen, "" voor blote handen of GameStats.OBJECT
@@ -185,6 +195,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	if not in_cage:
 		_scatter_props(place)   # in de kooi vechten ze met blote vuisten
 
+	_show_plans()
 	if not skipped:
 		_start_sound()
 	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
@@ -375,8 +386,21 @@ func _spawn_outside(field: Outside) -> void:
 	var places := field.around_middle(defenders.size(), starts.map(func(start): return start.place))
 	for i in range(defenders.size()):
 		_spawn_unit(defenders[i], defender_gang, places[i] - to_middle)
+	if uses(attacker_gang, Tactic.SURROUND):
+		# De helft komt van de andere kant
+		for i in range(1, starts.size(), 2):
+			var start := starts[i]
+			start.way = -start.way
+			start.place.x = field.floor_rect.get_center().x * 2 - start.place.x
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, starts[i].place - to_middle).wait_outside(starts[i].way)
+
+## Om en om, zodat beide groepen even sterk zijn
+func _every_other(members: Array[GangMember]) -> Array[GangMember]:
+	var half: Array[GangMember] = []
+	for i in range(1, members.size(), 2):
+		half.append(members[i])
+	return half
 
 func _spawn_in_room() -> void:
 	var to_middle := Vector2(0, Figure.FEET * _unit_scale)   # van de voeten naar het midden
@@ -403,8 +427,14 @@ func _spawn_in_room() -> void:
 			_spawn_unit(defenders[i], defender_gang, spots[i].place - to_middle).relax(randf_range(0.1, SURPRISE_TIME), spots[i].middle.x)
 	var attackers := _by_rank(_attackers)
 	attackers.reverse()
-	var places := room.queue_outside(attackers.size(), screen.y)
 	_outside = attackers.size()
+	if uses(attacker_gang, Tactic.SURROUND):
+		var around := _every_other(attackers)
+		attackers = attackers.filter(func(m): return m not in around)
+		var ways := room.side_way_in(around.size())
+		for i in range(around.size()):
+			_spawn_unit(around[i], attacker_gang, ways[i].place - to_middle).wait_outside(ways[i].way)
+	var places := room.queue_outside(attackers.size(), screen.y)
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, places[i] - to_middle).wait_outside()
 
@@ -741,6 +771,64 @@ func drop_near(prop: Prop, place: Vector2) -> void:
 
 # ---------- Tactiek ----------
 
+func uses(gang: Gang, tactic: int) -> bool:
+	return tactics.get(gang, Tactic.NONE) == tactic
+
+## Om wie deze bende heen blijft staan, of null als ze gewoon vecht
+func leader_of(gang: Gang) -> Unit:
+	var leader: Unit = _leaders.get(gang)
+	return leader if is_instance_valid(leader) and leader.is_alive else null
+
+## Vertelt wat beide bendes van plan zijn
+func _show_plans() -> void:
+	var plans := []
+	for gang in [attacker_gang, defender_gang]:
+		if tactics.has(gang):
+			plans.append(Tactic.NEWS[tactics[gang]] % gang.gang_name)
+	if not plans.is_empty():
+		show_tactic(".  ".join(plans) + ".")
+		_intro_left = INTRO_TIME
+
+## Zet iedereen van deze bende op een eigen plek rond de Don, of rond de hoogste in rang als die er niet is.
+## Valt hij, zijn ze nog maar met een paar of gebeurt er te lang niets, dan vecht iedereen weer gewoon.
+func _form_ring(gang: Gang) -> void:
+	var own: Array[Unit] = []
+	var enemies := Vector2.ZERO
+	var count := 0
+	for u in units:
+		if not u.inside or u.in_bed:
+			continue
+		if u.gang == gang:
+			own.append(u)
+		else:
+			enemies += u.feet()
+			count += 1
+	if not _leaders.has(gang):
+		if own.is_empty() or is_coming_in(gang):
+			return
+		_leaders[gang] = own.reduce(func(a, b): return b if b.member.rank > a.member.rank else a)
+	var leader := leader_of(gang)
+	if leader == null or own.size() < Tactic.LEAST[Tactic.PROTECT] or _quiet > QUIET_TIME:
+		tactics.erase(gang)
+		_leaders.erase(gang)
+		return
+	if count == 0:
+		return
+	own.erase(leader)
+	# Wie waar staat gaat op volgorde, zodat ze elkaar niet kruisen
+	var middle := leader.feet()
+	var facing := middle.direction_to(enemies / count).angle()
+	var angles := {}
+	for u in own:
+		angles[u] = wrapf((u.feet() - middle).angle() - facing, -PI, PI)
+	own.sort_custom(func(a, b): return angles[a] < angles[b])
+	var radius := ring_size(own.size())
+	for i in range(own.size()):
+		own[i].guard_spot = _walkable(middle + Vector2.from_angle(facing + TAU * ((i + 0.5) / own.size() - 0.5)) * radius)
+
+func ring_size(count: int) -> float:
+	return maxf(RING_NEAR, count * RING_GAP / TAU) * _unit_scale
+
 func is_holding(gang: Gang) -> bool:
 	return gang == _holding
 
@@ -760,6 +848,10 @@ func comes_as_crowd() -> bool:
 
 ## Zolang een groot deel van de aanvallers nog buiten is, wachten de eersten bij de deur op de rest
 func waits_for_others(gang: Gang) -> bool:
+	return not uses(gang, Tactic.STORM) and is_coming_in(gang)
+
+## Of er nog veel aanvallers door de deur moeten
+func is_coming_in(gang: Gang) -> bool:
 	return not (room and room.is_outside) and gang == attacker_gang and _outside > _attackers.size() * WAIT_UNTIL_INSIDE
 
 ## Wie klaarstaat in formatie, blijft staan tot er genoeg aanvallers binnen zijn
@@ -773,6 +865,9 @@ func may_shout() -> bool:
 	return true
 
 func _update_tactics() -> void:
+	for gang in [attacker_gang, defender_gang]:
+		if uses(gang, Tactic.PROTECT):
+			_form_ring(gang)
 	var sides := {attacker_gang: 0, defender_gang: 0}
 	var resting := 0   # wie nog op bed ligt, telt niet mee
 	for u in units:
@@ -792,14 +887,22 @@ func _update_tactics() -> void:
 		_holding = smallest
 		_is_losing = false
 		_stop_surrounding()
-		show_tactic("Outnumbered! %s: watch out!" % smallest.gang_name, _tactic_color())
+		if _intro_left <= 0:
+			_warn_outnumbered()
+	if _holding == null:
+		for gang in [attacker_gang, defender_gang]:
+			if uses(gang, Tactic.SURROUND) and not is_coming_in(attacker_gang):
+				_surround(gang)
 	if _holding != null:
 		var started := _attackers.size() if _holding == attacker_gang else _defenders.size() - resting
 		if not _is_losing and sides[_holding] > 1 and sides[_holding] <= started * LOSING_BELOW:
 			show_tactic("%s: stick together!" % _holding.gang_name, _tactic_color())
 			_is_losing = true
 			_call_together()
-		_surround()
+		_surround(biggest)
+
+func _warn_outnumbered() -> void:
+	show_tactic("Outnumbered! %s: watch out!" % _holding.gang_name, _tactic_color())
 
 func _tactic_color() -> Color:
 	return _holding.color.lightened(0.45)
@@ -809,9 +912,10 @@ func show_tactic(text: String, color := Color.WHITE) -> void:
 	_tactic_label.text = text
 	_tactic_label.add_theme_color_override("font_color", color)
 
-func _stop_surrounding() -> void:
+func _stop_surrounding(gang: Gang = null) -> void:
 	for u in units:
-		u.flank = Vector2.INF
+		if gang == null or u.gang == gang:
+			u.flank = Vector2.INF
 
 ## De Don of anders wie de meeste aura heeft, roept de rest bij elkaar
 func _call_together() -> void:
@@ -821,22 +925,22 @@ func _call_together() -> void:
 			leader = u
 	leader.shout("Stick together!")
 
-## Wie met meer is, verdeelt zich in een kring om de vijanden. Iedereen krijgt een eigen kant,
+## Deze bende verdeelt zich in een kring om de vijanden. Iedereen krijgt een eigen kant,
 ## in dezelfde volgorde als ze nu staan, zodat ze elkaar niet kruisen.
-func _surround() -> void:
+func _surround(gang: Gang) -> void:
 	var center := Vector2.ZERO
 	var enemies: Array[Unit] = []
 	var hunters: Array[Unit] = []
 	for u in units:
 		if not u.inside or u.in_bed:
 			continue
-		if u.gang == _holding:
+		if u.gang != gang:
 			enemies.append(u)
 			center += u.feet()
 		else:
 			hunters.append(u)
 	if enemies.is_empty() or hunters.size() < 2:
-		_stop_surrounding()
+		_stop_surrounding(gang)
 		return
 	center /= enemies.size()
 	var ring := 0.0
@@ -909,6 +1013,14 @@ func _step(delta: float) -> void:
 		recording.advance(units, delta)
 	_shout_wait -= delta
 	_tactics_wait -= delta
+	_quiet += delta
+	if _intro_left > 0:
+		_intro_left -= delta
+		if _intro_left <= 0:
+			if _holding == null:
+				show_tactic("")
+			elif not _is_losing:
+				_warn_outnumbered()
 	if _somebody_fell():
 		units = units.filter(func(u): return is_instance_valid(u) and u.is_alive)
 	if _is_decided():
@@ -952,6 +1064,7 @@ func xp_factor(gang: Gang) -> float:
 	return GangMember.xp_factor(own, _attackers.size() + _defenders.size() - own, knockout == 0)
 
 func count_damage(from: GangMember, to: GangMember, amount: int) -> void:
+	_quiet = 0
 	_damage_dealt[from] = _damage_dealt.get(from, 0) + amount
 	_damage_taken[to] = _damage_taken.get(to, 0) + amount
 

@@ -23,6 +23,8 @@ const CROWD_DELAY := 1.0       # seconden extra, keer hoeveel de wortel van de g
 const CENTER_LIFT := 70.0      # zoveel staat dat stuk naar achteren, dan is er vooraan plaats om te vechten
 const CENTER_GAP := 18.0       # zoveel ruimte is er rond het stuk in het midden
 const PAIR_CHANCE := 0.4       # zo vaak gaan er twee tegelijk door de deur
+const SIDE_DEPTH := 60.0       # zo dicht langs de kant moet vloer vrij zijn waar een groep van opzij binnenkomt...
+const SIDE_GAP := 60.0         # ...en zo ver lopen ze achter elkaar
 const STANDING_SPACE := 66.0   # zoveel ruimte houdt een groepje dat staat te wachten rond zich
 # Hoe groot de groepjes zijn die in een zaak rondhangen, als [van, tot]. Elke regel komt even vaak voor.
 const GROUP_SIZES := [[1, 1], [1, 1], [2, 3], [2, 3], [4, 7]]
@@ -457,6 +459,23 @@ func beds_in_reach(reach: float) -> Array[Dictionary]:
 			beds.append_array(found)
 	beds.shuffle()
 	return beds
+
+## Waar een groep klaarstaat die omgelopen is en van opzij binnenkomt, als {place, way}, een voor een achter
+## elkaar
+func side_way_in(count: int) -> Array[Dictionary]:
+	var way: Vector2 = [Vector2.LEFT, Vector2.RIGHT].pick_random()
+	var edge := floor_rect.position.x if way == Vector2.RIGHT else floor_rect.end.x
+	# Het liefst achterin, waar ze langs de kant meteen kunnen lopen
+	var spots := free_spots().filter(func(spot): return absf(spot.x - edge) < SIDE_DEPTH * _scale and spot.y < floor_rect.get_center().y)
+	if spots.is_empty():
+		spots = [Vector2(edge, floor_rect.get_center().y)]
+	var y: float = spots.pick_random().y
+	var ways: Array[Dictionary] = []
+	var behind := 0.0
+	for i in range(count):
+		behind += SIDE_GAP * _scale * randf_range(0.8, 1.5)
+		ways.append({"place": Vector2(edge - way.x * behind, y), "way": way})
+	return ways
 
 ## Plekken op straat voor de deur, onder het beeld. De eerste staat vooraan en de laatste loopt
 ## alleen achteraan. Door de deur kunnen ze maar met een of twee tegelijk, en niet mooi in de maat.

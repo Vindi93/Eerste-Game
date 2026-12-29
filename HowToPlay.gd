@@ -158,9 +158,16 @@ func _fill() -> void:
 		_add_point(box, "Rival gangs are careful. They never send more than half of their gang, or a third if it is to the death, and only half of that before turn %d. They want good odds for a building, and stay home when their base is in danger." % FightClub.AI_CAREFUL_UNTIL)
 		_add_point(box, "Refusing is allowed, but costs the Don %d aura. A gang can challenge once every %d turns, and is left alone for %d turns after being challenged." % [FightClub.REFUSE_AURA, FightClub.REST, FightClub.REST])
 
+	box = _add_section("Tactics")
+	_add_text(box, "With at least %d fighters on both sides, you choose how your people fight, when you attack and when you are attacked. In a smaller fight they do what you chose last." % Tactic.ASK_FROM)
+	_add_point(box, "Storm: straight at them. The first hit of everyone lands %d%% harder, but they are open to hits." % roundi((Tactic.FIRST_BLOW - 1) * 100))
+	_add_point(box, "Surround, with at least %d people: close in from all sides. When you attack, half of them go round and come in from the side. They hit %d%% harder when their enemy is busy with someone else." % [Tactic.LEAST[Tactic.SURROUND], roundi((Tactic.BEHIND - 1) * 100)])
+	_add_point(box, "Protect the Don, with at least %d people: everyone stays in a ring around the Don and takes %d%% less damage, but does not chase anyone. Without the Don they stand around the highest rank. If that person falls, the ring breaks up." % [Tactic.LEAST[Tactic.PROTECT], roundi((1 - Tactic.RING_TAKEN) * 100)])
+	_add_text(box, "No tactic beats another one by itself. The other gang chooses too, and you only see what when the fight starts.")
+
 	box = _add_section("Arenas and objects")
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders hang around the place, some alone and some in groups, and need a moment to notice. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
-	_add_text(box, "Attackers cannot all get through the door at once. They come in one or two at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time. Only in a home base do the defenders see you coming: they stand ready in rows and hold their ground while the first attackers come in.")
+	_add_text(box, "Attackers cannot all get through the door at once. They come in one or two at a time, and the first ones wait near the entrance for the rest, unless they storm in. That gives the defenders more time. Only in a home base do the defenders see you coming: they stand ready in rows and hold their ground while the first attackers come in.")
 	_add_text(box, "The home base of every gang has its own arena: %s. You fight there whenever someone attacks that base, no matter who owns it by then." % ", ".join(HomeArena.NAMES.values()))
 	if GangArena.available():
 		for building in GangArena.ARENAS:
