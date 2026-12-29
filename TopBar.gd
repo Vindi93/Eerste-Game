@@ -39,7 +39,9 @@ func _init(icon: String, text: String, color: Color, width: float) -> void:
 func add_action(icon: String, action: Callable) -> void:
 	var other := Button.new()
 	other.size = Vector2.ONE * BUTTON
-	other.position = Vector2(size.x - MARGIN - BUTTON, 16)
+	var place := func(): other.position = Vector2(size.x - MARGIN - BUTTON, 16)
+	resized.connect(place)
+	place.call()
 	other.focus_mode = Control.FOCUS_NONE
 	other.draw.connect(func(): MenuIcon.draw(other, icon, other.size / 2 + Vector2(2, 0), 32, MenuTheme.CREAM))
 	other.pressed.connect(action)

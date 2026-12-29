@@ -1,8 +1,8 @@
 class_name NewGameScreen
 extends ListScreen
 
-## Een nieuw spel instellen: met welke gang je speelt en hoe groot de stad is. Alle losse instellingen
-## staan onder Advanced.
+## Een nieuw spel instellen: links met welke gang je speelt, in het midden wie dat zijn, en rechts hoe
+## groot de stad is.
 
 signal start_pressed
 signal gang_changed(type: String)
@@ -24,25 +24,39 @@ var gang_type := GangType.MAFIA
 var _before_drag := {}   # de stand van alles toen je een schuif vastpakte
 var _sliders := {}       # naam -> de regel met de schuif
 var _poster: GangPoster
-var _faces := GangFaces.new()
+var _tiles := {}         # gang -> haar vakje
 var _cities := HBoxContainer.new()
-var _advanced := VBoxContainer.new()
 
 func _init(screen: Vector2, on_close: Callable) -> void:
 	super("New game", Figure.GOLD, screen, on_close)
 	for key in VALUES:
 		values[key] = VALUES[key][3]
 	_load_settings()
-	_poster = GangPoster.new(clampf(screen.y - 760, 480, 560))
+	split([600, 1.3, 1])
+	add_section("Choose your gang")
+	start_grid(2)
+	var rows := ceili(GangType.INFO.size() / 2.0)
+	var height := maxf(200, (size.y - TopBar.HEIGHT - 100) / rows - 12)   # zo is de kolom vol
+	for type: String in GangType.INFO:
+		var tile := GangTile.new(type, don_of(type), GangType.INFO[type].color, height)
+		tile.add_title(GangType.nickname(type), 27, MenuTheme.CREAM)
+		var cover := make_cover(_choose_gang.bind(type))
+		cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tile.add_child(cover)
+		put(tile)
+		_tiles[type] = tile
+	use_column(1)
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_poster = GangPoster.new()
 	_poster.turned.connect(_turn_gang)
 	list.add_child(_poster)
-	_faces.chosen.connect(_choose_gang)
-	list.add_child(_faces)
+	use_column(2)
 	add_section("City")
 	_cities.add_theme_constant_override("separation", 12)
 	list.add_child(_cities)
-	_add_advanced()
-	add_main_button("Start game", start_pressed.emit)
+	_add_values()
+	add_styles(add_box("Look"))
+	add_main_button("Start game", start_pressed.emit).custom_minimum_size.y = 116
 	_show_gang()
 	_show_values()
 
@@ -60,33 +74,18 @@ func _choose_gang(type: String) -> void:
 
 func _show_gang() -> void:
 	_poster.show_gang(gang_type)
-	_faces.show_chosen(gang_type)
+	for type in _tiles:
+		_tiles[type].show_chosen(type == gang_type)
 
 # ---------- Stad ----------
 
-func _add_advanced() -> void:
-	var panel := make_panel(MenuTheme.EDGE)
-	list.add_child(panel)
-	var box := VBoxContainer.new()
-	panel.add_child(box)
-	var link := MarginContainer.new()
-	box.add_child(link)
-	link.add_child(make_link("Advanced", "Map size, troops, style", _toggle_advanced.bind(link), "down"))
-	_advanced.visible = false
-	box.add_child(_advanced)
+func _add_values() -> void:
+	var box := add_box("Fine-tune")
 	for key in VALUES:
-		var line := add_slider(_advanced, VALUES[key][0], VALUES[key][1], VALUES[key][2], values[key], _on_value_changed.bind(key), 210)
+		var line := add_slider(box, VALUES[key][0], VALUES[key][1], VALUES[key][2], values[key], _on_value_changed.bind(key), 210)
 		line.slider.drag_started.connect(func(): _before_drag = values.duplicate())
 		line.slider.drag_ended.connect(func(_changed): _before_drag.clear())
 		_sliders[key] = line
-	add_styles(_advanced)
-
-func _toggle_advanced(link: Container) -> void:
-	_advanced.visible = not _advanced.visible
-	link.get_child(0).queue_free()
-	link.add_child(make_link("Advanced", "Map size, troops, style", _toggle_advanced.bind(link), "up" if _advanced.visible else "down"))
-	if _advanced.visible:
-		scroll_to(100000)
 
 func _on_value_changed(value: int, key: String) -> void:
 	values[key] = value

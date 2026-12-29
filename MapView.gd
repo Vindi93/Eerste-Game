@@ -40,19 +40,36 @@ var _zooming: Tween             # loopt na een tik op een zoomknop
 ## Zonder zoom staat de linkerbovenhoek van de stad op origin in dit venster. Op de vakken in covers
 ## liggen knoppen, daar komt de stad niet achter als je helemaal uitzoomt.
 func _init(map: CityMap, window: Vector2, origin: Vector2, covers: Array[Rect2]) -> void:
-	size = window
 	clip_contents = true
 	city_map = map
 	city_map.mouse_filter = MOUSE_FILTER_IGNORE
 	_tile = map.tile_size
-	_sea = Rect2(-origin, size)
+	add_child(map)
+	_measure(window, origin, covers)
 	_center = _sea.get_center()
-	var far := far_fit(map, window, covers)
+	_place_map()
+
+func _measure(window: Vector2, origin: Vector2, covers: Array[Rect2]) -> void:
+	size = window
+	_sea = Rect2(-origin, size)
+	var far := far_fit(city_map, window, covers)
 	_far_zoom = far.block / _tile
 	_far_center = (size / 2 - far.origin) / _far_zoom
-	map.sea = _sea.merge(Rect2(_far_center - size / 2 / _far_zoom, size / _far_zoom))
-	add_child(map)
+	city_map.sea = _sea.merge(Rect2(_far_center - size / 2 / _far_zoom, size / _far_zoom))
+	city_map.queue_redraw()
+
+## Voor als het venster een andere vorm krijgt. De stad past daar dan weer precies in.
+func change_window(window: Vector2, covers: Array[Rect2]) -> void:
+	_stop_zooming()
+	var city := Vector2i((city_map.size / city_map.tile_size).round())
+	var fit := best_fit(city.x, city.y, city_map.cells(), window, covers)
+	_tile = fit.block
+	zoom = 1.0
+	city_map.resize_blocks(_tile)
+	_measure(window, fit.origin, covers)
+	_center = _sea.get_center()
 	_place_map()
+	zoomed.emit()
 
 ## Zoekt de grootste blokken waarmee de hele stad in het venster past zonder dat er een blok achter een
 ## van deze vakken ligt. Water mag er wel achter liggen. Geeft de grootte en de linkerbovenhoek terug.

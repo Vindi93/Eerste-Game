@@ -27,7 +27,10 @@ var _shown := PAGE
 
 func _init(screen: Vector2, on_close: Callable) -> void:
 	super("Stats", Figure.GOLD, screen, on_close)
+	split([270, 1])
+	add_section("Show")
 	add_tabs(TABS, _show_tab)
+	use_column(1)
 	_show_tab(OVERVIEW)
 
 func _show_tab(tab: String) -> void:
@@ -37,6 +40,8 @@ func _show_tab(tab: String) -> void:
 
 func _fill(tab: String) -> void:
 	open_tab(tab)
+	use_column(1)
+	clear_list()
 	match tab:
 		CUSTOM:
 			_fill_custom()
@@ -57,6 +62,16 @@ func _fill_overview() -> void:
 	var won := _with_result(_games, GameStats.WON)
 	var lost := _with_result(_games, GameStats.LOST)
 	var ended := won.size() + lost.size()
+	# Drie kolommen, zo verdeeld dat ze ongeveer even lang zijn
+	var parts := HBoxContainer.new()
+	parts.add_theme_constant_override("separation", 14)
+	list.add_child(parts)
+	var use_part := func():
+		list = VBoxContainer.new()
+		list.add_theme_constant_override("separation", 12)
+		_shape_column(list, 1)
+		parts.add_child(list)
+	use_part.call()
 	_add_win_ring()
 	var box := add_box("Games")
 	add_numbers(box, [
@@ -68,6 +83,7 @@ func _fill_overview() -> void:
 		[_number(_got("gangs_beaten")), "Gangs beaten"],
 	])
 
+	use_part.call()
 	box = add_box("Fights")
 	add_numbers(box, [
 		[_number(_got("flawless")), "Won without losses"], [_number(_got("outnumbered_wins")), "Won outnumbered"], [_number(_record("fight_size")), "Biggest fight (people)"],
@@ -88,6 +104,7 @@ func _fill_overview() -> void:
 		box = add_box("Kills by weapon")
 		_add_bars(box, _total.kills_with, _tool_title)
 
+	use_part.call()
 	box = add_box("City")
 	add_numbers(box, [
 		[_number(_got("blocks_taken")), "Blocks taken"], [_number(_got("blocks_lost")), "Blocks lost"], [_number(_record("blocks")), "Most at once"],
@@ -108,6 +125,7 @@ func _fill_overview() -> void:
 	])
 	_add_bars(box, _total.spent, func(what): return SPENT.get(what, what), _money)
 
+	use_column(1)
 	var partial := _games.filter(func(g): return g.partial).size()
 	if partial > 0:
 		_add_note("%s started before the game kept statistics. Of the time before that, only the turns count." % _amount(partial, "game"))
@@ -125,6 +143,7 @@ func _fill_own() -> void:
 			"losses": _with_result(games, GameStats.LOST).size(), "turns": sum.turns, "count": sum.count})
 	_sort_rows(rows)
 	_add_highlights(rows, [["Most fights", "fights"], ["Most fights won", "fights_won"], ["Most kills", "kills"], ["Most own losses", "losses"]])
+	start_grid(3)
 	for row in rows:
 		var box := _add_gang(row.type)
 		add_numbers(box, [
@@ -143,6 +162,7 @@ func _fill_rivals() -> void:
 			rows.append({"type": type, "met": met, "count": _total.versus.get(type, {})})
 	_sort_rows(rows)
 	_add_highlights(rows, [["Most fights", "fights"], ["Most kills", "kills"], ["Killed most of yours", "losses"], ["Beat you most", "beat_you"]])
+	start_grid(3)
 	for row in rows:
 		var box := _add_gang(row.type)
 		var count: Dictionary = row.count
@@ -156,6 +176,7 @@ func _fill_rivals() -> void:
 			box.add_child(make_text("They took out your gang %s." % _amount(count.beat_you, "time"), 22, BAD))
 
 func _fill_games() -> void:
+	start_grid(3)
 	for game in _games.slice(0, _shown):
 		var box := _add_gang(game.gang)
 		var result := "Not finished"
@@ -175,6 +196,7 @@ func _fill_games() -> void:
 			about.append(_time(game.seconds) + " played")
 		box.add_child(make_text(", ".join(about), 20, GRAY))
 		box.add_child(make_text("Against " + ", ".join(game.rivals.map(_title)), 20, GRAY))
+	_grid = null
 	if _games.size() > _shown:
 		list.add_child(make_button("Show older", func():
 			_shown += PAGE
@@ -183,7 +205,7 @@ func _fill_games() -> void:
 func _fill_custom() -> void:
 	var data := PlayerStats.custom()
 	if data.fights == 0:
-		_add_note("No custom fights yet. Tap Custom fight in the main menu to set one up.")
+		_add_note("No custom fights yet. Click Custom fight in the main menu to set one up.")
 		return
 	add_numbers(add_box("Custom fights"), [[_number(data.fights), "Fights"], [_number(data.tournaments), "Tournaments"]])
 	var rows := []
@@ -191,6 +213,7 @@ func _fill_custom() -> void:
 		rows.append({"type": type, "count": data.gangs[type].merged({"fights_won": data.gangs[type].get("won", 0)})})
 	_sort_rows(rows)
 	_add_highlights(rows, [["Most fights", "fights"], ["Most fights won", "won"], ["Took down the most", "beaten"], ["Most tournaments won", "cups"]])
+	start_grid(3)
 	for row in rows:
 		var box := _add_gang(row.type)
 		add_numbers(box, [
@@ -198,6 +221,7 @@ func _fill_custom() -> void:
 			[_number(row.count.beaten), "Took down"], [_number(row.count.lost), "Own losses"], [_ratio(row.count.beaten, row.count.lost), "Per loss"],
 		])
 		_add_win_bar(box, row)
+	_grid = null
 	_add_note("Fights from Simulate do not count.")
 
 # ---------- Onderdelen ----------

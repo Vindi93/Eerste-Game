@@ -19,6 +19,7 @@ func _ready() -> void:
 	if intro_seen:
 		return
 	intro_seen = true
+	SettingsScreen.restore_screen()
 	backdrop.play_intro()
 	main_panel.modulate.a = 0
 	create_tween().tween_property(main_panel, "modulate:a", 1.0, 0.4).set_delay(0.5)
@@ -46,7 +47,7 @@ func _on_how_to_play_pressed() -> void:
 
 func _on_custom_fight_pressed() -> void:
 	main_panel.hide()
-	backdrop.hide()   # tijdens een gevecht hoeft de telefoon dit niet ook nog te tekenen
+	backdrop.hide()   # tijdens een gevecht hoeft de computer dit niet ook nog te tekenen
 	var fights := CustomFight.new()
 	fights.closed.connect(func():
 		fights.queue_free()

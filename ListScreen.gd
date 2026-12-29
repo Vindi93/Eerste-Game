@@ -1,34 +1,43 @@
 class_name ListScreen
 extends ColorRect
 
-## Schermvullende lijst met een balk erboven, met daarin een pijl terug en de titel.
+## Schermvullende lijst met een balk erboven, met daarin een pijl terug en de titel. Met split() komen er
+## kolommen naast elkaar, die elk apart scrollen. Wat je toevoegt, komt in de kolom die met use_column()
+## gekozen is.
 
 const ICON := 80.0
 const FACE := Vector2(80, 100)
-const MARGIN := 20
-const MAX_WIDTH := 900.0   # op een breed scherm wordt de lijst niet breder dan dit
+const MARGIN := 28
+const MAX_WIDTH := 2500.0     # op een heel breed scherm wordt de inhoud niet breder dan dit
+const READ_WIDTH := 1300.0    # en één kolom niet breder dan dit, anders lees je slecht
+const COLUMN_GAP := 24
+const HOVER := Color(1, 1, 1, 0.05)
 
-var list := VBoxContainer.new()
-var scroll := ScrollContainer.new()
+var list: VBoxContainer         # de lijst in de gekozen kolom...
+var scroll: ScrollContainer     # ...en waarin die scrolt
+var columns: Array[ScrollContainer] = []
 var bar: TopBar
 var heading: Label
 var close_button := Button.new()   # alleen zichtbaar als onderaan een knop nodig is, zie show_close
 var _list_tabs := {}   # naam van een tab -> haar knop
+var _margin := MarginContainer.new()
+var _frame := HBoxContainer.new()   # de kolommen
+var _grid: GridContainer        # hier komen de kaartjes in na start_grid
+var _question: Control          # zie ask
+var _width := READ_WIDTH        # zo breed mag de inhoud worden
+var _under_bar := false
 
 func _init(title: String, title_color: Color, screen: Vector2, on_close: Callable) -> void:
 	color = MenuTheme.BACK
 	size = screen
 	theme = MenuTheme.create()
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.offset_top = TopBar.HEIGHT
-	var side := maxi(MARGIN, roundi((screen.x - MAX_WIDTH) / 2))
-	margin.add_theme_constant_override("margin_left", side)
-	margin.add_theme_constant_override("margin_right", side)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
-	add_child(margin)
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.offset_top = TopBar.HEIGHT
+	_margin.add_theme_constant_override("margin_top", 20)
+	_margin.add_theme_constant_override("margin_bottom", 20)
+	_set_width(READ_WIDTH)
+	add_child(_margin)
 
 	bar = TopBar.new("back", title, MenuTheme.GOLD if title_color == Figure.GOLD else title_color, screen.x)
 	bar.button.pressed.connect(_go_back)
@@ -37,15 +46,12 @@ func _init(title: String, title_color: Color, screen: Vector2, on_close: Callabl
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
-	margin.add_child(vbox)
-
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(scroll)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.mouse_filter = Control.MOUSE_FILTER_PASS
-	list.add_theme_constant_override("separation", 10)
-	scroll.add_child(list)
+	_margin.add_child(vbox)
+	_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_frame.add_theme_constant_override("separation", COLUMN_GAP)
+	vbox.add_child(_frame)
+	_add_column(1)
+	use_column(0)
 
 	close_button.visible = false
 	close_button.custom_minimum_size = Vector2(0, 90)
@@ -53,7 +59,96 @@ func _init(title: String, title_color: Color, screen: Vector2, on_close: Callabl
 	close_button.pressed.connect(on_close)
 	vbox.add_child(close_button)
 
-## De pijl bovenaan
+func _ready() -> void:
+	get_viewport().size_changed.connect(_fit)
+
+## Past zich aan als het venster een andere vorm krijgt, ook door Full screen
+func _fit() -> void:
+	size = get_viewport_rect().size - Vector2(0, TopBar.HEIGHT if _under_bar else 0.0)
+	bar.size.x = size.x
+	_set_width(_width)
+
+func _set_width(width: float) -> void:
+	_width = width
+	var side := maxi(MARGIN, roundi((size.x - width) / 2))
+	_margin.add_theme_constant_override("margin_left", side)
+	_margin.add_theme_constant_override("margin_right", side)
+
+## Verdeelt het scherm in kolommen. Een breedte boven de 10 is vast, de rest van de ruimte wordt verdeeld
+## naar de andere getallen. Doe dit voordat er iets in de lijst staat.
+func split(widths: Array) -> void:
+	_set_width(MAX_WIDTH)
+	_shape_column(columns[0].get_parent(), widths[0])
+	for width in widths.slice(1):
+		_add_column(width)
+
+func _add_column(width: float) -> void:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	_shape_column(column, width)
+	_frame.add_child(column)
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(roll)
+	var inside := VBoxContainer.new()
+	inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inside.mouse_filter = Control.MOUSE_FILTER_PASS
+	inside.add_theme_constant_override("separation", 12)
+	roll.add_child(inside)
+	columns.append(roll)
+
+static func _shape_column(column: Control, width: float) -> void:
+	column.custom_minimum_size.x = width if width > 10 else 1.0
+	column.size_flags_horizontal = Control.SIZE_FILL if width > 10 else Control.SIZE_EXPAND_FILL
+	column.size_flags_stretch_ratio = 1.0 if width > 10 else width
+
+func use_column(index: int) -> void:
+	scroll = columns[index]
+	list = scroll.get_child(0)
+	_grid = null
+
+## Vanaf nu komen de kaartjes in zoveel kolommen naast elkaar, tot de volgende kop
+func start_grid(count: int) -> GridContainer:
+	_grid = make_grid(count)
+	list.add_child(_grid)
+	return _grid
+
+static func make_grid(count: int, gap := 12) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = count
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.mouse_filter = Control.MOUSE_FILTER_PASS
+	grid.add_theme_constant_override("h_separation", gap)
+	grid.add_theme_constant_override("v_separation", gap)
+	return grid
+
+## Zet een kaartje in de lijst, of in het raster als dat er is
+func put(card: Control) -> void:
+	if _grid:
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size.x = maxf(1, card.custom_minimum_size.x)   # zo worden alle kolommen even breed
+		_grid.add_child(card)
+	else:
+		list.add_child(card)
+
+## Zet het scherm onder de balk van het spel, die dan de titel en de pijl terug laat zien
+func sit_under_bar() -> void:
+	_under_bar = true
+	bar.hide()
+	_margin.offset_top = 0
+	position.y = TopBar.HEIGHT
+	size.y -= TopBar.HEIGHT
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and is_visible_in_tree():
+		get_viewport().set_input_as_handled()
+		if is_instance_valid(_question):
+			_question.queue_free()
+		elif bar.button.visible:
+			_go_back()
+
+## De pijl bovenaan en Escape
 func _go_back() -> void:
 	close_button.pressed.emit()
 
@@ -73,30 +168,33 @@ func add_header(header: Control) -> void:
 	scroll.add_sibling(header)
 	scroll.get_parent().move_child(header, scroll.get_index())
 
-## Zet tabs boven de lijst. titles is naam -> tekst, on_tab krijgt de naam van de tab.
+## Zet tabs in de kolom links. titles is naam -> tekst, on_tab krijgt de naam van de tab.
 func add_tabs(titles: Dictionary, on_tab: Callable) -> void:
-	var row := make_segments(titles.keys().map(func(tab): return [titles[tab], false, on_tab.bind(tab)]))
-	add_header(row)
 	for tab in titles:
-		_list_tabs[tab] = row.get_child(_list_tabs.size())
+		_list_tabs[tab] = add_side_tab(titles[tab], "", on_tab.bind(tab))
 
-## Laat zien welke tab open is en maakt de lijst leeg voor wat daarin hoort
+## Laat zien welke tab open is
 func open_tab(tab: String) -> void:
 	for other in _list_tabs:
-		style_choice(_list_tabs[other], other == tab)
-	clear_list()
+		style_side_tab(_list_tabs[other], other == tab)
 
 func clear_list() -> void:
+	_grid = null
 	for child in list.get_children():
 		list.remove_child(child)
 		child.queue_free()
 
-## Zet de lijst terug op een eerdere plek, bijvoorbeeld na een aankoop
-func scroll_to(value: int) -> void:
-	# Pas na twee frames is bekend hoe lang de lijst is
+## Hoe ver elke kolom gescrold is, om daar later met scroll_to naar terug te gaan
+func scrolled() -> Array:
+	return columns.map(func(column): return column.scroll_vertical)
+
+## Zet de kolommen terug op een eerdere plek, bijvoorbeeld na een aankoop
+func scroll_to(places: Array) -> void:
+	# Pas na twee frames is bekend hoe lang de lijsten zijn
 	await get_tree().process_frame
 	await get_tree().process_frame
-	scroll.scroll_vertical = value
+	for i in range(mini(places.size(), columns.size())):
+		columns[i].scroll_vertical = places[i]
 
 ## Voegt een blok met een kop toe, eventueel met een gebouw als plaatje. Geeft de kolom terug
 ## waar de rest van de inhoud in kan.
@@ -110,7 +208,7 @@ func add_gang_box(title: String, type: String, color_of_gang: Color, key := don_
 
 func _add_box(title: String, picture: Control, stripe: Color) -> VBoxContainer:
 	var panel := make_panel(stripe)
-	list.add_child(panel)
+	put(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	panel.add_child(row)
@@ -185,6 +283,7 @@ static func make_heading(text: String, text_color := MenuTheme.GOLD, font_size :
 
 ## Een kop boven een stuk van de lijst, met rechts ernaast een korte tekst. Met een actie kun je die aantikken.
 func add_section(title: String, note := "", action := Callable()) -> void:
+	_grid = null
 	var row := HBoxContainer.new()
 	list.add_child(row)
 	var label := make_heading(title, MenuTheme.GOLD, 29)
@@ -223,6 +322,7 @@ static func make_button(text: String, action: Callable, enabled := true, main :=
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_PASS   # zo kun je ook op een knop beginnen met scrollen
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 25)
 	button.pressed.connect(action)
 	return button
@@ -230,8 +330,10 @@ static func make_button(text: String, action: Callable, enabled := true, main :=
 ## Een onzichtbare knop om over iets heen te leggen, zodat je het hele vlak kunt aantikken
 static func make_cover(action: Callable) -> Button:
 	var button := Button.new()
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+	for state in ["normal", "pressed", "disabled", "focus"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.add_theme_stylebox_override("hover", MenuTheme.box(HOVER, HOVER, 0))
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_PASS   # zo kun je ook hier beginnen met scrollen
 	button.pressed.connect(action)
@@ -263,6 +365,35 @@ static func make_panel(stripe := Color.TRANSPARENT) -> PanelContainer:
 		panel.draw.connect(func(): MenuTheme.draw_stripe(panel, panel.size.y, stripe))
 	return panel
 
+## Een gouden rand om het kaartje dat gekozen is
+static func mark_card(card: PanelContainer, chosen: bool) -> void:
+	var style: StyleBoxFlat = card.get_theme_stylebox("panel")
+	style.border_color = MenuTheme.GOLD if chosen else MenuTheme.CARD_EDGE
+	style.set_border_width_all(3 if chosen else 1)
+	card.queue_redraw()
+
+## Een tab in de kolom links, met rechts een korte tekst zoals een aantal
+func add_side_tab(text: String, note: String, action: Callable) -> Button:
+	var button := make_button("", action)
+	button.text = text
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.custom_minimum_size.y = 52
+	button.add_theme_font_override("font", ThemeDB.fallback_font)
+	button.add_theme_font_size_override("font_size", 21)
+	button.draw.connect(func(): button.draw_string(ThemeDB.fallback_font, Vector2(button.size.x - 76, 33), note,
+		HORIZONTAL_ALIGNMENT_RIGHT, 60, 21, button.get_theme_color("font_color")))
+	list.add_child(button)
+	return button
+
+static func style_side_tab(button: Button, chosen: bool, color := MenuTheme.CREAM) -> void:
+	style_choice(button, chosen)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		button.get_theme_stylebox(state).content_margin_left = 16
+	if not chosen:
+		for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+			button.add_theme_color_override(state, color)
+	button.queue_redraw()
+
 ## Laat zien of een regel gekozen is, in de kleur van de bende
 static func mark_row(row: PanelContainer, chosen: bool, color: Color) -> void:
 	row.modulate = Color.WHITE if chosen else Color(1, 1, 1, 0.5)
@@ -288,6 +419,8 @@ static func style_choice(button: Button, chosen: bool, tint := MenuTheme.GOLD) -
 	var gold := tint == MenuTheme.GOLD
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := MenuTheme.box(MenuTheme.FIELD, MenuTheme.FIELD_EDGE, 2)
+		if state == "hover":
+			style.bg_color = MenuTheme.FIELD.lightened(0.08)
 		if chosen:
 			style.bg_color = tint if gold else tint.darkened(0.35)
 			style.border_color = MenuTheme.GOLD_EDGE if gold else Color.WHITE
@@ -406,6 +539,7 @@ func ask(question: String, yes: String, action: Callable) -> void:
 	shade.color = Color(MenuTheme.BACK, 0.8)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
+	_question = shade
 	var middle := CenterContainer.new()
 	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(middle)
