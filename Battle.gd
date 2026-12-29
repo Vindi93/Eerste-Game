@@ -1161,7 +1161,7 @@ func _end_battle() -> void:
 		Sound.play("win" if winner.is_player else "lose")
 	_title.text = "Winner: " + winner.gang_name
 
-	# Overgebleven eenheden laten stoppen met vechten en juichen
+	# Overgebleven eenheden laten stoppen met vechten en uitdagen
 	for u in units:
 		u.celebrate()
 
@@ -1172,7 +1172,7 @@ func _end_battle() -> void:
 	if _show_quotes(winner):
 		await _wait_or_click(QUOTE_TIME)
 	else:
-		await get_tree().create_timer(3.0 if has_news else 1.5).timeout
+		await get_tree().create_timer(3.0 if has_news else 2.0).timeout
 	Sound.ambience("")
 	Sound.city()
 	battle_finished.emit(winner, att_rem, def_rem)

@@ -11,7 +11,7 @@ extends Node2D
 ## het personage en blijven gelijk, alleen de kleding en het hoofddeksel volgen de gang.
 ##
 ## Zonder animated staat het figuurtje stil (voor een portret). In een gevecht stuurt Unit
-## het aan met walking, guard, look_towards(), punch(), take_hit(), dodge(), fall() en cheer().
+## het aan met walking, guard, look_towards(), punch(), take_hit(), dodge(), fall() en taunt().
 ##
 ## In de stijl Style.GRITTY komt de tekening uit een plaatje, zie GrittyLook. Hier staat dan alleen
 ## welke houding erbij hoort. De rest van dit bestand is de klassieke stijl.
@@ -120,7 +120,12 @@ var _punch_time := INF   # tijd sinds de laatste klap, enzovoort
 var _hit_time := INF
 var _dodge_time := INF
 var _fall_time := INF
-var _cheering := false
+var _cheering := false          # alleen voor het publiek
+
+# Wie gewonnen heeft daagt uit, zie Taunt
+var _taunting := false
+var _taunt := ""
+var _taunt_time := 0.0          # onder nul wacht hij nog even
 
 # Vechtstijl, zie FightStyle. Leeg = geen, bijvoorbeeld op een portret.
 var style := ""
@@ -220,6 +225,21 @@ func cheer(on := true) -> void:
 	_cheering = on
 	walking = false
 
+## Daagt de verliezers uit, de ene beweging na de andere tot on false is
+func taunt(on := true) -> void:
+	play("")
+	walking = false
+	_taunting = on
+	if not on:
+		return
+	if _gritty:
+		_gritty.prepare_taunts()
+	_next_taunt(randf_range(0, Taunt.LONGEST_START))
+
+func _next_taunt(wait: float) -> void:
+	_taunt = Taunt.pick(_gritty.gang_type() if _gritty else "", is_armed(), held != "", _taunt)
+	_taunt_time = -wait
+
 func _process(delta: float) -> void:
 	_time += delta
 	_punch_time += delta
@@ -227,6 +247,10 @@ func _process(delta: float) -> void:
 	_dodge_time += delta
 	_fall_time += delta
 	_down_time += delta
+	if _taunting:
+		_taunt_time += delta
+		if _taunt_time > Taunt.length(_taunt):
+			_next_taunt(randf_range(Taunt.SHORTEST_PAUSE, Taunt.LONGEST_PAUSE))
 	if _anim != "":
 		_anim_time += delta
 		if _gritty == null and not _anim_holds:
@@ -239,7 +263,7 @@ func _process(delta: float) -> void:
 		_down_time = INF
 	if walking:
 		_step += delta * (7.0 + _member.speed * 0.4)
-	_guard_amount = move_toward(_guard_amount, 1.0 if guard and not _cheering else 0.0, delta * 6)
+	_guard_amount = move_toward(_guard_amount, 1.0 if guard and not _cheering and not _taunting else 0.0, delta * 6)
 	_since_draw += delta / Engine.time_scale   # versneld niet vaker tekenen
 	if _since_draw >= frame_time:
 		_since_draw = fmod(_since_draw, frame_time)
@@ -408,7 +432,9 @@ func _draw_gritty() -> void:
 	if own_shadow:
 		draw_shadow(self)
 	var carries := held if held != "" else _weapon_drawing()
-	if _gritty.can_fight():
+	if _shows_taunt():
+		_gritty.draw_taunt(self, Taunt.frame(_taunt, _taunt_time), style == FightStyle.SUMO, ground, carries, _member.wounds())
+	elif _gritty.can_fight():
 		var now := _moment()
 		var anim: String = now[0]
 		var nr := FightStyle.frame(FightStyle.anim_for(style, anim), now[1])
@@ -427,11 +453,17 @@ func draw_shadow(canvas: CanvasItem, place := Transform2D(), alpha := 1.0) -> vo
 		canvas.draw_set_transform_matrix(place * Transform2D(0, Vector2(1, 0.27), 0, Vector2(0, FEET)))
 		canvas.draw_circle(Vector2.ZERO, _half + 9, Color(_color, 0.45 * alpha), true, -1, true)
 	var ground := place * Transform2D(0, Vector2(_facing, 1), 0, Vector2(0, FEET))
-	if _gritty.can_fight():
+	if _shows_taunt():
+		_gritty.draw_taunt_shadow(canvas, Taunt.frame(_taunt, _taunt_time), style == FightStyle.SUMO, ground, alpha)
+	elif _gritty.can_fight():
 		var now := _moment()
 		_gritty.draw_style_shadow(canvas, FightStyle.frame(FightStyle.anim_for(style, now[0]), now[1]), ground, alpha)
 	else:
 		_gritty.draw_shadow(canvas, _pose(), ground, alpha)
+
+## De politie heeft geen uitdagende bewegingen, die blijft gewoon staan
+func _shows_taunt() -> bool:
+	return _taunting and _gritty.can_taunt()
 
 ## De beweging die nu te zien is en hoe lang die al bezig is, zie FightStyle
 func _moment() -> Array:
@@ -458,7 +490,7 @@ func _moment() -> Array:
 		return ["jab" if _attack == "hook" else _attack, 0.0]
 	if walking:
 		return ["walk", fposmod(_step / TAU, 1.0) * FightStyle.length("walk")]
-	if not guard:
+	if not guard or _taunting:
 		return ["stand", 0.0]
 	return _looping("idle" if style == "" or is_armed() else "stand_" + style)
 
@@ -488,7 +520,7 @@ func _pose() -> String:
 		return "mid" if _attack == "swing" and _punch_time < 0.09 else _attack
 	if walking:
 		return "walk%d" % (posmod(int(_step / TAU * WALK_FRAMES), WALK_FRAMES))
-	return "idle" if guard else "stand"
+	return "idle" if guard and not _taunting else "stand"
 
 ## Of een klap met dit wapen of voorwerp een zwaai is
 func _swings() -> bool:
@@ -578,6 +610,10 @@ func _draw_body(base: Transform2D) -> void:
 	if _cheering:
 		back_hand = Vector2(-18, -SHOULDER - 15)
 		front_hand = Vector2(19, -SHOULDER - 16)
+	if _taunting:
+		var hands := Taunt.classic_hands(_taunt, _taunt_time, w)
+		back_hand = Vector2(0, -SHOULDER) + hands[0]
+		front_hand = Vector2(0, -SHOULDER) + hands[1]
 	if _is_mafia() and _member.rank == GangMember.Rank.UNDERBOSS:
 		_stamp("coat", body, _draw_coat_tails)
 	if _is_police() and _member.rank == Police.Rank.INSPECTOR:
@@ -594,7 +630,7 @@ func _draw_body(base: Transform2D) -> void:
 	if wounds > 1:
 		_stamp("body wounds %d" % wounds, body, _draw_body_wounds.bind(wounds, skin))
 	var hurt := _hit > 0.3 or _fall > 0
-	var open_mouth := hurt or _punch > 0.2 or _cheering
+	var open_mouth := hurt or _punch > 0.2 or _cheering or _taunting
 	var head := body * Transform2D(-_hit * 0.25 - lean * 0.5, Vector2(2.5, -SHOULDER - 13 + breath))
 	_stamp([hurt, open_mouth], head, _draw_head.bind(skin, hurt, open_mouth))
 	if wounds > 0:

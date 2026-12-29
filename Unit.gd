@@ -1153,6 +1153,7 @@ func _fall_down() -> void:
 	tween.tween_property(self, "modulate:a", 0.0, 0.4)
 	tween.tween_callback(queue_free)
 
+## Wie gewonnen heeft, daagt de verliezers uit
 func celebrate() -> void:
 	if in_bed:
 		return
@@ -1161,7 +1162,7 @@ func celebrate() -> void:
 	_down_left = 0
 	figure.modulate = Color.WHITE
 	_calm_down()
-	figure.cheer()
+	figure.taunt()
 
 # ---------- Wat er te zien is ----------
 
