@@ -11,6 +11,8 @@ extends RefCounted
 ##                  nummer van het gezicht of de id van een Don. Gezicht 1 tot en met 7 horen bij de
 ##                  lichamen in res://gritty/gangs, daarna komen de extra gezichten uit people.json.
 ##                  Bij elk gezicht hoort ook een hoofd voor in een gevecht, zie "heads" in GrittyLook.
+## scene.gd         wat er rond de Don gebeurt op het scherm waar je een gang kiest, zie DonScene.
+## poster.webp      de Don van DonScene.POSTER groot, met een doorzichtige achtergrond.
 ## people.json      "men", "women" en "last" zijn de namen voor nieuwe leden. Een voornaam is één woord en
 ##                  staat in geen enkele gang bij allebei, want aan de naam zie je of iemand een vrouw is.
 ##                  "faces" zijn de extra gezichten vanaf nummer 8: bij elk staat welk

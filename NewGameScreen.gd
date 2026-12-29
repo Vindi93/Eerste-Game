@@ -39,6 +39,7 @@ func _init(screen: Vector2, on_close: Callable) -> void:
 	var height := maxf(200, (size.y - TopBar.HEIGHT - 100) / rows - 12)   # zo is de kolom vol
 	for type: String in GangType.INFO:
 		var tile := GangTile.new(type, don_of(type), GangType.INFO[type].color, height)
+		tile.animate()
 		tile.add_title(GangType.nickname(type), 27, MenuTheme.CREAM)
 		var cover := make_cover(_choose_gang.bind(type))
 		cover.set_anchors_preset(Control.PRESET_FULL_RECT)
