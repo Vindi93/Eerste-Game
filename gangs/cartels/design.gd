@@ -22,3 +22,10 @@ func parts() -> Array[Dictionary]:
 		{"id": "wall", "name": "Wall with watchtowers", "cost": 200, "snipers": 0.08},
 		{"id": "tunnel", "name": "El Topo's tunnel", "cost": 150, "tunnel": 3},
 	]
+
+func quotes() -> Dictionary:
+	return {
+		"win": ["The desert takes everyone in the end. Today it took you.", "The mole was under your feet all night.", "Light a candle for them.", "The old guard still stands."],
+		"lose": ["I have buried friends. I will bury this day too.", "There is always another tunnel.", "For every one of mine, I will come back.", "The desert is patient. So am I."],
+		"betrayed": ["Dig one more hole.", "He sold his blood. I will come and collect it.", "My grandmother warned me about that boy."],
+	}

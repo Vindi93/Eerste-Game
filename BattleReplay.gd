@@ -64,7 +64,7 @@ func _close(again := false) -> void:
 		return
 	if not again:
 		Sound.ambience("")
-		Sound.music("city")
+		Sound.city()
 	get_parent().remove_child(self)   # meteen, anders zet dit einde de snelheid van een nieuwe herhaling terug
 	closed.emit(again)
 	queue_free()
@@ -77,6 +77,7 @@ func _process(delta: float) -> void:
 		if _end_wait <= 0:
 			_close()
 		return
+	_update_heat(delta / Engine.time_scale)
 	_clock += minf(delta, MOST_AT_ONCE)   # delta is al versneld
 	while _next_event < _recording.events.size() and _recording.events[_next_event][0] <= _clock:
 		var entry: Array = _recording.events[_next_event]

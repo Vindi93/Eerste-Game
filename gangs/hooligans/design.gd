@@ -21,3 +21,10 @@ func parts() -> Array[Dictionary]:
 		{"id": "pub", "name": "The Dog House", "cost": 200, "courage": 0.1},
 		{"id": "gate", "name": "Bulldog Gate", "cost": 200, "crowd_cover": 0.02},
 	]
+
+func quotes() -> Dictionary:
+	return {
+		"win": ["Full time! Get in!", "Easy! Easy! Easy!", "Home win. Again.", "You only sing when you're winning. We're singing."],
+		"lose": ["Ref! Where was the ref?", "That's just the first leg, mate.", "We go again Saturday.", "Lost the match. Won the singing."],
+		"betrayed": ["Changed shirts at half time, did he?", "Transfer window's shut, you snake!", "Never bring that name into the pub again."],
+	}

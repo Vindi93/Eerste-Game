@@ -119,7 +119,6 @@ var game_stats := GameStats.new(self)
 signal turn_started(gang: Gang)
 
 func _ready() -> void:
-	Sound.music("city")
 	var tree = get_tree()
 	if tree.has_meta("load_game"):
 		var data: Dictionary = tree.get_meta("load_game")
@@ -374,6 +373,7 @@ func _create_gangs(player_type: String, ai_count: int) -> void:
 	others.shuffle()
 	for type in others.slice(0, maxi(1, ai_count)):
 		gangs.append(Gang.create(type))
+	Sound.city(player_type)
 
 ## Zet de gebouwen en de bendes met hun eerste troepen in de stad
 func _populate_city() -> void:
@@ -609,6 +609,8 @@ func _load_game(data: Dictionary) -> void:
 		gang.type = g.get("type", "")   # spellen van voor de gangtypes hebben geen type
 		gang.color = GANG_COLORS.get(gang.gang_name, Color.html(g.color))
 		gang.is_player = g.is_player
+		if gang.is_player:
+			Sound.city(gang.type)
 		gang.money = int(g.money)
 		for weapon in g.get("stock", {}):   # oudere spellen hebben geen voorraad
 			if Weapon.INFO.has(weapon):
@@ -1883,6 +1885,7 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 		defender: home_rules.battle_perks(defender, target, false, fighters.size(), attacker_troops.size()),
 	}
 	home_rules.shoot_at(attacker_troops, target)
+	battle.dons = dons_of([attacker, defender], attacker_troops)
 	battle.start_battle(attacker, defender, attacker_troops, fighters, _cover_at(target), Building.arena(target), patients)
 
 	# De uitslag bevat de personages die het gevecht overleefden, de rest is voorgoed dood
@@ -2545,6 +2548,18 @@ func _appoint_new_don(gang: Gang, enemy: Gang) -> void:
 func _highest(members: Array[GangMember]) -> GangMember:
 	return members.reduce(func(best, m):
 		return m if [m.rank, m.aura, m.level] > [best.rank, best.aura, best.level] else best)
+
+## De Don van elk van deze bendes, voor Battle.dons. extra = wie er net niet op een tegel staat.
+func dons_of(those: Array[Gang], extra: Array[GangMember]) -> Dictionary:
+	var found := {}
+	for m in extra:
+		if m.is_don:
+			found[those[0]] = m
+	for gang in those:
+		for m in _members_of(gang):
+			if m.is_don:
+				found[gang] = m
+	return found
 
 ## Een bende zonder leider valt uiteen, zie Rogues
 func _disband(gang: Gang, killer: Gang) -> void:

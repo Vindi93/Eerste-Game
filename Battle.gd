@@ -62,6 +62,10 @@ const MAX_STEPS := 12          # per beeld. Haalt een telefoon dat niet, dan gaa
 const GRITTY_GROW := 1.3        # in die stijl is alles in een gewoon gebouw of buiten groter, dan zie je de tekeningen beter
 const SKIP_BUDGET := 12         # zoveel milliseconden per beeld rekent een overgeslagen gevecht
 
+const HEAT_TIME := 0.5         # zo vaak luistert de muziek naar het gevecht
+const DON_IN_DANGER := 0.4     # met minder dan dit deel van zijn gezondheid
+const QUOTE_TIME := 5.0        # zo lang blijft staan wat de Dons zeggen, tenzij je klikt
+
 static var speed := 1.0        # blijft staan voor het volgende gevecht
 
 var attacker_gang: Gang
@@ -111,6 +115,9 @@ var screen: Vector2           # zo groot is het beeld waarin gevochten wordt
 var recording: BattleRecording = null   # van grote gevechten en de fight club, om later terug te kijken
 var perks := {}               # bende -> wat haar thuisbasis in dit gevecht doet, zie HomeRules.battle_perks
 var killers := {}             # wie er sneuvelde -> door wie
+var dons := {}                # bende -> haar Don, ook als die niet meevecht. Hij geeft na afloop commentaar
+var _heat_wait := 0.0
+var _start_health := {}       # bende -> hoeveel gezondheid ze samen hadden
 var kill_tools := {}          # wie er sneuvelde -> waarmee: een wapen, "" voor blote handen of GameStats.OBJECT
 var _ground: BattleGround
 var _pieces: Array[Furniture] = []   # alle meubels van het begin, ook wat intussen is opgepakt
@@ -190,10 +197,35 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	print("Battle started: ", attacker.gang_name, " vs ", defender.gang_name)
 
 func _start_sound() -> void:
-	Sound.music("cage" if cage else "fight")
 	if cage:
+		Sound.music("cage")
 		Sound.ambience("crowd")
 		Sound.play("bell")
+		return
+	# Je hoort het thema van je tegenstander. Vechten er twee anderen, dan dat van wie er woont.
+	Sound.fight((attacker_gang if defender_gang.is_player else defender_gang).type)
+
+## Laat de muziek meegaan met het gevecht: ze zwelt aan als er veel klappen zijn gevallen en het nog
+## gelijk opgaat, en ook als een Don er slecht aan toe is
+func _update_heat(delta: float) -> void:
+	_heat_wait -= delta
+	if _heat_wait > 0 or cage:
+		return
+	_heat_wait = HEAT_TIME
+	if _start_health.is_empty():
+		_start_health = {true: maxf(1, _health_of(_attackers)), false: maxf(1, _health_of(_defenders))}
+	var att := _health_of(_attackers)
+	var def := _health_of(_defenders)
+	var lost: float = 1.0 - (att + def) / (_start_health[true] + _start_health[false])
+	var even := minf(att, def) / maxf(1, maxf(att, def))
+	var heat := smoothstep(0.1, 0.5, lost) * (0.35 + 0.65 * even)
+	for m in _attackers + _defenders:
+		if m.is_don and m.health > 0 and m.health < m.max_health * DON_IN_DANGER:
+			heat = 1.0
+	Sound.set_heat(heat)
+
+func _health_of(members: Array[GangMember]) -> float:
+	return members.reduce(func(sum, m): return sum + maxf(0, m.health), 0.0)
 
 ## Een opname kan op een ander scherm gemaakt zijn, en een GangArena heeft een vaste maat. Dan past het beeld
 ## zich aan, met zwarte randen.
@@ -886,6 +918,7 @@ func _process(delta: float) -> void:
 	if skipped:
 		_run_unseen()
 		return
+	_update_heat(delta / Engine.time_scale)
 	delta = minf(delta, MAX_STEP * MAX_STEPS)   # delta is al versneld
 	var steps := ceili(delta / MAX_STEP)
 	for i in range(steps):
@@ -1013,11 +1046,40 @@ func _end_battle() -> void:
 		_cover_label.hide()   # hier komt de samenvatting
 	_tactic_label.hide()
 	var has_news := _show_summary()
-	await get_tree().create_timer(3.0 if has_news else 1.5).timeout
+	if _show_quotes(winner):
+		await _wait_or_click(QUOTE_TIME)
+	else:
+		await get_tree().create_timer(3.0 if has_news else 1.5).timeout
 	Sound.ambience("")
-	Sound.music("city")
+	Sound.city()
 	battle_finished.emit(winner, att_rem, def_rem)
 	queue_free()
+
+## Wat de Dons ervan vinden, alleen bij een gevecht van de speler. Wie viel of geen Don heeft, zwijgt.
+## Geeft terug of er iemand iets zei.
+func _show_quotes(winner: Gang) -> bool:
+	if not attacker_gang.is_player and not defender_gang.is_player:
+		return false
+	var quotes: Array[DonQuote] = []
+	for gang: Gang in [attacker_gang, defender_gang]:
+		var don: GangMember = dons.get(gang)
+		if don == null or don.health <= 0 or gang.is_rogue or gang.type not in GangType.INFO:
+			continue
+		var moment := "win" if gang == winner else "betrayed" if _turncoat else "lose"
+		quotes.append(DonQuote.new(don, gang, moment, gang == defender_gang))
+	DonQuote.place(quotes, screen)
+	for quote in quotes:
+		add_child(quote)
+	return not quotes.is_empty()
+
+## Wacht zoveel seconden, of tot de speler klikt of een toets indrukt
+func _wait_or_click(seconds: float) -> void:
+	var until := Time.get_ticks_msec() + seconds * 1000
+	var clicked := false
+	while Time.get_ticks_msec() < until and not clicked:
+		await get_tree().process_frame
+		var pressed := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
+		clicked = pressed and Time.get_ticks_msec() > until - seconds * 1000 + 700   # niet door een klik van tijdens het gevecht
 
 ## Wie van de verliezers bij de winnaar gaat horen, of null. Alleen een Runner of Soldier doet dat.
 func _pick_turncoat(winner: Gang) -> GangMember:

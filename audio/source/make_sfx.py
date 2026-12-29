@@ -181,19 +181,6 @@ SOUNDS = {
     "metal_1": (lambda: metal(620), 0.75), "metal_2": (lambda: metal(480), 0.75),
     "smash_1": (smash, 0.85), "fall_1": (body_fall, 0.9), "fall_2": (body_fall, 0.9),
     "door_1": (door, 0.95), "bell_1": (bell, 0.7), "bell_end_1": (lambda: bell(3), 0.7),
-    # Kreunen bij een harde klap
-    "grunt_1": (lambda: voice([150, 125, 95], "u", 0.2, 0.2, 0.5, 1.05, 0.01, 0.12), 0.6),
-    "grunt_2": (lambda: voice([125, 140, 90], ("u", "oe"), 0.24, 0.2, 0.5, 1.12, 0.01, 0.14), 0.6),
-    "grunt_3": (lambda: voice([185, 150, 120], ("a", "u"), 0.18, 0.25, 0.4, 0.98, 0.01, 0.1), 0.6),
-    "grunt_4": (lambda: voice([110, 118, 80], ("o", "u"), 0.27, 0.2, 0.6, 1.15, 0.01, 0.16), 0.6),
-    # Wie valt, roept langer
-    "groan_1": (lambda: voice([190, 165, 110, 80], ("a", "a", "u"), 0.62, 0.22, 0.5, 1.05, 0.02, 0.35), 0.65),
-    "groan_2": (lambda: voice([150, 170, 120, 75], ("o", "a", "u"), 0.7, 0.22, 0.55, 1.12, 0.02, 0.4), 0.65),
-    # Geroep
-    "shout_1": (lambda: voice([170, 235, 215, 160], ("e", "e", "i"), 0.36, 0.14, 0.35, 1.05, 0.02, 0.12, 0.07), 0.7),   # hey!
-    "shout_2": (lambda: voice([150, 205, 225, 170], ("o", "o", "i"), 0.38, 0.12, 0.4, 1.1, 0.015, 0.12), 0.7),         # oi!
-    "shout_3": (lambda: voice([200, 250, 180], ("a",), 0.3, 0.16, 0.45, 1.0, 0.02, 0.12, 0.08), 0.7),                  # ha!
-    "shout_4": (lambda: voice([140, 190, 200, 150], ("i", "a", "a"), 0.46, 0.14, 0.45, 1.12, 0.02, 0.2), 0.7),         # ya!
     "cheer_1": (cheer, 0.8), "cheer_2": (cheer, 0.8), "ooh_1": (ooh, 0.7), "ooh_2": (ooh, 0.7),
     "crowd": (murmur, 0.6),
     "click_1": (click, 0.4), "tap_1": (rim, 0.35), "step_1": (steps, 0.5), "buy_1": (register, 0.6), "coins_1": (lambda: coins(5), 0.4),

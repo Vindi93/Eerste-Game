@@ -23,3 +23,10 @@ func parts() -> Array[Dictionary]:
 		{"id": "garden", "name": "Black rose garden", "cost": 100, "blood_money": 150},
 		{"id": "wall", "name": "Wall and watchtowers", "cost": 150, "don_cover": 0.25},
 	]
+
+func quotes() -> Dictionary:
+	return {
+		"win": ["Send flowers. We always send flowers.", "Business is business. Today, business was good.", "You should have taken the offer.", "Quiet now. The neighbours are sleeping.", "See? Respect. It costs less than hospital bills."],
+		"lose": ["Enjoy the wine tonight. The bill comes later.", "I don't get angry. I make a list.", "One bad evening. The house always collects.", "You won a street. Don't confuse it with the city."],
+		"betrayed": ["He ate at my table. At my table.", "Take his chair away. Nobody sits there again.", "Family doesn't leave. So he was never family."],
+	}

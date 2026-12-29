@@ -334,6 +334,7 @@ func _fight(deal: Deal) -> void:
 	map.get_parent().add_child(battle)
 	battle.title_space = map.money_badge.space()
 	battle.knockout = 0.0 if deal.deadly else KNOCKOUT
+	battle.dons = map.dons_of([deal.challenger, deal.opponent], attackers)
 	battle.start_battle(deal.challenger, deal.opponent, attackers, defenders, 0.0, Building.FIGHT_CLUB)
 	var result = await battle.battle_finished
 	_give_weapons(weapons)
