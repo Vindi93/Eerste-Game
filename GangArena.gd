@@ -46,6 +46,16 @@ const ARENAS := {
 		"miami": "Ocean Mall",
 		"cartels": "Mercado",
 	}},
+	Building.YOUTH_CENTER: {"folder": "youth_centers", "names": {
+		"irish": "Music school",
+		"bikers": "Mini MX",
+		"skinheads": "The Jungle",
+		"mafia": "Chess club",
+		"hooligans": "Table Kings",
+		"yakuza": "Arcade",
+		"miami": "Skate Bay",
+		"cartels": "Lowriders",
+	}},
 }
 const PICTURES := "res://gritty/%s/%s/%s"
 const SCREEN := Vector2(2275, 1280)
