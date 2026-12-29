@@ -62,6 +62,8 @@ const FAN_HATS := [FanHat.NONE, FanHat.CAP, FanHat.BEANIE, FanHat.BUCKET, FanHat
 const FEET := 29.0   # afstand van het midden tot de grond
 const BED_FEET := Vector2(33, 12)   # de voeten van wie op bed ligt
 const BLANKET := Rect2(-6, -2, 42, 24)
+const BED_MIDDLE := Vector2(8, 10)   # het midden van het matras voor wie op bed ligt, zie lie_like
+const WIDE_BLANKET := Rect2(-6, -6, 52, 32)   # die bedden zijn breder
 
 
 const DRAW_SCALE := 0.88
@@ -83,6 +85,8 @@ var frame_time := 1.0 / 24   # tijd tussen twee tekeningen, langer kost minder r
 var walking := false
 var held := ""        # voorwerp in de hand, zie Prop
 var guard := false   # vuisten omhoog
+var _bed_turn := Transform2D.IDENTITY    # hoe hij op bed ligt, zie lie_like
+var _blanket_color := Color.TRANSPARENT   # doorzichtig = de gewone deken
 var in_bed := false  # ligt op zijn rug op een bed, onder de deken
 
 var _member: GangMember
@@ -369,12 +373,21 @@ func _draw() -> void:
 
 ## Op zijn rug op het bed uit Furniture, met zijn hoofd links op het kussen
 func _on_bed(size: float) -> Transform2D:
-	return Transform2D(-PI / 2, Vector2.ONE * size, 0, BED_FEET)
+	return _bed_turn * Transform2D(-PI / 2, Vector2.ONE * size, 0, BED_FEET)
+
+## Ligt op een ander bed: het hoofd is "left", "right" of "up" en middle is het midden van het matras
+func lie_like(head: String, middle: Vector2, blanket: Color) -> void:
+	var turned: Transform2D = {"left": Transform2D.IDENTITY, "right": Transform2D.FLIP_X, "up": Transform2D(PI / 2, Vector2.ZERO)}[head]
+	_bed_turn = Transform2D(0, middle) * turned * Transform2D(0, -BED_MIDDLE)
+	_blanket_color = blanket
+	queue_redraw()
 
 func _draw_blanket() -> void:
-	_pen.draw_set_transform(Vector2.ZERO)
-	_box(BLANKET, Color("4b7f96") if _gritty else Color("6fb3cf"))
-	_pen.draw_rect(Rect2(BLANKET.position, Vector2(6, BLANKET.size.y)), Color("a9bcc4") if _gritty else Color("dcecf5"))
+	_pen.draw_set_transform_matrix(_bed_turn)
+	var is_own := _blanket_color.a > 0
+	var area := WIDE_BLANKET if is_own else BLANKET
+	_box(area, _blanket_color if is_own else Color("4b7f96") if _gritty else Color("6fb3cf"))
+	_pen.draw_rect(Rect2(area.position, Vector2(6, area.size.y)), Color("a9bcc4") if _gritty else Color("dcecf5"))
 
 # ---------- Ruwe stijl ----------
 
