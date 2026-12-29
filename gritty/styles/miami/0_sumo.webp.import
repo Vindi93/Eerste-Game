@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cwlevk7eqd0nh"
+path="res://.godot/imported/0_sumo.webp-9101aac07757298e536410f3f9dc0101.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/0_sumo.webp"
+dest_files=["res://.godot/imported/0_sumo.webp-9101aac07757298e536410f3f9dc0101.ctex"]
 
 [params]
 

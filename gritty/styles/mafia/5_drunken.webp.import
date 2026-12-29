@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dcw01bx88ewvi"
+path="res://.godot/imported/5_drunken.webp-cf7870c0e91fd12cd9b3f76719ff08bd.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/5_drunken.webp"
+dest_files=["res://.godot/imported/5_drunken.webp-cf7870c0e91fd12cd9b3f76719ff08bd.ctex"]
 
 [params]
 

@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bsh74uhtuhaiw"
+path="res://.godot/imported/5_basis.webp-c03cfc57531609bedcb5a79b25469491.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/5_basis.webp"
+dest_files=["res://.godot/imported/5_basis.webp-c03cfc57531609bedcb5a79b25469491.ctex"]
 
 [params]
 

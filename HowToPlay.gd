@@ -153,6 +153,10 @@ func _fill() -> void:
 	_add_text(box, "A battle for a building is fought inside, and the furniture is different every time. The attackers come in through the entrance. The defenders hang around the place, some alone and some in groups, and need a moment to notice. Their Don stays far from the entrance. They know their way around, so a small group takes up to %d%% less damage. With %d defenders or more, that no longer counts." % [roundi(Battle.MAX_HOME_COVER * 100), Battle.NO_HOME_COVER])
 	_add_text(box, "Attackers cannot all get through the door at once. They come in one or two at a time, and the first ones wait near the entrance for the rest. That gives the defenders more time. Only in a home base do the defenders see you coming: they stand ready in rows and hold their ground while the first attackers come in.")
 	_add_text(box, "The home base of every gang has its own arena: %s. You fight there whenever someone attacks that base, no matter who owns it by then." % ", ".join(HomeArena.NAMES.values()))
+	if GangArena.available():
+		for building in GangArena.ARENAS:
+			_add_text(box, "Every gang also builds its own kind of %s, and a fight over a %s is inside: %s." % [Building.title(building).to_lower(),
+				Building.title(building).to_lower(), ", ".join(GangArena.ARENAS[building].names.values())])
 	_add_text(box, "In every fight the highest ranks start at the back. A Don with others by his side never starts in the front row.")
 	_add_text(box, "Furniture is in the way. Fighters walk around it, so a bar or a row of tables can split up a group.")
 	_add_text(box, "On a block with houses you fight in the street, between parked cars, bike racks, lamp posts and piles of trash. No two streets look the same. The defenders stand together on the road. The attackers arrive all together from the left or the right, along the road or one of the sidewalks. A bigger gang splits up and uses two or all three of them at once.")

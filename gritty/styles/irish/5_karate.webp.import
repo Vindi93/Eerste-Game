@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cwao8oewud4cu"
+path="res://.godot/imported/5_karate.webp-2f3980232ee4da4f94e0fa1b628d4df0.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/5_karate.webp"
+dest_files=["res://.godot/imported/5_karate.webp-2f3980232ee4da4f94e0fa1b628d4df0.ctex"]
 
 [params]
 

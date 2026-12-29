@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://b68a66tbs4pg0"
+path="res://.godot/imported/0_brawler.webp-2abb1153b2eed638992cde4d4a71b208.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/0_brawler.webp"
+dest_files=["res://.godot/imported/0_brawler.webp-2abb1153b2eed638992cde4d4a71b208.ctex"]
 
 [params]
 

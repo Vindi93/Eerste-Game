@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://ccnpvt8hipkcu"
+path="res://.godot/imported/0_capoeira.webp-22c6be35bd3ca87d8a619617385abb11.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/0_capoeira.webp"
+dest_files=["res://.godot/imported/0_capoeira.webp-22c6be35bd3ca87d8a619617385abb11.ctex"]
 
 [params]
 

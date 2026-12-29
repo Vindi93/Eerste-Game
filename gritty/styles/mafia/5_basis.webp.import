@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dr2f3v2rp04o5"
+path="res://.godot/imported/5_basis.webp-dc644353a702900192670480a3df7234.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/5_basis.webp"
+dest_files=["res://.godot/imported/5_basis.webp-dc644353a702900192670480a3df7234.ctex"]
 
 [params]
 

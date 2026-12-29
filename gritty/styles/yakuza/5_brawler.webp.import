@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bpnumuik63tdy"
+path="res://.godot/imported/5_brawler.webp-5988d5321ae7f23008c81a7b9756f351.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/5_brawler.webp"
+dest_files=["res://.godot/imported/5_brawler.webp-5988d5321ae7f23008c81a7b9756f351.ctex"]
 
 [params]
 

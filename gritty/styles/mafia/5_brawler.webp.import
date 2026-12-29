@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://benatj2sd2gfy"
+path="res://.godot/imported/5_brawler.webp-033b16db0304cba082f493c5ecac946c.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/5_brawler.webp"
+dest_files=["res://.godot/imported/5_brawler.webp-033b16db0304cba082f493c5ecac946c.ctex"]
 
 [params]
 

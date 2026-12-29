@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dbanms6ylj52o"
+path="res://.godot/imported/5_wrestler.webp-387a465c402b26dca53c8a42cc607559.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/5_wrestler.webp"
+dest_files=["res://.godot/imported/5_wrestler.webp-387a465c402b26dca53c8a42cc607559.ctex"]
 
 [params]
 

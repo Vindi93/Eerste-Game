@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://b45hfanndcjvy"
+path="res://.godot/imported/6_karate.webp-87e748dd128bd8e37d77d8f56f3b4337.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/bikers/6_karate.webp"
+dest_files=["res://.godot/imported/6_karate.webp-87e748dd128bd8e37d77d8f56f3b4337.ctex"]
 
 [params]
 

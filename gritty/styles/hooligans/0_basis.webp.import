@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://pvnqr6gua60l"
+path="res://.godot/imported/0_basis.webp-5eaf4429a5a0eabfdb31f0a4fbca6d0a.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/hooligans/0_basis.webp"
+dest_files=["res://.godot/imported/0_basis.webp-5eaf4429a5a0eabfdb31f0a4fbca6d0a.ctex"]
 
 [params]
 

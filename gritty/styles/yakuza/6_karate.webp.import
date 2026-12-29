@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cpd77fa5sqqjc"
+path="res://.godot/imported/6_karate.webp-49949f4da9a04a6fb942cb2b132e8c0d.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/6_karate.webp"
+dest_files=["res://.godot/imported/6_karate.webp-49949f4da9a04a6fb942cb2b132e8c0d.ctex"]
 
 [params]
 

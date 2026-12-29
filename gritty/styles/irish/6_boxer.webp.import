@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://v1uo1hscnfo0"
+path="res://.godot/imported/6_boxer.webp-c508114f970b3f831216e48d0d1154ae.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/6_boxer.webp"
+dest_files=["res://.godot/imported/6_boxer.webp-c508114f970b3f831216e48d0d1154ae.ctex"]
 
 [params]
 

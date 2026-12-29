@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bcp6h46l51pr5"
+path="res://.godot/imported/1_capoeira.webp-1800d4a1c856066df6519f6b1e546b3d.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/1_capoeira.webp"
+dest_files=["res://.godot/imported/1_capoeira.webp-1800d4a1c856066df6519f6b1e546b3d.ctex"]
 
 [params]
 

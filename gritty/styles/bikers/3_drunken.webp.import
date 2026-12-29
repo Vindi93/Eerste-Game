@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://tldpkcmtb6t5"
+path="res://.godot/imported/3_drunken.webp-6a4dc4a8482cda828ce7b02453a809ef.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/bikers/3_drunken.webp"
+dest_files=["res://.godot/imported/3_drunken.webp-6a4dc4a8482cda828ce7b02453a809ef.ctex"]
 
 [params]
 

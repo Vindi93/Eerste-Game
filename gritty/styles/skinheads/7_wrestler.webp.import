@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dvy71ux44wmhw"
+path="res://.godot/imported/7_wrestler.webp-c93da8a4d7f8b4bb5aaf0100dd03ba27.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/skinheads/7_wrestler.webp"
+dest_files=["res://.godot/imported/7_wrestler.webp-c93da8a4d7f8b4bb5aaf0100dd03ba27.ctex"]
 
 [params]
 

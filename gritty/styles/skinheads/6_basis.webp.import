@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://odywcrx1tv3"
+path="res://.godot/imported/6_basis.webp-dc321329fcc7c342b5bd420eccae43a3.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/skinheads/6_basis.webp"
+dest_files=["res://.godot/imported/6_basis.webp-dc321329fcc7c342b5bd420eccae43a3.ctex"]
 
 [params]
 

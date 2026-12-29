@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cq4u7i78ra0mj"
+path="res://.godot/imported/0_drunken.webp-928b55f850b2fe2d8757b02a3bc07a68.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/0_drunken.webp"
+dest_files=["res://.godot/imported/0_drunken.webp-928b55f850b2fe2d8757b02a3bc07a68.ctex"]
 
 [params]
 

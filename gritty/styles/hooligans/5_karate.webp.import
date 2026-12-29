@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://3wxthrlowgcf"
+path="res://.godot/imported/5_karate.webp-0c083b13ad92967bd387e92e80cf89fc.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/hooligans/5_karate.webp"
+dest_files=["res://.godot/imported/5_karate.webp-0c083b13ad92967bd387e92e80cf89fc.ctex"]
 
 [params]
 

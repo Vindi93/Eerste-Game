@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://tbcxreot3l0q"
+path="res://.godot/imported/2_kickboxer.webp-d96258f0c4b2ca999c8e045ed1ccff24.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/skinheads/2_kickboxer.webp"
+dest_files=["res://.godot/imported/2_kickboxer.webp-d96258f0c4b2ca999c8e045ed1ccff24.ctex"]
 
 [params]
 

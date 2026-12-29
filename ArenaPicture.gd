@@ -32,6 +32,9 @@ func _key() -> String:
 func _ready() -> void:
 	if _place == FightSetup.RANDOM_PLACE or _pictures.has(_key()):
 		return
+	if GangArena.has(_place):
+		_pictures[_key()] = GangArena.picture(_place, "preview")
+		return
 	var viewport := SubViewport.new()
 	viewport.size = PICTURE
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

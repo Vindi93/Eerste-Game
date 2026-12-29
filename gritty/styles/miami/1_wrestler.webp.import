@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://b84kam4t4s05q"
+path="res://.godot/imported/1_wrestler.webp-1064993d6534101462315c612990229d.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/1_wrestler.webp"
+dest_files=["res://.godot/imported/1_wrestler.webp-1064993d6534101462315c612990229d.ctex"]
 
 [params]
 

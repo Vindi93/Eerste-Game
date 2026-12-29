@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://quow43yu2y4c"
+path="res://.godot/imported/0_capoeira.webp-44117b880944139b94b21c21e0045cac.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/0_capoeira.webp"
+dest_files=["res://.godot/imported/0_capoeira.webp-44117b880944139b94b21c21e0045cac.ctex"]
 
 [params]
 

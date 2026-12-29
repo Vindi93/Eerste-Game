@@ -59,7 +59,7 @@ const SPEED_BUTTON := Vector2(68, 64)
 const MAX_STEP := 0.02
 const MAX_STEPS := 12          # per beeld. Haalt een telefoon dat niet, dan gaat het gevecht trager
 
-const GRITTY_GROW := 1.3        # in die stijl is alles in een gebouw of buiten groter, dan zie je de tekeningen beter
+const GRITTY_GROW := 1.3        # in die stijl is alles in een gewoon gebouw of buiten groter, dan zie je de tekeningen beter
 const SKIP_BUDGET := 12         # zoveel milliseconden per beeld rekent een overgeslagen gevecht
 
 static var speed := 1.0        # blijft staan voor het volgende gevecht
@@ -80,6 +80,7 @@ var _turncoat: GangMember = null   # wie na het verlies overloopt naar de winnaa
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
 var _home_cover := 0.0       # hetzelfde, omdat ze in hun eigen gebouw de weg kennen
+var _layout_damage := 1.0    # zie GangArena.damage
 var _cover_label: Label
 var _title: Label
 var title_space := 0.0       # zoveel ruimte blijft rechts naast de titel vrij, voor het geld
@@ -136,6 +137,11 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	visible = not skipped
 	screen = get_viewport_rect().size
+	place = GangArena.fitting(place)
+	if GangArena.has(place):
+		screen = GangArena.SCREEN
+		_layout_damage = GangArena.damage(place, defenders.size())
+		_fit_to_screen()
 	var in_cage := place == Building.FIGHT_CLUB
 	_build_arena(place)
 	if not skipped:
@@ -146,7 +152,10 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_add_cage()
 		_unit_scale = _cage_scale(attackers.size())
 	else:
-		_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE) * (GRITTY_GROW if Style.is_gritty() else 1.0)
+		if GangArena.has(place):
+			_unit_scale = minf(_unit_scale, GangArena.FURNITURE_SCALE)
+		else:
+			_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE) * (GRITTY_GROW if Style.is_gritty() else 1.0)
 	_add_floor_layers()
 	if in_cage:
 		alarm = true
@@ -161,7 +170,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	else:
 		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
 		var area := Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20)
-		while _unit_scale > 0.3 and Room.most_beds(area, _unit_scale) < patients.size():
+		while not GangArena.has(place) and _unit_scale > 0.3 and Room.most_beds(area, _unit_scale) < patients.size():
 			_unit_scale -= 0.05   # iedere patiënt krijgt een bed
 		_enter_room(Room.new(place, area, _unit_scale, patients.size()))
 		_is_prepared = HomeArena.is_home(place)
@@ -186,6 +195,26 @@ func _start_sound() -> void:
 		Sound.ambience("crowd")
 		Sound.play("bell")
 
+## Een opname kan op een ander scherm gemaakt zijn, en een GangArena heeft een vaste maat. Dan past het beeld
+## zich aan, met zwarte randen.
+func _fit_to_screen() -> void:
+	var now := get_viewport_rect().size
+	var by := minf(now.x / screen.x, now.y / screen.y)
+	scale = Vector2.ONE * by
+	position = (now - screen * by) / 2
+	var bar := position / by + Vector2.ONE
+	for rect: Rect2 in [Rect2(-bar.x, 0, bar.x, screen.y), Rect2(screen.x, 0, bar.x, screen.y),
+			Rect2(0, -bar.y, screen.x, bar.y), Rect2(0, screen.y, screen.x, bar.y)]:
+		if rect.size.x <= 2 or rect.size.y <= 2:
+			continue
+		var edge := ColorRect.new()
+		edge.color = Color.BLACK
+		edge.position = rect.position
+		edge.size = rect.size
+		edge.z_index = 10
+		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(edge)
+
 ## De vloer en muren, de teksten erboven en de knoppen
 func _build_arena(place: String) -> void:
 	var front := screen.y if place in Outside.PLACES or place == Building.FIGHT_CLUB else screen.y - STREET_HEIGHT
@@ -198,12 +227,15 @@ func _build_arena(place: String) -> void:
 			effects = HitEffects.new()
 			effects.z_index = 2
 			add_child(effects)
+	if GangArena.has(place) and not skipped:
+		for layer in GangArena.light(place):
+			add_child(layer)
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
 	_title = Label.new()
 	_title.text = _title_text()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.size = Vector2(screen.x - title_space, 60)
+	_title.size = Vector2(screen.x - title_space / scale.x, 60)
 	_title.position = Vector2(0, 30)
 	var title_size := 36   # lange namen worden iets kleiner geschreven
 	while title_size > 20 and ThemeDB.fallback_font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > _title.size.x - 32:
@@ -211,7 +243,7 @@ func _build_arena(place: String) -> void:
 	_title.add_theme_font_size_override("font_size", title_size)
 	_title.add_theme_color_override("font_outline_color", Color.BLACK)
 	_title.add_theme_constant_override("outline_size", 8)
-	_title.z_index = 1   # voor boomkronen en bouwlampen langs
+	_title.z_index = 2   # voor boomkronen, bouwlampen en de lampen van een GangArena langs
 	add_child(_title)
 
 	if _cover > 0:
@@ -219,13 +251,15 @@ func _build_arena(place: String) -> void:
 			"The home base" if HomeArena.is_home(place) else "Their home base nearby", defender_gang.name_with_the, roundi(_cover * 100)], Color("ffd76a"))
 		_cover_label.position = Vector2(20, 82)
 		_cover_label.size.x = screen.x - 40
-		_cover_label.z_index = 1
+		_cover_label.z_index = 2
 		add_child(_cover_label)
+		if GangArena.has(place):
+			_shade(_cover_label)
 
 	_tactic_label = _make_summary_label("", Color.WHITE)
 	_tactic_label.position = Vector2(20, 114 if _cover > 0 else 82)
 	_tactic_label.size.x = screen.x - 40
-	_tactic_label.z_index = 1
+	_tactic_label.z_index = 2
 	add_child(_tactic_label)
 
 	_add_speed_bar()
@@ -349,7 +383,7 @@ func _spawn_in_room() -> void:
 	var beds := room.beds_in_reach(Unit.ATTACK_RANGE * 0.8 * _unit_scale)
 	var in_bed: Array[GangMember] = _patients.slice(0, beds.size())
 	for i in range(in_bed.size()):
-		var bed := beds[i].footprint.get_center()
+		var bed: Vector2 = beds[i].place
 		var is_weak := in_bed[i].health_ratio() < PATIENT_FIGHTS_FROM
 		# Een klein stukje naar voren, anders kan hij achter het bed getekend worden
 		_spawn_unit(in_bed[i], defender_gang, bed - to_middle + Vector2(0, 1)).lie_in_bed(room.nearest_free(bed), is_weak, randf_range(0.1, SURPRISE_TIME))
@@ -373,6 +407,19 @@ func _spawn_in_room() -> void:
 	_outside = attackers.size()
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, places[i] - to_middle).wait_outside()
+
+## Hoe iemand ligt in het bed dat hier staat, zie GangPiece.beds. Leeg voor een gewoon bed.
+func bed_look(feet: Vector2) -> Dictionary:
+	var best := {}
+	var nearest := INF
+	for piece in get_children():
+		if piece is Furniture:
+			for bed in piece.beds():
+				var away := feet.distance_squared_to(bed.place)
+				if away < nearest:
+					nearest = away
+					best = bed.look
+	return best
 
 ## Er komt een aanvaller binnen. Bij de eerste gaat het alarm.
 func has_entered(by: Unit) -> void:
@@ -410,7 +457,7 @@ func revenge_time(gang: Gang) -> float:
 func damage_factor(gang: Gang) -> float:
 	if gang != defender_gang:
 		return 1.0
-	return (1.0 - _cover) * (1.0 - _home_cover)
+	return (1.0 - _cover) * (1.0 - _home_cover) * _layout_damage
 
 ## In grote gevechten bewegen de figuurtjes in minder tekeningen per seconde (24 tot 12),
 ## zodat het op een telefoon soepel blijft lopen
@@ -564,7 +611,7 @@ func _exit_tree() -> void:
 ## Voorwerpen die bij de plek passen, overal op de vloer
 func _scatter_props(place: String) -> void:
 	var pairs := clampi((_attackers.size() + _defenders.size()) / 8, 1, MAX_PROP_PAIRS)
-	var kinds: Array = Prop.PLACES[place]
+	var kinds := Prop.kinds_at(place)
 	var first := randi()
 	_offer_furniture()
 	# Buiten staat er weinig op de meubels, dus daar slingert er meer rond
@@ -1041,6 +1088,18 @@ func _names_of(members: Array, everyone: Array) -> String:
 	if cage and members.size() > MOST_NAMES:
 		return "%d of your %d" % [members.size(), everyone.size()]
 	return ", ".join(members.map(func(m): return m.short_name))
+
+## Een donker vlak achter de tekst, anders is die niet te lezen voor de neonlampen langs
+func _shade(label: Label) -> void:
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0.7)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	label.add_theme_stylebox_override("normal", style)
+	label.size = label.get_minimum_size()
+	label.position.x = (screen.x - label.size.x) / 2
 
 func _make_summary_label(text: String, color: Color) -> Label:
 	var label := Label.new()

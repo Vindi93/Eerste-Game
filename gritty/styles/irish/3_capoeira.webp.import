@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cgrc7uc5ve65"
+path="res://.godot/imported/3_capoeira.webp-dbf4a7415864bf4b0cd198094059c416.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/3_capoeira.webp"
+dest_files=["res://.godot/imported/3_capoeira.webp-dbf4a7415864bf4b0cd198094059c416.ctex"]
 
 [params]
 

@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dio620dvadij8"
+path="res://.godot/imported/4_basis.webp-bfd6187d51811cbc88aa4be4a1b7768f.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/bikers/4_basis.webp"
+dest_files=["res://.godot/imported/4_basis.webp-bfd6187d51811cbc88aa4be4a1b7768f.ctex"]
 
 [params]
 

@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://67odru08357s"
+path="res://.godot/imported/2_boxer.webp-2add01bd2d9579eda69e7dac794e2f7d.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/2_boxer.webp"
+dest_files=["res://.godot/imported/2_boxer.webp-2add01bd2d9579eda69e7dac794e2f7d.ctex"]
 
 [params]
 

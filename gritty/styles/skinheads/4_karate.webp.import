@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cusilqqagjtv7"
+path="res://.godot/imported/4_karate.webp-857f601331602b371c8a4c83ed157282.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/skinheads/4_karate.webp"
+dest_files=["res://.godot/imported/4_karate.webp-857f601331602b371c8a4c83ed157282.ctex"]
 
 [params]
 

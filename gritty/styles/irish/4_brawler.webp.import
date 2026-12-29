@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bcuaym037oeee"
+path="res://.godot/imported/4_brawler.webp-01c9ac8c887b6b60d7e066ab086d64b5.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/4_brawler.webp"
+dest_files=["res://.godot/imported/4_brawler.webp-01c9ac8c887b6b60d7e066ab086d64b5.ctex"]
 
 [params]
 

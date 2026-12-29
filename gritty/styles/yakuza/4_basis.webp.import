@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dpgpux4ccww1y"
+path="res://.godot/imported/4_basis.webp-14f0c1a7bd12c17eb981984270202157.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/4_basis.webp"
+dest_files=["res://.godot/imported/4_basis.webp-14f0c1a7bd12c17eb981984270202157.ctex"]
 
 [params]
 

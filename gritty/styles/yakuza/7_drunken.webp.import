@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://co18s4cevwrmh"
+path="res://.godot/imported/7_drunken.webp-bc0a66acbdbdfa6b721df3b3a146af0b.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/7_drunken.webp"
+dest_files=["res://.godot/imported/7_drunken.webp-bc0a66acbdbdfa6b721df3b3a146af0b.ctex"]
 
 [params]
 

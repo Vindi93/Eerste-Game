@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dxrc4gej5jk0t"
+path="res://.godot/imported/4_wrestler.webp-8fd69148f762695f650ea843e8237b7a.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/4_wrestler.webp"
+dest_files=["res://.godot/imported/4_wrestler.webp-8fd69148f762695f650ea843e8237b7a.ctex"]
 
 [params]
 

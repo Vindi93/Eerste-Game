@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://djuoj1fqyumnf"
+path="res://.godot/imported/3_sumo.webp-77c513a6cdcc5b2e9e3859f1b409c2c5.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/skinheads/3_sumo.webp"
+dest_files=["res://.godot/imported/3_sumo.webp-77c513a6cdcc5b2e9e3859f1b409c2c5.ctex"]
 
 [params]
 

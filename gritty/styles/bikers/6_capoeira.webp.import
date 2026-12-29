@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bxw47gh3p7yb0"
+path="res://.godot/imported/6_capoeira.webp-3658376c2b612b0b7ad3caadd88b8c36.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/bikers/6_capoeira.webp"
+dest_files=["res://.godot/imported/6_capoeira.webp-3658376c2b612b0b7ad3caadd88b8c36.ctex"]
 
 [params]
 

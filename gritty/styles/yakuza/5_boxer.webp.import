@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://mu1l3l36lrug"
+path="res://.godot/imported/5_boxer.webp-cba2863aee5167f448dbb57b0339204d.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/5_boxer.webp"
+dest_files=["res://.godot/imported/5_boxer.webp-cba2863aee5167f448dbb57b0339204d.ctex"]
 
 [params]
 

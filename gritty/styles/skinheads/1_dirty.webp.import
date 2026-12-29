@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dr1q10u2hofu2"
+path="res://.godot/imported/1_dirty.webp-b3eacab581381a6d6a3c302dcb3c713a.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/skinheads/1_dirty.webp"
+dest_files=["res://.godot/imported/1_dirty.webp-b3eacab581381a6d6a3c302dcb3c713a.ctex"]
 
 [params]
 

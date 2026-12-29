@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://3buft7ipwf8"
+path="res://.godot/imported/7_kickboxer.webp-c448fa1856cf83a3166a0883be1009bc.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/bikers/7_kickboxer.webp"
+dest_files=["res://.godot/imported/7_kickboxer.webp-c448fa1856cf83a3166a0883be1009bc.ctex"]
 
 [params]
 

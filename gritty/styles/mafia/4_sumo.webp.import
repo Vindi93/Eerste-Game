@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bq7s4p0ck7xgq"
+path="res://.godot/imported/4_sumo.webp-90143d87b42acf3aa69c84f09edce6c5.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/4_sumo.webp"
+dest_files=["res://.godot/imported/4_sumo.webp-90143d87b42acf3aa69c84f09edce6c5.ctex"]
 
 [params]
 

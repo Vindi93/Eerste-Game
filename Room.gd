@@ -2,7 +2,7 @@ class_name Room
 extends RefCounted
 
 ## De binnenkant van een gebouw waar gevochten wordt: waar de meubels staan, waar je kunt lopen
-## en hoe je ergens komt. Elk gevecht krijgt een andere inrichting. Alle plekken zijn plekken op
+## en hoe je ergens komt. Elk gevecht krijgt een andere inrichting, behalve in een GangArena. Alle plekken zijn plekken op
 ## de vloer, dus waar iemands voeten staan. Vechten ze buiten, dan is dat een Outside.
 ##
 ## Een nieuw soort gebouw inrichten: zet in LAYOUTS wat er achterin staat ("back") en welke
@@ -115,6 +115,10 @@ var _routes_left := ROUTES_PER_FRAME
 ## area loopt van de achterste muur tot de muur met de ingang. Er komen minstens zoveel bedden als beds.
 func _init(place: String, area: Rect2, unit_scale: float, beds := 0) -> void:
 	_scale = unit_scale
+	if GangArena.has(place):
+		_furnish_fixed(place)
+		_build_grid()
+		return
 	floor_rect = _floor_in(area)
 	door = Vector2(area.get_center().x, floor_rect.end.y)
 	door_width = door_width_for(area.size.x)
@@ -181,6 +185,17 @@ func _furnish(layout: Dictionary, beds: int) -> void:
 			for piece in group:
 				_put(piece[0], middle + piece[1] * _scale)
 		next += randi() % 2   # anders staan er in elke kolom dezelfde meubels
+
+## Een arena van een bende heeft een vaste inrichting, zie GangArena
+func _furnish_fixed(place: String) -> void:
+	var layout := GangArena.layout(place)
+	floor_rect = GangArena.FLOOR
+	door = Vector2(layout.door, floor_rect.end.y)
+	door_width = GangArena.DOOR_WIDTH
+	for i in range(layout.items.size()):
+		furniture.append(GangPiece.new(place, i, _scale))
+	for piece in layout.furniture:
+		furniture.append(Furniture.new(piece[0], Vector2(piece[1], piece[2]), _scale, 0.0, GangArena.FURNITURE_SCALE))
 
 func _is_center(index: int, count: int) -> bool:
 	return absf(index + 0.5 - count / 2.0) <= count / 5.0
@@ -431,11 +446,15 @@ func behind_bar(count: int) -> Array[Vector2]:
 				places.append(nearest_free(piece.reach_from((i + 0.5) / count, true)))
 	return places
 
-## De bedden waar je naast kunt staan om bij iemand te komen die erin ligt, in willekeurige volgorde
-func beds_in_reach(reach: float) -> Array[Furniture]:
-	var beds := furniture.filter(func(piece):
-		var middle: Vector2 = piece.footprint.get_center()
-		return piece.type == "bed" and nearest_free(middle).distance_to(middle) < reach)
+## De bedden waar je naast kunt staan om bij iemand te komen die erin ligt, in willekeurige volgorde.
+## Zie Furniture.beds voor wat er in elk bed staat.
+func beds_in_reach(reach: float) -> Array[Dictionary]:
+	var beds: Array[Dictionary] = []
+	for piece in furniture:
+		var middle := piece.footprint.get_center()
+		var found := piece.beds()
+		if not found.is_empty() and nearest_free(middle).distance_to(middle) < reach:
+			beds.append_array(found)
 	beds.shuffle()
 	return beds
 

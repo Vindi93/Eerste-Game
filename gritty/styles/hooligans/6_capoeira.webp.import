@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://ybnfuu3v1fr3"
+path="res://.godot/imported/6_capoeira.webp-96d76c6bcac5cdf8fdd9f4f77ee2829b.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/hooligans/6_capoeira.webp"
+dest_files=["res://.godot/imported/6_capoeira.webp-96d76c6bcac5cdf8fdd9f4f77ee2829b.ctex"]
 
 [params]
 

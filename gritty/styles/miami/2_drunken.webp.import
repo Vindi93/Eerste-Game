@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://3pfpj0saoqg1"
+path="res://.godot/imported/2_drunken.webp-cd581eb8c18eec320e892af812a6d42c.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/2_drunken.webp"
+dest_files=["res://.godot/imported/2_drunken.webp-cd581eb8c18eec320e892af812a6d42c.ctex"]
 
 [params]
 

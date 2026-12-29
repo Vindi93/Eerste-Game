@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cb61s6havuj5y"
+path="res://.godot/imported/1_kickboxer.webp-d36a55dac1a6042eb5eb3a685b70c9a5.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/1_kickboxer.webp"
+dest_files=["res://.godot/imported/1_kickboxer.webp-d36a55dac1a6042eb5eb3a685b70c9a5.ctex"]
 
 [params]
 

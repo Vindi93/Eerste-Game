@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://36eman87ejfq"
+path="res://.godot/imported/7_capoeira.webp-65fc3e7f6a44439fb698b40506e6e879.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/skinheads/7_capoeira.webp"
+dest_files=["res://.godot/imported/7_capoeira.webp-65fc3e7f6a44439fb698b40506e6e879.ctex"]
 
 [params]
 

@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cpsyi46juxun5"
+path="res://.godot/imported/7_karate.webp-5cf1f85070c9072f54669ca9b4741fe1.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/mafia/7_karate.webp"
+dest_files=["res://.godot/imported/7_karate.webp-5cf1f85070c9072f54669ca9b4741fe1.ctex"]
 
 [params]
 

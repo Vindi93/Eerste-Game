@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bs6rcu61efi6i"
+path="res://.godot/imported/0_basis.webp-b5b94021ad6d3bfcde1c7918bc5fb5a2.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/irish/0_basis.webp"
+dest_files=["res://.godot/imported/0_basis.webp-b5b94021ad6d3bfcde1c7918bc5fb5a2.ctex"]
 
 [params]
 

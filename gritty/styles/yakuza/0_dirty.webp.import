@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://e3hl1nt7poq0"
+path="res://.godot/imported/0_dirty.webp-137a1321eb23678eac02467b1c7070f4.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/0_dirty.webp"
+dest_files=["res://.godot/imported/0_dirty.webp-137a1321eb23678eac02467b1c7070f4.ctex"]
 
 [params]
 

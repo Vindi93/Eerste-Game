@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://webguhnev4n1"
+path="res://.godot/imported/6_boxer.webp-2d0eff6735a83b61afa2c68e7012a62a.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/6_boxer.webp"
+dest_files=["res://.godot/imported/6_boxer.webp-2d0eff6735a83b61afa2c68e7012a62a.ctex"]
 
 [params]
 

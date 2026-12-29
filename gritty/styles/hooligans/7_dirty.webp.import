@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dji6ph8agj8py"
+path="res://.godot/imported/7_dirty.webp-ad00ad2f73ae9774800eca101d31363b.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/hooligans/7_dirty.webp"
+dest_files=["res://.godot/imported/7_dirty.webp-ad00ad2f73ae9774800eca101d31363b.ctex"]
 
 [params]
 

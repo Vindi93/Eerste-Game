@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bh0wbtihc3tpc"
+path="res://.godot/imported/7_sumo.webp-0fd7bb6b9665904d06e99894bdde6724.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/yakuza/7_sumo.webp"
+dest_files=["res://.godot/imported/7_sumo.webp-0fd7bb6b9665904d06e99894bdde6724.ctex"]
 
 [params]
 

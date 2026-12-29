@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://d1ursg2mfyeve"
+path="res://.godot/imported/1_karate.webp-bfc7ddc9b990b08aab5c5673fb9e583d.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://gritty/styles/miami/1_karate.webp"
+dest_files=["res://.godot/imported/1_karate.webp-bfc7ddc9b990b08aab5c5673fb9e583d.ctex"]
 
 [params]
 
