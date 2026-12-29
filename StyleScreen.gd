@@ -4,7 +4,7 @@ extends ListScreen
 ## Laat van elke stijl een voorbeeld zien om er één te kiezen. De voorbeelden tekent het spel
 ## zelf, dus ze kloppen altijd met hoe het er straks uitziet.
 
-const HEIGHT := 250.0
+const HEIGHT := 370.0
 const MAP_BLOCKS := Vector2i(6, 3)
 const COLORS := [GangType.BIKERS, GangType.YAKUZA]
 const NOTES := {
@@ -26,15 +26,17 @@ var _part: String
 func _init(part: String, screen: Vector2, on_close: Callable) -> void:
 	super("Map style" if part == "map" else "Fight style", Figure.GOLD, screen, on_close)
 	_part = part
+	split([1])
+	start_grid(2)
 	var chosen: String = Style.map if part == "map" else Style.fights
 	for style: String in (Style.MAPS if part == "map" else Style.FIGHTS):
-		_add_style(style, style == chosen, minf(screen.x - MARGIN * 2, MAX_WIDTH) - 24)
+		_add_style(style, style == chosen, (minf(screen.x - MARGIN * 2, MAX_WIDTH) - 12) / 2 - 32)
 
 func _add_style(style: String, chosen: bool, width: float) -> void:
 	var titles: Dictionary = Style.MAPS if _part == "map" else Style.FIGHTS
 	var box := add_box(titles[style])
 	if chosen:
-		var card: StyleBoxFlat = list.get_child(-1).get_theme_stylebox("panel")
+		var card: StyleBoxFlat = _grid.get_child(-1).get_theme_stylebox("panel")
 		card.border_color = MenuTheme.GOLD
 		card.set_border_width_all(3)
 	var frame := Control.new()
@@ -97,7 +99,7 @@ func _show_map(frame: Control, style: String, width: float) -> void:
 
 func _show_fight(frame: Control, style: String, width: float) -> void:
 	_with_style(style, func():
-		var by := 1.25
+		var by := HEIGHT / 200
 		var ground := BattleGround.new(Vector2(width, HEIGHT) / by, 60, 0, "")
 		ground.road = Rect2(0, 100, width / by, 200)
 		ground.scale = Vector2.ONE * by

@@ -110,38 +110,43 @@ func equip(gang: Gang, member: GangMember, type: String) -> void:
 func open() -> void:
 	if not map._player_can_act() or map.move_ui:
 		return
-	var gang := map.current_gang
-	var screen := InventoryScreen.new("Inventory", Figure.GOLD, map.get_viewport_rect().size, map._hide_menu)
-	var members := map._members_of(gang)
-	screen.add_summary(members.filter(func(m): return m.weapon == "").size(), members.size())
-	for type in Weapon.INFO:
-		var in_use := members.filter(func(m): return m.weapon == type).size()
-		if Weapon.is_forged(type) and in_use + gang.in_stock(type) == 0:
-			continue   # alleen wie een smederij heeft, krijgt deze te zien
-		var price := 0 if Weapon.is_forged(type) else map._weapon_price(gang, Weapon.price(type))
-		screen.add_weapon(type, gang, in_use, price, _amounts, not candidates(gang, type).is_empty(),
-			_on_buy.bind(type), _open_hand_out.bind(type), _ask_sell.bind(type))
-	map._open_list(screen, "inventory")
-
-func _on_buy(amount: int, type: String) -> void:
-	var scroll_value: int = map.menu_ui.scroll.scroll_vertical
-	buy(map.current_gang, type, amount)
-	map._after_purchase()
-	map._reopen(open, scroll_value)
-
-func _open_hand_out(type: String) -> void:
-	var back := map._reopen.bind(open, map.menu_ui.scroll.scroll_vertical)
 	var here: Array = map.nodes[map._tapped()].troops if map.nodes.has(map._tapped()) else []
-	map._hide_menu()
-	map._open_list(HandOutScreen.create(self, type, map.current_gang, here, map.get_viewport_rect().size, back, func(members):
-		if hand_out(map.current_gang, type, members):
-			map._after_purchase()
-		back.call()), "inventory")
+	map._open_list(InventoryScreen.create(self, map.current_gang, map._members_of(map.current_gang), here,
+		map.get_viewport_rect().size, map._hide_menu), "inventory")
 
-func _ask_sell(type: String) -> void:
-	var back := map._reopen.bind(open, map.menu_ui.scroll.scroll_vertical)
+## Opent het scherm opnieuw op dezelfde plek, na een aankoop of een verkoop
+func _reopen() -> void:
+	map._after_purchase()
+	map._reopen(open, map.menu_ui.scrolled() if map.menu_ui is InventoryScreen else [])
+
+## Welke wapens de speler ziet. Die uit een smederij alleen als hij er een heeft.
+func shown_types(gang: Gang, members: Array) -> Array:
+	return Weapon.INFO.keys().filter(func(type):
+		return not Weapon.is_forged(type) or gang.in_stock(type) > 0 or members.any(func(m): return m.weapon == type))
+
+## Wat er één kost, 0 als het wapen niet te koop is
+func price_of(gang: Gang, type: String) -> int:
+	return 0 if Weapon.is_forged(type) else map._weapon_price(gang, Weapon.price(type))
+
+func buy_shown(type: String) -> void:
+	buy(map.current_gang, type, amount_of(type))
+	_reopen()
+
+func give_shown(type: String, members: Array) -> void:
+	if hand_out(map.current_gang, type, members):
+		_reopen()
+
+## Hoeveel er van dit wapen gekozen is om te kopen
+func amount_of(type: String) -> int:
+	return _amounts.get(type, 1)
+
+func set_amount(type: String, amount: int) -> void:
+	_amounts[type] = amount
+
+func ask_sell(type: String) -> void:
 	var gang := map.current_gang
 	var stock := gang.in_stock(type)
+	var back := map._reopen.bind(open, map.menu_ui.scrolled())
 	var buttons := []
 	for amount in AMOUNTS.filter(func(n): return n < stock) + [stock]:
 		buttons.append(["Sell %s for $%d" % ["all %d" % amount if amount == stock and stock > 1 else str(amount), resale(gang, type) * amount], func():
@@ -153,27 +158,30 @@ func _ask_sell(type: String) -> void:
 	map._show_menu_panel("%s\nYou have %d in stock. You get half of what a new one costs you." % [Weapon.title(type), stock]
 		if not Weapon.is_forged(type) else "%s\nYou have %d in stock. Once sold, only a forge can make a new one." % [Weapon.title(type), stock], buttons)
 
-## De keuzes voor het wapen van één lid, als [tekst, actie, kan het nu]
+## De keuzes voor het wapen van één lid, elk als {"type", "note": prijs of voorraad, "action", "possible"}
 func choices(member: GangMember, done: Callable) -> Array:
 	var gang := map.current_gang
-	var buttons := []
-	for type in Weapon.INFO:
-		if type != member.weapon and gang.in_stock(type) > 0:
-			buttons.append(["%s from your inventory (%d)\n%s" % [Weapon.title(type), gang.in_stock(type), Weapon.bonus_text(type)], func():
+	var found := []
+	for type in shown_types(gang, [member]):
+		var choice := {"type": type, "note": "-", "action": Callable(), "possible": false}
+		if type == member.weapon:
+			choice.merge({"note": "Carried", "possible": true, "action": func(): pass}, true)
+		elif gang.in_stock(type) > 0:
+			choice.merge({"note": "%d in stock" % gang.in_stock(type), "possible": true, "action": func():
 				equip(gang, member, type)
 				map._after_purchase()
-				done.call(), true])
-	for type in Weapon.better_than(member.weapon):
-		if gang.in_stock(type) > 0:
-			continue
-		var cost := map._weapon_cost(gang, member, type)
-		buttons.append(["%s for $%d\n%s" % [Weapon.title(type), cost, Weapon.bonus_text(type)], func():
-			if map._buy_weapon(gang, member, type):
-				map._after_purchase()
-			done.call(), gang.money >= cost])
-	if member.weapon != "":
-		buttons.append(["Put the %s in your inventory" % Weapon.title(member.weapon).to_lower(), func():
-			equip(gang, member, "")
-			map._after_purchase()
-			done.call(), true])
-	return buttons
+				done.call()}, true)
+		elif type in Weapon.better_than(member.weapon):
+			var cost := map._weapon_cost(gang, member, type)
+			choice.merge({"note": "$%d" % cost, "possible": gang.money >= cost, "action": func():
+				if map._buy_weapon(gang, member, type):
+					map._after_purchase()
+				done.call()}, true)
+		found.append(choice)
+	return found
+
+## Legt het wapen van dit lid in de voorraad
+func put_away(member: GangMember, done: Callable) -> void:
+	equip(map.current_gang, member, "")
+	map._after_purchase()
+	done.call()

@@ -1,7 +1,7 @@
 class_name EventLogScreen
 extends ListScreen
 
-## Laat EventLog zien, het nieuwste eerst en per beurt bij elkaar. Met de tabs bovenaan kies je een
+## Laat EventLog zien, het nieuwste eerst en per beurt bij elkaar. Met de tabs links kies je een
 ## soort gebeurtenis. Van grote gevechten en de fight club kun je de opname bekijken zolang die er nog is.
 
 const TABS := {
@@ -12,7 +12,7 @@ const EMPTY_TEXTS := {
 	EventLog.CLUB: "Nobody has fought in the fight club yet.", EventLog.LEADER: "No Capo, Underboss or Don has fallen yet.",
 	EventLog.BIG: "No fight with %d or more people yet." % Battle.BIG_FIGHT,
 }
-const PAGE := 50               # zoveel vermeldingen tegelijk, een lange lijst is traag op een telefoon
+const PAGE := 50               # zoveel vermeldingen tegelijk, een lange lijst is traag
 const GRAY := MenuTheme.DIM
 const SMALL_FACE := Vector2(56, 70)
 const NO_GANG := Color(0.5, 0.5, 0.55)
@@ -31,7 +31,10 @@ func _init(entries: Array[Dictionary], gangs: Array[Gang], screen: Vector2, on_c
 	var titles := TABS.duplicate()
 	if not Building.FIGHT_CLUB_OPEN and not entries.any(func(entry): return EventLog.CLUB in entry.tags):
 		titles.erase(EventLog.CLUB)
+	split([270, 1])
+	add_section("Show")
 	add_tabs(titles, _show_tab)
+	use_column(1)
 	_show_tab("")
 
 func _show_tab(tab: String) -> void:
@@ -54,7 +57,9 @@ func _fill() -> void:
 		if entry.turn != turn:
 			turn = entry.turn
 			add_section("Turn %d" % turn)
+			start_grid(2)
 		_add_entry(entry)
+	_grid = null
 	if found.size() > _shown:
 		list.add_child(make_button("Show older", func():
 			_shown += PAGE
@@ -64,7 +69,7 @@ func _add_entry(entry: Dictionary) -> void:
 	var gang: Gang = _gangs[entry.gang] if entry.gang >= 0 else null
 	var color := gang.color if gang else NO_GANG
 	var panel := make_panel(color)
-	list.add_child(panel)
+	put(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)

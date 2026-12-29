@@ -5,6 +5,11 @@ extends ListScreen
 
 const GRAY := MenuTheme.DIM
 
+## Verdeelt de ruimte over zoveel bendes
+func make_room(gangs: int) -> void:
+	split([1])
+	start_grid(gangs if gangs < 5 else ceili(gangs / 2.0))
+
 ## Laat zien hoe een bende in dit spel ervoor staat. stats komt uit MapController._stats_of().
 ## don_place is waar haar Don is, en on_go brengt je naar die plek.
 func add_standing(gang: Gang, stats: Dictionary, don_place: MapNode, on_go: Callable) -> void:

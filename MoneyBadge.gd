@@ -5,10 +5,13 @@ extends CanvasLayer
 ## dus ook boven menu's en lijsten, en tijdens gevechten als de kaart verborgen is.
 
 const MARGIN := 18.0
+const BESIDE_BUTTON := NavBar.END_BUTTON.x + 48.0   # op de kaart staat het geld naast End turn
 
 var _panel := PanelContainer.new()
 var _money := Label.new()
 var _income := Label.new()
+var _boxed := false
+var _beside_button := true
 var _box := MenuTheme.box(Color(MenuTheme.BAR, 0.9), MenuTheme.CARD_EDGE)
 
 func _init() -> void:
@@ -33,10 +36,16 @@ func _init() -> void:
 		lines.add_child(label)
 	set_boxed(false)
 
+## Op de kaart staat het geld links van End turn, op andere schermen in de hoek
+func set_beside_button(on: bool) -> void:
+	_beside_button = on
+	set_boxed(_boxed)
+
 ## In een gevecht is er geen balk achter het geld, dan krijgt het een eigen vak
 func set_boxed(boxed: bool) -> void:
 	_panel.add_theme_stylebox_override("panel", _box if boxed else StyleBoxEmpty.new())
-	_panel.offset_right = -8.0 if boxed else -MARGIN
+	_boxed = boxed
+	_panel.offset_right = -8.0 if boxed else -BESIDE_BUTTON if _beside_button else -MARGIN
 	_panel.offset_left = _panel.offset_right
 	_panel.offset_top = 8 if boxed else 5
 	_income.visible = not boxed   # anders komt het over de teksten boven in de arena

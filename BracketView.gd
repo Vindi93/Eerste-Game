@@ -8,7 +8,7 @@ const PAD := 5.0
 const GAP := 26.0              # tussen twee gevechten
 const LINK := 30.0             # tussen twee rondes
 const HEAD := 44.0             # ruimte voor de naam van de ronde
-const MAX_WIDTH := 320.0
+const MAX_WIDTH := 460.0
 const FACE := Vector2(32, 40)
 
 var tournament: Tournament
@@ -99,8 +99,7 @@ func _draw_entrant(fight: Tournament.Match, who: int, row: Rect2) -> void:
 	elif fight.winner == who:
 		MenuIcon.draw(self, "check", Vector2(row.end.x - 14, row.get_center().y), 22, MenuTheme.GOLD)
 		room -= 28
-	var short := GangType.short_title(gang.type)
-	_draw_text(short if short != "" and gang.gang_name == GangType.title(gang.type) else gang.gang_name, row.position + Vector2(50, 31), room, color)
+	_draw_text(GangType.nickname(gang.type) if gang.gang_name == GangType.title(gang.type) else gang.gang_name, row.position + Vector2(50, 31), room, color)
 
 ## Een lange naam wordt kleiner geschreven
 func _draw_text(text: String, at: Vector2, room: float, color: Color) -> void:

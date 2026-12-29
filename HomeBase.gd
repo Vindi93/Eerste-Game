@@ -98,7 +98,7 @@ const EFFECTS := {
 	"recruit_discount": ["recruits cost you %d%% less", ["%"], 6],
 	"group_discount": ["recruits cost %d%% less if you buy %d at once", ["%", GROUP_SIZE], 10],
 	"match": ["match day every %d turns: the earnings per member double, and recruits cost %d%% less", [MATCH_TURNS, "%"], 26],
-	"nomads": ["recruits can also arrive at any other block you own. Tap that block first", [], 15],
+	"nomads": ["recruits can also arrive at any other block you own. Click that block first", [], 15],
 	"tough": ["new members start with %d more health and 1 more strength", [""], 12],
 	"poach": ["after a battle you win, %d%% chance that one of the losers joins you", ["%"], 13],
 	"loyalty_gifts": ["the chance that one of yours joins the winner is %d%% smaller", ["%"], 10],

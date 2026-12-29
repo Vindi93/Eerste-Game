@@ -22,9 +22,10 @@ boot_splash/image="res://menu/splash.png"
 
 [display]
 
-window/size/viewport_width=720
+window/size/viewport_width=2048
 window/size/viewport_height=1280
-window/handheld/orientation=1
+window/size/window_width_override=1600
+window/size/window_height_override=900
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
