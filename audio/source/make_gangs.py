@@ -295,9 +295,9 @@ def yakuza():
     # Losse pianonoten met veel stilte ertussen
     for bar, n in enumerate("D3,A3 - G3,D4 - D3,Bb3 A5:.5,G5:.5,Eb5:1 D3,A3 - Eb3,Bb3 - G3,D4 Bb5:.5,A5:.5,D5:1 D3,A3 - G3,D4 - A2,Eb4 Eb5:.5,D5:.5,A4:1".split()):
         if ":" in n:
-            s.line("calm", bar, "-:2 " + n.replace(",", " "), piano, 0.18, 0.15, 0.8)
+            s.line("calm", bar, "-:2 " + n.replace(",", " "), piano, 0.1, 0.15, 0.8)
         elif n != "-":
-            s.chord("calm", bar, 0, n.replace(",", " "), 3.6, piano, 0.17, 0.15, 0.7, 0.5)
+            s.chord("calm", bar, 0, n.replace(",", " "), 3.6, piano, 0.11, 0.15, 0.7, 0.5)
     s.line("calm", 0, "D5:3 Eb5:.5 D5:.5 A4:4 -:2 G4:1 A4:1 Bb4:2.5 A4:.5 G4:1 A4:3.5 -:.5", shakuhachi, 0.42, 0.25, 0.8)
     s.line("calm", 6, "A5:3 G5:.5 Eb5:.5 D5:4 -:1 Eb5:1 G5:1 A5:1 Bb5:2 A5:2 G5:1 Eb5:1 D5:2", shakuhachi, 0.38, 0.25, 0.8)
     s.line("calm", 12, "D5:2 A4:1 Bb4:1 G4:3 -:1 Eb5:2 D5:1 Bb4:1 A4:4 G4:1 A4:1 Eb4:2 D4:3.5 -:.5", shakuhachi, 0.42, 0.25, 0.8)
