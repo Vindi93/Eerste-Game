@@ -32,6 +32,9 @@ func _key() -> String:
 func _ready() -> void:
 	if _place == FightSetup.RANDOM_PLACE or _pictures.has(_key()):
 		return
+	if CafeArena.is_cafe(_place):
+		_pictures[_key()] = CafeArena.picture(_place, "preview")
+		return
 	var viewport := SubViewport.new()
 	viewport.size = PICTURE
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

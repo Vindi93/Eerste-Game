@@ -138,6 +138,8 @@ static func buildable() -> Array:
 static func arena(node: MapNode) -> String:
 	if node.building == VILLA:
 		return HomeArena.of(node)
+	if node.building == CAFE:
+		return CafeArena.of(node)
 	return Outside.PARK if node.is_park else node.building
 
 static func _every(turns: int) -> String:

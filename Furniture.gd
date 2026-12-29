@@ -40,6 +40,7 @@ const SIZES := {
 	"speedboat": Vector2(146, 28), "sports_car": Vector2(150, 34), "still_row": Vector2(240, 28), "copper_still": Vector2(98, 24), "mash_tub": Vector2(112, 28),
 	"cask_stack": Vector2(120, 22), "grain_sacks": Vector2(104, 22), "bottling_line": Vector2(118, 14), "whiskey_barrel": Vector2(40, 16), "goal": Vector2(240, 16),
 	"dugout": Vector2(120, 22), "ale_stand": Vector2(88, 22), "corner_flag": Vector2(12, 8), "fire_barrel": Vector2(34, 14), "cantina": Vector2(240, 28),
+	"cafe_piece": Vector2(40, 20),   # hoe groot die echt is, staat in CafePiece
 	"tiled_fountain": Vector2(126, 40), "cactus": Vector2(34, 14), "agave_pot": Vector2(42, 20), "fiesta_table": Vector2(112, 28),
 }
 # Hier staat niemand omheen maar bovenop: zo hoog is het midden, of zo diep als het een kuil is. Een
@@ -117,17 +118,20 @@ var _picture_size: Vector2
 var _facing := 1.0      # -1 = in spiegelbeeld, voor auto's en fietsen
 var _pen := Pen.new()
 
-func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> void:
+## Het meubel is zo groot als de figuurtjes, of piece_scale als die niet 0 is
+func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0, piece_scale := 0.0) -> void:
 	type = kind
+	if piece_scale == 0:
+		piece_scale = unit_scale
 	_size = SIZES[kind]
 	if width > 0:
 		_size.x = width
-	footprint = Rect2(place - _size * unit_scale / 2, _size * unit_scale)
+	footprint = Rect2(place - _size * piece_scale / 2, _size * piece_scale)
 	# Een eenheid staat met zijn voeten FEET onder zijn positie. Met dezelfde verschuiving
 	# hier klopt het wie voor en wie achter het meubel staat.
 	position = place - Vector2(0, Figure.FEET * unit_scale)
-	scale = Vector2.ONE * unit_scale
-	_base = Rect2(Vector2(0, Figure.FEET) - _size / 2, _size)
+	scale = Vector2.ONE * piece_scale
+	_base = Rect2(Vector2(0, Figure.FEET * unit_scale / piece_scale) - _size / 2, _size)
 	_tint = TINTS.pick_random()
 	_facing = [-1.0, 1.0].pick_random()
 	if STOCK.has(type):
@@ -140,10 +144,12 @@ func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0) -> voi
 
 ## Alles wat nodig is om hetzelfde meubel later nog eens neer te zetten, zie BattleRecording
 func to_record() -> Dictionary:
-	return {"type": type, "place": footprint.get_center(), "width": _size.x, "tint": _tint, "facing": _facing}
+	return {"type": type, "place": footprint.get_center(), "width": _size.x, "tint": _tint, "facing": _facing, "scale": scale.x}
 
 static func restore(record: Dictionary, unit_scale: float) -> Furniture:
-	var piece := Furniture.new(record.type, record.place, unit_scale, record.width)
+	if record.has("cafe"):
+		return CafePiece.new(record.cafe, record.number, unit_scale)
+	var piece := Furniture.new(record.type, record.place, unit_scale, record.width, record.get("scale", 0.0))
 	piece._tint = record.tint
 	piece._facing = record.facing
 	if piece._picture:

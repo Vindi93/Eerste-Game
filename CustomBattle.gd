@@ -131,7 +131,7 @@ func _scatter_props(place: String) -> void:
 		return
 	super(place)
 	if things == FightSetup.Things.LOTS:
-		var kinds: Array = Prop.PLACES[place]
+		var kinds := Prop.kinds_at(place)
 		for i in range(_attackers.size() + _defenders.size()):
 			drop_prop(Prop.new(kinds.pick_random()), room.random_spot())
 
