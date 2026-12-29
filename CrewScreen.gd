@@ -17,20 +17,27 @@ func _init(of_crew: FightCrew, screen: Vector2, on_close: Callable, on_copy: Cal
 	super("Change gang", Figure.GOLD, screen, on_close)
 	crew = of_crew
 	_on_copy = on_copy
+	split([1, 1.25, 1])
+	use_column(2)
 	_actions = add_actions([["Copy to all", _copy, false], ["Done", _go_back, true]])
 	_fill()
 
 func _fill() -> void:
 	_updates.clear()
-	var place := scroll.scroll_vertical
-	clear_list()
+	var places := scrolled()
+	for i in columns.size():
+		use_column(i)
+		clear_list()
+	use_column(0)
 	_add_gang()
+	use_column(1)
 	_add_size()
 	_add_ranks()
+	use_column(2)
 	_add_strength()
 	_update()
 	if is_inside_tree():
-		scroll_to(place)
+		scroll_to(places)
 
 func _update() -> void:
 	for update in _updates:

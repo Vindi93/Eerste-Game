@@ -10,6 +10,7 @@ var _type: String
 var _don: String
 var _edge: Color
 var _light: Texture2D
+var _chosen := false
 var _texts := VBoxContainer.new()
 
 func _init(type: String, don: String, color: Color, height: float) -> void:
@@ -40,6 +41,10 @@ func _add(label: Label) -> void:
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.max_lines_visible = 2
 	_texts.add_child(label)
+
+func show_chosen(chosen: bool) -> void:
+	_chosen = chosen
+	queue_redraw()
 
 ## Een kruisje in de hoek om de bende weg te halen
 func add_remove(action: Callable) -> void:
@@ -78,4 +83,4 @@ func _draw() -> void:
 	var clear := Color(MenuTheme.BACK, 0)
 	draw_polygon([Vector2(0, top), Vector2(size.x, top), Vector2(size.x, solid), Vector2(0, solid)], [clear, clear, dark, dark])
 	draw_rect(Rect2(0, solid, size.x, size.y - solid), dark)
-	draw_style_box(MenuTheme.box(Color.TRANSPARENT, _edge, 2), Rect2(Vector2.ZERO, size))
+	draw_style_box(MenuTheme.box(Color.TRANSPARENT, MenuTheme.GOLD if _chosen else _edge, 5 if _chosen else 2), Rect2(Vector2.ZERO, size))

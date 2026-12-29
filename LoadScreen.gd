@@ -16,6 +16,7 @@ func _init(title: String, saves: Array[Dictionary], button: String, screen: Vect
 	_button = button
 	_on_chosen = on_chosen
 	_can_delete = can_delete
+	split([1])
 	_fill()
 
 func _fill() -> void:
@@ -24,6 +25,8 @@ func _fill() -> void:
 		var line := make_text("You have no saved games yet. Open the menu while playing to save, or turn on autosave in Settings.", 23, MenuTheme.DIM)
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		list.add_child(line)
+	if not _saves.is_empty():
+		start_grid(2)
 	for data in _saves:
 		_add_save(data)
 
@@ -33,7 +36,7 @@ func _add_save(data: Dictionary) -> void:
 	var color := Color.html(str(player.color))
 	var troops := _troops_of(data)
 	var panel := make_panel(color)
-	list.add_child(panel)
+	put(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	panel.add_child(row)

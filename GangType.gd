@@ -91,6 +91,11 @@ static func title(type: String) -> String:
 static func short_title(type: String) -> String:
 	return INFO.get(type, {}).get("short", "")
 
+## De korte naam als die er is, anders de hele
+static func nickname(type: String) -> String:
+	var short := short_title(type)
+	return short if short != "" else title(type)
+
 ## Pictogram voor BuildingIcon
 static func icon(type: String) -> String:
 	return type if INFO.get(type, {}).has("club") else Building.VILLA

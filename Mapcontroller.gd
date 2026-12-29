@@ -5,18 +5,12 @@ class_name MapController
 @export var grid_height: int = 10
 @export var tile_size: int = 48   # wordt automatisch aangepast aan het scherm
 
-# De kaart vult het hele scherm. Bovenaan staan de balk met de beurt en het geld en de rij met bendes,
-# onderaan de balk met de schermen en End turn, en rechts daarboven de zoomknoppen.
+# Bovenaan staat de balk met de beurt, de schermen, het geld en End turn. Links op de kaart staan de
+# bendes en de zoomknoppen, en rechts ernaast het paneel over het gekozen blok.
 const SIDE_MARGIN := 14.0
 const GAP := 12.0
 const ZOOM_BUTTON := Vector2(60, 60)
-const ZOOM_ABOVE := 210.0       # zoveel ruimte blijft er onder de zoomknoppen vrij voor het kaartje
-const INFO_WIDTH := 692.0       # zo breed is het kaartje met uitleg over een plek hoogstens
-const TAP_ROOM := 50.0          # zoveel blijft er rond de aangetikte bestemming vrij als je kiest wie er gaat
-const MIN_MOVE_LIST := 100.0    # en zo hoog blijft de lijst daarbij minstens
-const RESULT_WIDTH := 500.0     # zo breed is het kaartje aan het einde van het spel
 const MENU_FACE := Vector2(84, 105)
-const BACK_BUTTON := Vector2(320, 100)
 const REGEN_MIN := 5            # elk character krijgt per beurt willekeurig
 const REGEN_MAX := 10           # tussen REGEN_MIN en REGEN_MAX levenspunten terug
 const MEMBERS_PER_CAPO := 5     # tijdens het spel mag een bende één Capo hebben per zoveel leden
@@ -84,7 +78,6 @@ var city_seed := 0                # bepaalt welke gewone huizen waar staan
 var selected_pos: Vector2i = Vector2i(-1, -1)
 var viewed_pos: Vector2i = Vector2i(-1, -1)   # aangetikt om te bekijken, niet om te verplaatsen
 var move_ui: PanelContainer
-var move_scroll: ScrollContainer   # de lijst met wie er mee kan
 var amount_slider: HSlider
 var amount_label: Label
 var loss_label: Label        # waarschuwing dat je met deze aanval gebied kunt kwijtraken
@@ -92,9 +85,8 @@ var confirm_button: Button
 var _pending_move = {}
 var _villa_guards := {}      # thuisbasis -> zoveel troepen houdt de computer daar deze beurt minstens...
 var _villa_max_guards := {}  # ...en zoveel hoogstens als er vijanden voor de deur staan
-var top_bar: TopBar          # de menuknop, en het beurtnummer of welke andere bende bezig is
-var nav: NavBar
-var info_card: InfoCard
+var nav: NavBar              # de balk bovenaan, ook met het beurtnummer of welke andere bende bezig is
+var side: PlacePanel         # het paneel rechts
 var money_badge: MoneyBadge
 var gang_bar: GangBar
 var skip_fights := false     # gevechten tussen andere bendes niet laten zien
@@ -111,6 +103,7 @@ var save_name := ""         # de eigen naam van dat spel, leeg = geen
 var unsaved := true         # is er iets veranderd sinds de laatste keer opslaan?
 var autosave_failed := false   # de speler weet al dat autosave niet lukt
 var menu_ui: Control
+var _leave_menu := Callable()   # wat Escape doet in het paneel dat open is
 var _open_shop := _on_money_pressed   # het scherm waar de speler nu iets koopt, om na een aankoop opnieuw te openen
 var notice := ""            # belangrijk nieuws dat de speler nog moet wegtikken
 var move_rows: Dictionary = {}   # personage -> regel in het verplaatsscherm
@@ -233,16 +226,11 @@ func _around_homes(corners := true) -> Dictionary:
 ## Maakt de kaart voor alle tegels in nodes. De bendes moeten er al zijn, want het lijstje daarvan
 ## neemt ook ruimte in.
 func _fit_grid_to_screen() -> void:
-	var screen := get_viewport_rect().size
-	gang_bar = GangBar.new(screen.x)
-	gang_bar.position.y = TopBar.HEIGHT
-	var zoom := _zoom_place(true)
-	var covers: Array[Rect2] = [
-		Rect2(0, 0, screen.x, gang_bar.position.y + gang_bar.size.y),
-		Rect2(0, screen.y - NavBar.HEIGHT, screen.x, NavBar.HEIGHT),
-		Rect2(zoom, Vector2(screen.x, _zoom_place(false).y + ZOOM_BUTTON.y) - zoom),
-	]
-	var fit := MapView.best_fit(grid_width, grid_height, _cells.keys(), screen, covers)
+	var window := _map_window()
+	gang_bar = GangBar.new(gangs.size())
+	gang_bar.position = Vector2(SIDE_MARGIN, TopBar.HEIGHT + SIDE_MARGIN)
+	var covers := _map_covers()
+	var fit := MapView.best_fit(grid_width, grid_height, _cells.keys(), window, covers)
 	tile_size = int(fit.block)
 	city_map = Style.new_map(grid_width, grid_height, tile_size, _cells.keys())
 	for node: MapNode in nodes.values():
@@ -253,35 +241,68 @@ func _fit_grid_to_screen() -> void:
 		var backdrop := TextureRect.new()
 		backdrop.texture = city_map.backdrop
 		backdrop.stretch_mode = TextureRect.STRETCH_TILE
-		backdrop.size = screen
+		backdrop.size = get_viewport_rect().size
+		get_viewport().size_changed.connect(func(): backdrop.size = get_viewport_rect().size)
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(backdrop)
-	map_view = MapView.new(city_map, screen, fit.origin, covers)
+	map_view = MapView.new(city_map, window, fit.origin, covers)
+	map_view.position.y = TopBar.HEIGHT
 	map_view.tapped.connect(_on_tile_tapped)
 	map_view.tapped_water.connect(_on_water_tapped)
 	add_child(map_view)
 	map_view.start_at(nodes[gangs[0].base_position].middle())
 
-## Waar deze zoomknop staat, inzoomen staat boven uitzoomen
+## Zoveel ruimte heeft de kaart naast het paneel
+func _map_window() -> Vector2:
+	return get_viewport_rect().size - Vector2(PlacePanel.WIDTH, TopBar.HEIGHT)
+
+## Waar iets over de kaart heen ligt, gemeten vanaf de hoek van de kaart
+func _map_covers() -> Array[Rect2]:
+	var zoom := _zoom_place(false) - Vector2(0, TopBar.HEIGHT)
+	return [
+		Rect2(0, 0, gang_bar.size.x + SIDE_MARGIN * 2, gang_bar.size.y + SIDE_MARGIN * 2),
+		Rect2(0, zoom.y - SIDE_MARGIN, zoom.x + ZOOM_BUTTON.x * 2 + GAP + SIDE_MARGIN, ZOOM_BUTTON.y + SIDE_MARGIN * 2),
+	]
+
+## Zet alles op zijn plek als het venster een andere vorm krijgt, ook door Full screen
+func _on_window_resized() -> void:
+	var screen := get_viewport_rect().size
+	nav.size.x = screen.x
+	if menu_ui and not menu_ui is ListScreen:   # een lijst past zichzelf aan
+		menu_ui.size = screen
+	side.position.x = screen.x - PlacePanel.WIDTH
+	side.size.y = screen.y - TopBar.HEIGHT
+	if move_ui:
+		move_ui.position = side.position
+		move_ui.size = side.size
+	for i in zoom_buttons.size():
+		zoom_buttons[i].position = _zoom_place(i == 1)
+	map_view.change_window(_map_window(), _map_covers())
+
+## Waar deze zoomknop staat, inzoomen staat rechts van uitzoomen
 func _zoom_place(zoom_in: bool) -> Vector2:
-	var corner := get_viewport_rect().size - Vector2(SIDE_MARGIN, NavBar.HEIGHT + ZOOM_ABOVE) - ZOOM_BUTTON
-	return corner - Vector2(0, ZOOM_BUTTON.y + 8) if zoom_in else corner
+	var corner := Vector2(SIDE_MARGIN, get_viewport_rect().size.y - SIDE_MARGIN - ZOOM_BUTTON.y)
+	return corner + Vector2(ZOOM_BUTTON.x + GAP, 0) if zoom_in else corner
 
 func _create_ui() -> void:
 	var screen := get_viewport_rect().size
 
 	gang_bar.pressed.connect(_on_gang_bar_pressed)
 	add_child(gang_bar)
-	top_bar = TopBar.new("menu", "", MenuTheme.GOLD, screen.x)
-	top_bar.button.pressed.connect(_on_menu_pressed)
-	top_bar.button.visible = false
-	add_child(top_bar)
+	side = PlacePanel.new(screen.y - TopBar.HEIGHT)
+	side.position = Vector2(screen.x - PlacePanel.WIDTH, TopBar.HEIGHT)
+	side.opened.connect(_on_card_opened)
+	side.member_pressed.connect(func(member): _on_roster_pressed(Roster.Tab.ALL, member))
+	side.place_pressed.connect(func(node):
+		if _player_can_act() and not move_ui:
+			_go_to(node))
+	add_child(side)
 	money_badge = MoneyBadge.new()
 	add_child(money_badge)
 	visibility_changed.connect(func(): money_badge.set_boxed(not visible))
 
 	nav = NavBar.new(screen.x)
-	nav.position.y = screen.y - NavBar.HEIGHT
+	nav.button.pressed.connect(_on_nav_button)
 	nav.chosen.connect(_on_nav_chosen)
 	nav.end_turn_pressed.connect(_on_nav_end_turn)
 	nav.set_active(false)
@@ -292,12 +313,16 @@ func _create_ui() -> void:
 	zoom_buttons = [_make_zoom_button("minus", false), _make_zoom_button("plus", true)]
 	map_view.zoomed.connect(_update_zoom_buttons)
 	_update_zoom_buttons()
+	get_viewport().size_changed.connect(_on_window_resized)
 
-	info_card = InfoCard.new(minf(INFO_WIDTH, screen.x - SIDE_MARGIN * 2))
-	info_card.opened.connect(_on_card_opened)
-	add_child(info_card)
+## De knop linksboven: terug uit een scherm zonder eigen tab, en anders het menu
+func _on_nav_button() -> void:
+	if nav.is_back():
+		menu_ui._go_back()
+	elif _leave_list():
+		_on_menu_pressed()
 
-## Een tik op de balk onderaan. Vanuit een lijst ga je meteen naar het andere scherm.
+## Een klik op de balk bovenaan. Vanuit een lijst ga je meteen naar het andere scherm.
 func _on_nav_chosen(tab: String) -> void:
 	if not _leave_list():
 		return
@@ -317,10 +342,9 @@ func _leave_list() -> bool:
 		_hide_menu()
 	return _player_can_act()
 
-## Of de speler iets kan aantikken op de kaart, de balk onderaan en het menu
+## Of de speler iets kan aantikken op de kaart, de balk bovenaan en het menu
 func _set_buttons(active: bool) -> void:
 	nav.set_active(active)
-	top_bar.button.visible = active
 
 func _make_zoom_button(icon: String, zoom_in: bool) -> Button:
 	var button := Button.new()
@@ -824,7 +848,6 @@ func _ask_name(message: String, id: int, old_name: String, button: String, actio
 	var confirm := func(): action.call(field.text.strip_edges())
 	field.text_submitted.connect(func(_text): confirm.call())
 	_show_menu_panel(message, [[button, confirm], ["Back", _show_save]], field)
-	menu_ui.get_child(0).anchor_bottom = 0.5   # in de bovenste helft, want onderin komt het toetsenbord van de telefoon
 	field.edit()
 	field.caret_column = old_name.length()
 
@@ -838,11 +861,12 @@ func _rename_save(title: String) -> void:
 func _show_gangs() -> void:
 	_hide_menu()
 	var screen := GangScreen.new("Gangs in this city", Figure.GOLD, get_viewport_rect().size, _hide_menu)
+	screen.make_room(gangs.size())
 	for gang in gangs:
 		var stats := _stats_of(gang)
 		var place := _node_of(stats.don) if stats.don else null
 		screen.add_standing(gang, stats, place, _go_to.bind(place))
-	_open_list(screen, "map")
+	_open_list(screen, "map", true)
 
 ## Sluit de lijst en laat deze plek op de kaart zien, alsof de speler haar heeft aangetikt
 func _go_to(node: MapNode) -> void:
@@ -923,15 +947,20 @@ func _hide_menu() -> void:
 	if menu_ui:
 		menu_ui.queue_free()
 		menu_ui = null
+		_leave_menu = Callable()
 		nav.show_tab("map")
+		money_badge.set_beside_button(not game_over)
 
-## Opent een lijst, met de titel naast het geld van de speler. Met een tab blijft de balk onderaan in
-## beeld, met die tab gekozen. Zonder tab vult de lijst het hele scherm.
-func _open_list(screen: ListScreen, tab := "") -> void:
-	screen.keep_right_free(money_badge.space())
+## Opent een lijst. Met een tab blijft de balk van het spel in beeld, met die tab gekozen. Is het een
+## scherm dat daaronder valt (inner), dan staat daar ook de titel met een pijl terug. Zonder tab vult de
+## lijst het hele scherm.
+func _open_list(screen: ListScreen, tab := "", inner := false) -> void:
 	if tab != "":
-		screen.size.y -= NavBar.HEIGHT
-		nav.show_tab(tab)
+		screen.sit_under_bar()
+		nav.show_tab(tab, screen.heading.text if inner else "")
+	else:
+		money_badge.set_beside_button(false)
+		screen.keep_right_free(money_badge.space())
 	menu_ui = screen
 	add_child(menu_ui)
 
@@ -980,8 +1009,10 @@ func _show_menu_panel(message: String, buttons: Array, content: Control = null) 
 		button.custom_minimum_size.y = 80
 		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS   # een eigen naam kan lang zijn
 		vbox.add_child(button)
+	_leave_menu = buttons[-1][1]   # de laatste knop is altijd die om terug of verder te gaan
 
-func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
+## who is wie er meteen helemaal te zien is
+func _on_roster_pressed(tab := Roster.Tab.ALL, who: GangMember = null) -> void:
 	if not _player_can_act() or move_ui:
 		return
 	# Met een geselecteerde tegel zie je wie daar staat, anders je hele bende
@@ -999,7 +1030,7 @@ func _on_roster_pressed(tab := Roster.Tab.ALL) -> void:
 	var warning := "" if _members_of(current_gang).any(func(m): return m.is_heir) \
 		else "You have no Capo. If your Don falls now, you lose."
 	_open_list(Roster.create(title, members, current_gang, get_viewport_rect().size, _hide_menu,
-		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab, _in_bed(current_gang)), "troops")
+		_promotion_status.bind(current_gang), _on_promote, _member_options, _roster_hints(), warning, tab, _in_bed(current_gang), who), "troops")
 
 ## Iedereen uit deze bende die in een ziekenhuisbed herstelt
 func _in_bed(gang: Gang) -> Array[GangMember]:
@@ -1024,8 +1055,8 @@ func _roster_hints() -> Dictionary:
 	return hints
 
 ## Bouwt het scherm met troepen opnieuw op, met dezelfde tab open
-func _reopen_roster(tab: Roster.Tab, scroll_value: int) -> void:
-	_reopen(_on_roster_pressed.bind(tab), scroll_value)
+func _reopen_roster(tab: Roster.Tab, who: GangMember, places: Array) -> void:
+	_reopen(_on_roster_pressed.bind(tab, who), places)
 
 func _on_promote(member: GangMember) -> void:
 	member.set_rank(member.rank + 1)
@@ -1034,24 +1065,23 @@ func _on_promote(member: GangMember) -> void:
 	unsaved = true
 	_refresh_all_tiles()
 	_update_roster_button()
-	_reopen_roster(menu_ui.tab, menu_ui.scroll.scroll_vertical)
+	_reopen_roster(menu_ui.tab, member, menu_ui.scrolled())
 
 ## Bouwt een lijst opnieuw op na een verandering, op dezelfde plek in de lijst
-func _reopen(open: Callable, scroll_value: int) -> void:
+func _reopen(open: Callable, places: Array) -> void:
 	_hide_menu()
 	open.call()
-	menu_ui.scroll_to(scroll_value)
+	menu_ui.scroll_to(places)
 
 ## Wat je in de lijst met troepen met iemand kunt doen, zie Roster
 func _member_options(member: GangMember) -> Dictionary:
 	var node := _node_of(member)
 	if member in node.patients:
-		return {"note": "In the hospital, back when fully healed", "buttons": [], "place": node, "go": _go_to.bind(node)}
+		return {"note": "In the hospital, back when fully healed", "buttons": [], "weapons": [], "place": node, "go": _go_to.bind(node)}
 	var note := ""
 	if node.building == Building.HOSPITAL and member in node.in_bed():
 		note = "Stands at the hospital and uses a bed, but can still move and fight"
 	var buttons := []
-	buttons.append(["Get weapon" if member.weapon == "" else "Change weapon", _show_weapons.bind(member), true])
 	if member.is_wounded and node.building != Building.HOSPITAL and _owns_building(current_gang, Building.HOSPITAL):
 		if member.has_moved:
 			buttons.append(["Already moved", _hide_menu, false])
@@ -1062,27 +1092,19 @@ func _member_options(member: GangMember) -> Dictionary:
 			var lost := _lost_without(current_gang, node, 1)
 			if not lost.is_empty():
 				note = "Going to the hospital costs you %s" % _blocks_text(lost)
-	return {"note": note, "buttons": buttons, "place": node, "go": _go_to.bind(node)}
-
-func _show_weapons(member: GangMember) -> void:
-	var scroll_value: int = menu_ui.scroll.scroll_vertical
-	var back := _reopen_roster.bind(menu_ui.tab, scroll_value)
-	var buttons := armory.choices(member, back)
-	buttons.append(["Back", back])
-	var message := "A weapon for %s\nYou have $%d" % [member.name, current_gang.money]
-	if not Weapon.better_than(member.weapon).is_empty() and member.weapon != "":
-		message += "\nIf you buy a new one, the %s is traded in" % Weapon.title(member.weapon).to_lower()
-	_show_menu_panel(message, buttons)
+	var done := func(): _reopen_roster(menu_ui.tab, member, menu_ui.scrolled())
+	return {"note": note, "buttons": buttons, "place": node, "go": _go_to.bind(node),
+		"weapons": armory.choices(member, done), "store": armory.put_away.bind(member, done)}
 
 func _on_hospital_pressed(member: GangMember) -> void:
-	var scroll_value: int = menu_ui.scroll.scroll_vertical
+	var places: Array = menu_ui.scrolled()
 	var tab: Roster.Tab = menu_ui.tab
 	_send_to_hospital(current_gang, member)
 	if selected_pos != Vector2i(-1, -1) and nodes[selected_pos].unmoved_count == 0:
 		selected_pos = Vector2i(-1, -1)
 		_highlight_selection()
 	_after_purchase()
-	_reopen_roster(tab, scroll_value)
+	_reopen_roster(tab, member, places)
 	# Uit de lijst van een tegel verdwijnt de patiënt, dus vertel waar die nu is
 	var hospital := _node_of(member)
 	if hospital and member in hospital.patients:
@@ -1107,21 +1129,11 @@ func _on_money_pressed() -> void:
 	var screen := MoneyScreen.new("Money", Figure.GOLD, get_viewport_rect().size, _hide_menu)
 	screen.income = _income_of(gang)
 
-	# Een gebouw dat je hebt aangetikt staat bovenaan, met een eigen thuisbasis komen troepen daar aan
-	var owned: Array[MapNode] = []
-	for node in nodes.values():
-		if node.owner == gang and node.building != "":
-			if node.position == tapped:
-				owned.push_front(node)
-			else:
-				owned.append(node)
-	if not owned.is_empty() and owned[0].position == tapped:
-		_add_building_to(screen, owned.pop_front())
-
+	screen.split([MoneyScreen.SIDE, 1])
 	var post := _recruit_post(gang, tapped)
 	var place := ""
 	if post:
-		place = "your home base" if post.position == gang.base_position else "a home base you captured" if post.is_home else "the block you tapped"
+		place = "your home base" if post.position == gang.base_position else "a home base you captured" if post.is_home else "the block you chose"
 	screen.add_recruiting(place, gang.money, {1: _recruit_cost(gang, post, 1), 5: _recruit_cost(gang, post, 5)},
 		post.best_talker() if post else null, _on_recruit_pressed)
 	var prices := {}
@@ -1130,10 +1142,38 @@ func _on_money_pressed() -> void:
 	screen.add_weapons(prices, _members_of(gang).filter(func(m): return m.weapon == "").size(), func():
 		_hide_menu()
 		armory.open())
+
+	var owned: Array = nodes.values().filter(func(node): return node.owner == gang and node.building != "")
+	var income := {}   # gebouw -> wat het oplevert, min wat er nog afbetaald wordt
 	for node in owned:
+		income[node] = _income_at(node, gang) - home_rules.debts_of(node, gang)
+	var earners := owned.filter(func(node): return income[node] != 0)
+	earners.sort_custom(func(a, b): return income[a] > income[b])
+	screen.add_income(earners.map(func(node): return [node.heading(), income[node]]))
+
+	# Wat je op de kaart hebt gekozen staat bovenaan, daarna de thuisbases
+	screen.use_column(MoneyScreen.Column.BUILDINGS)
+	var homes := owned.filter(func(node): return node.is_home)
+	var others := owned.filter(func(node): return not node.is_home)
+	for group in [homes, others]:
+		if _is_own_building(tapped) and nodes[tapped] in group:
+			group.erase(nodes[tapped])
+			group.push_front(nodes[tapped])
+	var show_others := func():
+		screen.add_section("Your buildings")
+		if others.is_empty():
+			screen.add_note("Take an empty plot to put up a building there, or capture a building from another gang.")
+		else:
+			screen.start_grid(4)
+		for node in others:
+			_add_building_to(screen, node)
+	var others_first: bool = _is_own_building(tapped) and not nodes[tapped].is_home
+	if others_first:
+		show_others.call()
+	for node in homes:
 		_add_building_to(screen, node)
-	if owned.is_empty() and not _is_own_building(tapped):
-		screen.add_note("Take an empty plot to put up a building there, or capture a building from another gang.")
+	if not others_first:
+		show_others.call()
 	_open_list(screen, "money")
 
 func _is_own_building(pos: Vector2i) -> bool:
@@ -1141,7 +1181,7 @@ func _is_own_building(pos: Vector2i) -> bool:
 
 func _add_building_to(screen: MoneyScreen, node: MapNode) -> void:
 	if node.is_home:
-		screen.add_home(node, _building_note(node), current_gang, home_rules, _on_part_pressed, _on_tear_down_pressed, screen is BuildingScreen)
+		screen.add_home(node, _building_note(node), current_gang, home_rules, _on_part_pressed, _on_tear_down_pressed)
 	elif node.is_plot:
 		screen.add_plot(node, Building.description(node.building, 1), current_gang, func(plot: MapNode):
 			_hide_menu()
@@ -1155,11 +1195,15 @@ func _open_building(node: MapNode) -> void:
 	_open_shop = _open_building.bind(node)
 	var screen := BuildingScreen.new(Building.title(node.building), Figure.GOLD, get_viewport_rect().size, _hide_menu)
 	screen.income = _income_of(current_gang)
+	var own := node.owner == current_gang
+	if node.is_home or (node.is_plot and not own):
+		screen.use_sides()
 	screen.add_owner(_owner_text(node), node.owner)
-	if node.owner == current_gang:
+	if own:
+		if node.is_home:
+			screen.add_picture(node, "", current_gang, home_rules)
+			screen.use_column(BuildingScreen.Side.PARTS)
 		_add_building_to(screen, node)
-		if node.is_home and not home_rules.can_tear_down(node):   # anders staan ze al bij de knoppen om te slopen
-			screen.add_built_parts(node, current_gang)
 	else:
 		# Van een gebouw zonder eigenaar zie je wat het jou zou opleveren
 		var gang := node.owner if node.owner else current_gang
@@ -1171,7 +1215,7 @@ func _open_building(node: MapNode) -> void:
 				screen.view_option(type, _build_cost(current_gang, type), _why_not_build(current_gang, node, type), current_gang)
 		else:
 			screen.view_building(node, _building_note(node), gang)
-	_open_list(screen, "map")
+	_open_list(screen, "map", true)
 
 ## De plek die de speler heeft aangetikt, of (-1, -1)
 func _tapped() -> Vector2i:
@@ -1189,31 +1233,31 @@ func _open_build_screen(node: MapNode) -> void:
 				_hide_menu()
 				_build(current_gang, node, type, look)
 				_after_purchase())
-	_open_list(screen, "money")
+	_open_list(screen, "money", true)
 
 func _on_recruit_pressed(amount: int) -> void:
-	var scroll_value: int = menu_ui.scroll.scroll_vertical
+	var places: Array = menu_ui.scrolled()
 	_buy_recruits(current_gang, _recruit_post(current_gang, _tapped()), amount)
 	_after_purchase()
-	_reopen(_on_money_pressed, scroll_value)
+	_reopen(_on_money_pressed, places)
 
 func _on_part_pressed(node: MapNode, part: Dictionary) -> void:
-	var scroll_value: int = menu_ui.scroll.scroll_vertical
+	var places: Array = menu_ui.scrolled()
 	_buy_part(current_gang, node, part)
 	_after_purchase()
-	_reopen(_open_shop, scroll_value)
+	_reopen(_open_shop, places)
 
 func _on_tear_down_pressed(node: MapNode, part: Dictionary) -> void:
-	var scroll_value: int = menu_ui.scroll.scroll_vertical
+	var places: Array = menu_ui.scrolled()
 	home_rules.tear_down(node, part, current_gang)
 	_after_purchase()
-	_reopen(_open_shop, scroll_value)
+	_reopen(_open_shop, places)
 
 func _on_upgrade_pressed(node: MapNode) -> void:
-	var scroll_value: int = menu_ui.scroll.scroll_vertical
+	var places: Array = menu_ui.scrolled()
 	_buy_upgrade(current_gang, node)
 	_after_purchase()
-	_reopen(_open_shop, scroll_value)
+	_reopen(_open_shop, places)
 
 ## Laat op de balk zien of je iemand kunt bevorderen
 func _update_roster_button() -> void:
@@ -1235,7 +1279,7 @@ func _on_tile_tapped(pos: Vector2i, spot: Vector2) -> void:
 		return
 	Sound.play("tap")
 	var node: MapNode = nodes[pos]
-	var was_viewed := pos == viewed_pos and info_card.visible
+	var was_viewed := pos == viewed_pos
 	viewed_pos = Vector2i(-1, -1)
 	if node.building == Building.FIGHT_CLUB:
 		selected_pos = Vector2i(-1, -1)
@@ -1261,7 +1305,7 @@ func _on_tile_tapped(pos: Vector2i, spot: Vector2) -> void:
 		# Eigen tegel selecteren
 		selected_pos = pos
 	elif not was_viewed:
-		# Elke andere plek kun je bekijken, en met nog een tik gaat het kaartje weg
+		# Elke andere plek kun je bekijken, en met nog een tik is het weer weg
 		viewed_pos = pos
 	_highlight_selection()
 	_update_info()
@@ -1281,7 +1325,7 @@ func _on_card_opened() -> void:
 	else:
 		_open_building(nodes[_tapped()])
 
-## Tikken naast de stad heft de selectie op en haalt het kaartje weg
+## Tikken naast de stad heft de selectie op en maakt het paneel leeg
 func _on_water_tapped() -> void:
 	if not _player_can_act() or move_ui:
 		return
@@ -1308,10 +1352,11 @@ func _ask_and_move(from: Vector2i, to: Vector2i, spot: Vector2) -> void:
 func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	if move_ui:
 		move_ui.queue_free()
-	var screen := get_viewport_rect().size
-
+	# Komt op de plek van het paneel rechts, zodat je de kaart blijft zien. Klik je daar nog een keer op
+	# de bestemming, dan gaan ze meteen.
 	move_ui = PanelContainer.new()
-	move_ui.custom_minimum_size = Vector2(min(700.0, screen.x - 20), 0)
+	move_ui.position = side.position
+	move_ui.size = side.size
 	move_ui.theme = MenuTheme.create()
 	var style := MenuTheme.box(MenuTheme.CARD, current_gang.color, 2)
 	style.border_width_top = 6
@@ -1364,7 +1409,8 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	vbox.add_child(amount_slider)
 
 	# Tikken op een personage zet het aan of uit
-	move_scroll = ScrollContainer.new()
+	var move_scroll := ScrollContainer.new()
+	move_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	move_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vbox.add_child(move_scroll)
 	var list := VBoxContainer.new()
@@ -1398,37 +1444,6 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	amount_slider.set_value_no_signal(chosen.size())
 	_update_chosen()
 
-	_place_move_ui()
-
-## Zet het paneel het liefst midden op het scherm, maar nooit over de plek waar de speler tikte. Daar
-## kan hij dan nog een keer tikken om meteen te gaan.
-func _place_move_ui() -> void:
-	# Na één frame is bekend hoe hoog de teksten en de regels zijn
-	await get_tree().process_frame
-	if not move_ui or move_ui.is_queued_for_deletion():
-		return
-	var screen := get_viewport_rect().size
-	var other_height := move_ui.get_combined_minimum_size().y - move_scroll.get_combined_minimum_size().y
-	# De lijst krijgt de hoogte van zijn regels, tot ongeveer de helft van het scherm
-	var list_height := minf(move_scroll.get_child(0).get_combined_minimum_size().y, screen.y * 0.5)
-	var box := Vector2(move_ui.get_combined_minimum_size().x, other_height + list_height)
-	var place := (screen - box) / 2
-	var tap := Rect2(map_view.point_of(_pending_move.spot), Vector2.ZERO).grow(TAP_ROOM)
-	if Rect2(place, box).intersects(tap):
-		var on_left := tap.get_center().x > screen.x / 2
-		var on_top := tap.get_center().y > screen.y / 2
-		if (tap.position.x if on_left else screen.x - tap.end.x) >= box.x + GAP:
-			place.x = tap.position.x - box.x if on_left else tap.end.x
-		else:
-			# Boven of onder de bestemming, desnoods met een kortere lijst
-			var room := (tap.position.y if on_top else screen.y - tap.end.y) - GAP
-			list_height = clampf(room - other_height, minf(list_height, MIN_MOVE_LIST), list_height)
-			box.y = other_height + list_height
-			place.y = maxf(GAP, tap.position.y - box.y) if on_top else minf(tap.end.y, screen.y - GAP - box.y)
-	move_scroll.custom_minimum_size.y = list_height
-	move_ui.size = box
-	move_ui.position = place
-
 func _on_slider_changed(value: float) -> void:
 	# Snel kiezen: de gezondste personages gaan mee
 	chosen = nodes[_pending_move.from].movable_troops().slice(0, int(value))
@@ -1454,9 +1469,7 @@ func _update_chosen() -> void:
 	var lost: Array[MapNode] = []
 	if is_battle:
 		lost = _lost_without(current_gang, nodes[_pending_move.from], chosen.size())
-	if loss_label.visible == lost.is_empty():
-		loss_label.visible = not lost.is_empty()
-		_place_move_ui()   # het paneel wordt hoger of lager
+	loss_label.visible = not lost.is_empty()
 	loss_label.text = "You are cut off here. If you lose this battle, you also lose %s." % _blocks_text(lost)
 	for member in move_rows:
 		ListScreen.mark_row(move_rows[member], member in chosen, current_gang.color)
@@ -1486,10 +1499,25 @@ func _on_end_turn_pressed() -> void:
 	if _player_can_act():
 		_end_turn()
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
-		if _player_can_act():
+## Spatie beëindigt de beurt, 1 tot en met 5 openen de schermen en Escape gaat terug of opent het menu.
+## Een lijst regelt Escape zelf.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.pressed or event.echo or not visible:
+		return
+	var number: int = event.keycode - (KEY_KP_1 if event.keycode >= KEY_KP_0 else KEY_1)
+	if event.keycode == KEY_SPACE:
+		if _player_can_act() and not move_ui:
 			_end_turn()
+	elif event.keycode == KEY_ESCAPE:
+		if move_ui:
+			_hide_move_ui()
+		elif menu_ui == null:
+			_on_menu_pressed()
+		elif not menu_ui is ListScreen and _leave_menu.is_valid():
+			_leave_menu.call()
+	elif number >= 0 and number < NavBar.TABS.size() and nav.is_active() and not move_ui:
+		if menu_ui == null or (menu_ui is ListScreen and not menu_ui.bar.visible):   # niet over een scherm dat alles vult
+			_on_nav_chosen(NavBar.TABS.keys()[number])
 
 # ---------- Spelregels ----------
 
@@ -1963,7 +1991,7 @@ func _building_note(node: MapNode) -> String:
 		return " ".join(lines)
 	if node.is_plot:
 		var note := "It is by the water, so a harbor is possible too." if _is_waterside(node.position) else ""
-		return note + " Tap the hammer or Build to choose one." if node.owner and node.owner.is_player else note
+		return note + " Click the hammer or Build to choose one." if node.owner and node.owner.is_player else note
 	if node.owner == null:
 		return ""
 	if node.building == Building.YOUTH_CENTER and node.owner.is_player:
@@ -2083,7 +2111,7 @@ func _show_news(news: Dictionary, sound := "coins") -> void:
 		add_child(label)
 		label.size = label.get_combined_minimum_size()
 		label.position = center - label.size / 2
-		label.position.x = clampf(label.position.x, 4, get_viewport_rect().size.x - label.size.x - 4)
+		label.position.x = clampf(label.position.x, 4, map_view.size.x - label.size.x - 4)
 		var tween := label.create_tween()
 		tween.tween_property(label, "position:y", label.position.y - 36, 2.2)
 		tween.parallel().tween_property(label, "modulate:a", 0.0, 0.6).set_delay(1.6)
@@ -2559,26 +2587,12 @@ func _show_game_over(text: String) -> void:
 	game_stats.finish(text == "You won!")
 	Sound.play("win" if text == "You won!" else "lose")
 	_set_buttons(false)
-	nav.visible = false
-	top_bar.show_title("Turn %d" % turn_number)
-	info_card.hide()
-	var result := InfoCard.new(RESULT_WIDTH)
-	add_child(result)
-	result.show_message(text, "The city belongs to you." if text == "You won!"
+	nav.hide_tabs()
+	nav.show_turn("Turn %d" % turn_number)
+	money_badge.set_beside_button(false)
+	side.show_message(text, "The city belongs to you." if text == "You won!"
 		else "Your Don has fallen and there was no Capo to take over." if lost_without_heir
-		else "Your gang has nobody left.")
-
-	var screen := get_viewport_rect().size
-	var x := (screen.x - BACK_BUTTON.x * 2 - GAP) / 2
-	result.position = Vector2((screen.x - result.size.x) / 2, screen.y - 40 - BACK_BUTTON.y - GAP - result.size.y)
-	for entry in [["Event log", _show_event_log], ["Back to menu", _go_to_main_menu]]:
-		var button := ListScreen.make_button(entry[0], entry[1], true, entry[0] == "Back to menu")
-		button.theme = MenuTheme.create()
-		button.add_theme_font_size_override("font_size", 30)
-		button.size = BACK_BUTTON
-		button.position = Vector2(x, screen.y - 40 - BACK_BUTTON.y)
-		add_child(button)
-		x += BACK_BUTTON.x + GAP
+		else "Your gang has nobody left.", [["Event log", _show_event_log, false], ["Back to menu", _go_to_main_menu, true]])
 
 # ---------- Weergave ----------
 
@@ -2651,8 +2665,13 @@ func _update_info() -> void:
 		return
 	var pos := _tapped()
 	nav.set_title("money", "Build" if current_gang.is_player and _is_own_plot(pos) else "Money")
-	if not current_gang.is_player or pos == Vector2i(-1, -1):
-		info_card.hide()
+	if not current_gang.is_player:
+		side.show_message(current_gang.gang_name, "Their turn. You can move again when everyone has had theirs.")
+		return
+	if pos == Vector2i(-1, -1):
+		var groups := nodes.values().filter(func(n): return n.owner == current_gang and n.unmoved_count > 0)
+		groups.sort_custom(func(a, b): return a.unmoved_count > b.unmoved_count)
+		side.show_turn(groups.map(func(n): return [n, _highest(n.movable_troops())]))
 		return
 	var node: MapNode = nodes[pos]
 	var text := " ".join(home_rules.progress_of(node, node.owner)) if node.is_home and node.owner and node.owner.is_player \
@@ -2663,9 +2682,9 @@ func _update_info() -> void:
 		if node.is_bridge:
 			text = "One of the few ways across the water. "
 		if pos == selected_pos:
-			text += "Tap an outlined block to move or attack."
+			text += "Click an outlined block to move or attack."
 			if node.new_land > 0:
-				text = "Newly captured, so troops can only move 1 block from here. Tap an outlined block to move or attack."
+				text = "Newly captured, so troops can only move 1 block from here. Click an outlined block to move or attack."
 		elif selected_pos != Vector2i(-1, -1):
 			text = "Too far. You can move 2 blocks inside your own territory, and 1 block anywhere else."
 		elif node.owner and node.owner.is_player and node.troop_count > 0:
@@ -2676,10 +2695,10 @@ func _update_info() -> void:
 				text = "Guard this place! If you lose it, you also lose %s." % _blocks_text(behind)
 	var leader := _highest(node.defenders()) if node.troop_count > 0 else null
 	var button := "" if node.building == "" else "Build" if _is_own_plot(pos) else "Open"
-	info_card.show_place(node, _owner_text(node), text, _tags_of(node), leader, button.to_upper())
-	_place_info_card(pos)
+	var members: Array = node.troops + node.patients if node.owner and node.owner.is_player else []
+	side.show_place(node, _owner_text(node), text, _tags_of(node), leader, button, members)
 
-## Wat een thuisbasis oplevert, als korte feiten voor op het kaartje
+## Wat een thuisbasis oplevert, als korte feiten voor in het paneel
 func _tags_of(node: MapNode) -> Array:
 	if not node.is_home:
 		return []
@@ -2688,14 +2707,6 @@ func _tags_of(node: MapNode) -> Array:
 	if villa_troops > 0:
 		tags.append(["+%d troop%s" % [villa_troops, "" if villa_troops == 1 else "s"], MenuTheme.GOLD])
 	return tags
-
-## Zet het kaartje boven de balk onderaan. Valt het daar over de aangetikte plek of de buren, dan komt
-## het onder de bendes.
-func _place_info_card(pos: Vector2i) -> void:
-	info_card.position = Vector2(SIDE_MARGIN, nav.position.y - GAP - info_card.size.y)
-	var around := Rect2(map_view.point_of(Vector2(pos - Vector2i.ONE)), Vector2.ZERO).expand(map_view.point_of(nodes[pos].middle() * 2 - Vector2(pos) + Vector2.ONE))
-	if around.intersects(Rect2(info_card.position, info_card.size)):
-		info_card.position.y = gang_bar.position.y + gang_bar.size.y + GAP
 
 # ---------- Beurten ----------
 
@@ -2802,7 +2813,7 @@ func _show_turn() -> void:
 	viewed_pos = Vector2i(-1, -1)
 	_highlight_selection()
 	_set_buttons(current_gang.is_player)
-	top_bar.show_title("Turn %d" % turn_number if current_gang.is_player else "Turn %d: %s" % [turn_number, current_gang.gang_name])
+	nav.show_turn("Turn %d" % turn_number if current_gang.is_player else "Turn %d: %s" % [turn_number, current_gang.gang_name])
 	_update_info()
 
 func _end_turn() -> void:
