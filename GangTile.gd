@@ -1,16 +1,21 @@
 class_name GangTile
 extends Control
 
-## Een vlak in de kleur van een gang met haar Don erin en onderaan tekst, zoals op een affiche.
+## Een vlak in de kleur van een gang met haar Don erin en onderaan tekst, zoals op een affiche. Met
+## animate() speelt er een bewegende scène om hem heen, zie DonPicture.
 
 const POSTER := Vector2(640, 800)
 const TITLE_ROOM := 16.0
+const SCENE_TOP := 110.0       # zoveel van de scène valt er boven af, zodat zijn gezicht boven de tekst staat
+const SCENE_RATE := 12.0
 
 var _type: String
 var _don: String
 var _edge: Color
 var _light: Texture2D
 var _chosen := false
+var _scene: DonPicture
+var _shade := Control.new()   # het donker achter de tekst en de rand, over de Don heen
 var _texts := VBoxContainer.new()
 
 func _init(type: String, don: String, color: Color, height: float) -> void:
@@ -27,8 +32,19 @@ func _init(type: String, don: String, color: Color, height: float) -> void:
 	_texts.alignment = BoxContainer.ALIGNMENT_END
 	_texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_texts.add_theme_constant_override("separation", -2)
-	_texts.resized.connect(queue_redraw)
+	_texts.resized.connect(_shade.queue_redraw)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.draw.connect(_draw_shade)
+	add_child(_shade)
 	add_child(_texts)
+
+## Vervangt het stilstaande plaatje door de scène van deze gang
+func animate() -> void:
+	_scene = DonPicture.new(SCENE_TOP, SCENE_RATE)
+	add_child(_scene)
+	move_child(_scene, 0)
+	_scene.show_gang(_type)
 
 func add_title(text: String, font_size: int, color: Color) -> void:
 	_add(ListScreen.make_heading(text, color, font_size))
@@ -44,7 +60,7 @@ func _add(label: Label) -> void:
 
 func show_chosen(chosen: bool) -> void:
 	_chosen = chosen
-	queue_redraw()
+	_shade.queue_redraw()
 
 ## Een kruisje in de hoek om de bende weg te halen
 func add_remove(action: Callable) -> void:
@@ -68,6 +84,8 @@ static func make_light(color: Color, at: Vector2) -> Texture2D:
 	return light
 
 func _draw() -> void:
+	if _scene:
+		return
 	draw_texture_rect(_light, Rect2(Vector2.ZERO, size), false)
 	var design := GangDesign.of(_type)
 	# Alleen van de eerste Don is er een affiche, van een andere is er wel een foto
@@ -75,12 +93,14 @@ func _draw() -> void:
 	if picture:
 		var tall := picture.get_size() * (size.y * 0.96) / picture.get_size().y
 		draw_texture_rect(picture, Rect2(Vector2((size.x - tall.x) / 2, size.y * 0.04), tall), false)
+
+func _draw_shade() -> void:
 	# Onderaan donker, zodat de tekst goed te lezen is
 	var used := _texts.get_combined_minimum_size().y + TITLE_ROOM
 	var top := maxf(0, size.y - used * 1.3)
 	var solid := size.y - used * 0.65
 	var dark := Color(MenuTheme.BACK, 0.88)
 	var clear := Color(MenuTheme.BACK, 0)
-	draw_polygon([Vector2(0, top), Vector2(size.x, top), Vector2(size.x, solid), Vector2(0, solid)], [clear, clear, dark, dark])
-	draw_rect(Rect2(0, solid, size.x, size.y - solid), dark)
-	draw_style_box(MenuTheme.box(Color.TRANSPARENT, MenuTheme.GOLD if _chosen else _edge, 5 if _chosen else 2), Rect2(Vector2.ZERO, size))
+	_shade.draw_polygon([Vector2(0, top), Vector2(size.x, top), Vector2(size.x, solid), Vector2(0, solid)], [clear, clear, dark, dark])
+	_shade.draw_rect(Rect2(0, solid, size.x, size.y - solid), dark)
+	_shade.draw_style_box(MenuTheme.box(Color.TRANSPARENT, MenuTheme.GOLD if _chosen else _edge, 5 if _chosen else 2), Rect2(Vector2.ZERO, size))
