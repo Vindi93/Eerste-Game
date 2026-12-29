@@ -6,6 +6,7 @@ extends ListScreen
 
 const PLAYER_COLOR: Color = MapController.GANG_COLORS["Player"]
 const TILE := 84.0
+const SHOW_MOVE_TIME := 1.7   # om de zoveel seconden laat een vechter zijn volgende beweging zien
 
 func _init(screen: Vector2, on_close: Callable) -> void:
 	super("How to play", Figure.GOLD, screen, on_close)
@@ -214,6 +215,14 @@ func _fill() -> void:
 		_add_point(box, "Win in the fight club.")
 	_add_point(box, "Get promoted, or be seen at a nightclub you own.")
 
+	box = _add_section("Fighting styles")
+	_add_text(box, "Everyone has a fighting style of their own. You see it next to their level, and in every fight. All styles are equally strong. With a weapon in their hands they mostly use that, with a kick, elbow or headbutt in between.")
+	for style in FightStyle.INFO:
+		_add_row(box, _make_fighter(style), "%s: %s" % [FightStyle.title(style), FightStyle.description(style)])
+	_add_text(box, "Every gang has a favorite style, which most of its people use:")
+	for type in GangType.INFO:
+		_add_point(box, "%s: %s." % [GangType.title(type), FightStyle.title(FightStyle.of_body(type, GrittyLook.DON)[0])])
+
 	box = _add_section("Perks")
 	_add_text(box, "A perk is a personality that changes how someone fights. Half of all new troops have one, and everyone gets one at level %d." % Perk.LEVEL)
 	for perk in Perk.INFO:
@@ -388,6 +397,33 @@ func _make_figure(values: Dictionary, color := PLAYER_COLOR, type := "") -> Cont
 	figure.scale = Vector2.ONE * (1.6 if member.is_don else 1.4)
 	figure.show_member(member, color, type)
 	portrait.add_child(figure)
+	return portrait
+
+## Een voorbeeldpersonage dat de bewegingen van een vechtstijl laat zien. Hij komt uit de gang die daar het
+## beste in is.
+func _make_fighter(style: String) -> Control:
+	var type: String = GangType.INFO.keys()[0]
+	for gang_type in GangType.INFO:
+		if FightStyle.of_body(gang_type, GrittyLook.DON)[0] == style:
+			type = gang_type
+	var number: int = GrittyLook.MEN.filter(func(i): return style in FightStyle.of_body(type, i))[0]
+	var portrait := _make_figure({"face": number, "face_gang": type}, GangType.INFO[type].color, type)
+	portrait.clip_contents = true
+	var figure: Figure = portrait.get_child(-1)
+	figure.scale = Vector2.ONE * 1.3
+	figure.position.y = 62
+	figure.fight_with(style)
+	figure.guard = true
+	figure.animated = true
+	var moves: Array = FightStyle.INFO[style].moves
+	var next := {"move": 0}
+	var timer := Timer.new()
+	timer.wait_time = SHOW_MOVE_TIME
+	timer.autostart = true
+	timer.timeout.connect(func():
+		figure.play(moves[next.move])
+		next.move = (next.move + 1) % moves.size())
+	portrait.add_child(timer)
 	return portrait
 
 ## Een voorbeeldpersonage met de ster van deze trede uit GangMember.REPUTATIONS in de hoek

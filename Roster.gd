@@ -33,6 +33,7 @@ const STATS := [
 ]
 const MAX_STAT := 20.0   # bij deze waarde is het balkje van een stat vol
 const PERK_COLOR := MenuTheme.PERK
+const STYLE_COLOR := Color("ff9d6b")
 const WEAPON_COLOR := Color("8fd0ff")
 const XP_COLOR := MenuTheme.GOLD
 const GYM_COLOR := Color("f7b267")
@@ -254,6 +255,8 @@ func _details_of(member: GangMember, place: MapNode) -> VBoxContainer:
 			"full": facts += "  ·  needs a free %s spot" % next_rank
 			_: facts += "  ·  %s at level %d" % [next_rank, GangMember.RANK_LEVELS[member.rank + 1]]
 	details.add_child(make_text(facts, 19, GRAY))
+	var style := FightStyle.of(member, gang.type)
+	details.add_child(make_text("%s: %s" % [FightStyle.title(style), FightStyle.description(style)], 19, STYLE_COLOR))
 	if member.weapon != "":
 		details.add_child(make_text("%s: %s" % [Weapon.title(member.weapon), Weapon.bonus_text(member.weapon)], 19, WEAPON_COLOR))
 	for perk in member.perks:
@@ -317,6 +320,7 @@ static func make_row(member: GangMember, gang: Gang, with_stats := false) -> Pan
 	info.add_child(extras)
 	extras.add_child(make_badge(member.rank_name, RANK_COLORS[member.rank]))
 	extras.add_child(make_label("Level %d" % member.level, 18))
+	extras.add_child(make_label(FightStyle.title(FightStyle.of(member, gang.type)), 18, STYLE_COLOR))
 	for perk in member.perks:
 		extras.add_child(make_label(Perk.title(perk), 18, PERK_COLOR))
 	if member.reputation > 0:

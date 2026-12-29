@@ -14,7 +14,7 @@ enum Event {
 	PUNCH,       # fighter
 	DODGE,       # fighter
 	STUMBLE,     # fighter
-	HEALTH,      # fighter, levenspunten
+	HEALTH,      # fighter, levenspunten, en soms waar de klap raakte
 	BLEED,       # fighter, richting, deel van de gezondheid
 	GROW,        # fighter, level, max_health, levenspunten, aura
 	HOLD,        # fighter, soort voorwerp
@@ -29,6 +29,8 @@ enum Event {
 	TACTIC,      # tekst, kleur
 	HIT_SOUND,   # wapen of voorwerp
 	SOUND,       # geluid, toonhoogte
+	MOVE,        # fighter, beweging uit FightStyle, kant op waar hij kijkt
+	DOWN,        # fighter, tijd, of hij al lag
 }
 
 const DIR := "user://replays"
