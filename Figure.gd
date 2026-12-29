@@ -237,7 +237,7 @@ func taunt(on := true) -> void:
 	_next_taunt(randf_range(0, Taunt.LONGEST_START))
 
 func _next_taunt(wait: float) -> void:
-	_taunt = Taunt.pick(_gritty.gang_type() if _gritty else "", is_armed(), _taunt)
+	_taunt = Taunt.pick(_gritty.gang_type() if _gritty else "", is_armed(), held != "", _taunt)
 	_taunt_time = -wait
 
 func _process(delta: float) -> void:
