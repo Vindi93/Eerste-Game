@@ -36,6 +36,16 @@ const ARENAS := {
 		"miami": "Beauty clinic",
 		"cartels": "Farmacia",
 	}},
+	Building.SHOP: {"folder": "shops", "names": {
+		"irish": "Caps & Coats",
+		"bikers": "Spare parts",
+		"skinheads": "Boots & Braces",
+		"mafia": "Alimentari",
+		"hooligans": "Casuals",
+		"yakuza": "24H Konbini",
+		"miami": "Ocean Mall",
+		"cartels": "Mercado",
+	}},
 }
 const PICTURES := "res://gritty/%s/%s/%s"
 const SCREEN := Vector2(2275, 1280)
