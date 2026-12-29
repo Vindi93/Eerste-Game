@@ -136,7 +136,7 @@ const EFFECTS := {
 	"snipers": ["attackers start the battle with %d%% less health", ["%"], 12],
 	"dazzle": ["the aura of attackers does not work here", [], 5],
 	"guards": ["%d hired guards help to defend this place", [""], 12],
-	"alarm": ["your troops on the blocks around this place come to help when it is attacked", [], 10],
+	"alarm": ["all your troops on the blocks around this place come to help when it is attacked, not just half of them", [], 10],
 	"tunnel": ["if this place falls, your Don and %d others escape to your nearest block", [""], 8],
 	# Verplaatsen
 	"ride": ["a group that leaves from here can go %d blocks far through your own area", [""], 15],

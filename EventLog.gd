@@ -109,6 +109,11 @@ func leaders_fallen(gang: Gang, members: Array[GangMember], enemy: Gang, killers
 		add([LEADER], gang, "%s of %s has fallen" % [_full_name(m), "your gang" if gang.is_player else who(gang)],
 			"Level %d, %s. Defeated by %s." % [m.level, m.kills_text(), killer])
 
+## Een bende heeft genoeg van de stad om te winnen, als ze het vasthoudt
+func city_held(gang: Gang, share: float) -> void:
+	add([CONQUEST], gang, "%s hold %d%% of the city" % [who(gang), floori(share * 100)], "If %s keep it for %d turns, %s win." % [
+		"you" if gang.is_player else "they", CityRules.WIN_TURNS, "you" if gang.is_player else "they"])
+
 func new_don(gang: Gang, don: GangMember) -> void:
 	add([LEADER], gang, "%s is the new Don of %s" % [don.name, "your gang" if gang.is_player else who(gang)])
 

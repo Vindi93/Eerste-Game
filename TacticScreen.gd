@@ -24,6 +24,7 @@ var own: Array[GangMember]
 var chosen: Array[GangMember]
 var tactic := Tactic.STORM
 var seats := 999
+var enemy_helpers := 0         # zoveel van de vijanden komen van de blokken ernaast
 ## Krijgt wie er gekozen is, en geeft een waarschuwing terug of ""
 var warning := Callable()
 ## Krijgt wie er gekozen is, en geeft terug hoeveel keer zo sterk die zijn als de vijand
@@ -325,6 +326,8 @@ func _add_enemies() -> void:
 		faces.add_child(ListScreen.make_face(_enemy.type, Mugshot.key_of(member, _enemy.type), _enemy.color, FACE))
 	if shown.size() > MOST_FACES:
 		box.add_child(ListScreen.make_label("and %d more" % (shown.size() - MOST_FACES), 20, MenuTheme.DIM))
+	if enemy_helpers > 0:
+		box.add_child(ListScreen.make_text("%d of them come%s from next door to help." % [enemy_helpers, "s" if enemy_helpers == 1 else ""], 21, MenuTheme.ORANGE))
 	if shown.any(func(m): return m.is_don):
 		box.add_child(ListScreen.make_text("Their Don is with them.", 21, MenuTheme.GOLD))
 	box = _add_card(column)
