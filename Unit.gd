@@ -842,6 +842,9 @@ func _start_attack(enemy: Unit) -> void:
 func _choose_style_move(enemy: Unit) -> String:
 	if style == "" or enemy.in_bed:
 		return ""
+	# Over een meubel heen kan hij niet dichtbij genoeg komen voor een beweging. Zonder dit slaan ze eeuwig mis.
+	if battle.room and not battle.room.is_clear(feet(), enemy.feet()):
+		return ""
 	var armed := figure.is_armed()
 	if armed and randf() > ARMED_MOVE_CHANCE:
 		return ""
@@ -1187,6 +1190,11 @@ func show_in_bed(on: bool) -> void:
 	in_bed = on
 	figure.in_bed = on
 	_size_figure()
+	if not on:
+		return
+	var look := battle.bed_look(feet())
+	if not look.is_empty():
+		figure.lie_like(look.head, (look.middle - position - figure.position * scale) / (scale * figure.scale), look.blanket)
 
 func show_held(type: String) -> void:
 	battle.note(BattleRecording.Event.HOLD, [number, type])

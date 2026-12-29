@@ -79,7 +79,7 @@ var _turncoat: GangMember = null   # wie na het verlies overloopt naar de winnaa
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
 var _home_cover := 0.0       # hetzelfde, omdat ze in hun eigen gebouw de weg kennen
-var _layout_damage := 1.0    # zie CafeArena.damage
+var _layout_damage := 1.0    # zie GangArena.damage
 var _cover_label: Label
 var _title: Label
 var title_space := 0.0       # zoveel ruimte blijft rechts naast de titel vrij, voor het geld
@@ -134,10 +134,10 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 
 	visible = not skipped
 	screen = get_viewport_rect().size
-	place = CafeArena.fitting(place)
-	if CafeArena.is_cafe(place):
-		screen = CafeArena.SCREEN
-		_layout_damage = CafeArena.damage(place, defenders.size())
+	place = GangArena.fitting(place)
+	if GangArena.has(place):
+		screen = GangArena.SCREEN
+		_layout_damage = GangArena.damage(place, defenders.size())
 		_fit_to_screen()
 	var in_cage := place == Building.FIGHT_CLUB
 	_build_arena(place)
@@ -149,7 +149,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_add_cage()
 		_unit_scale = _cage_scale(attackers.size())
 	else:
-		_unit_scale = minf(_unit_scale, CafeArena.FURNITURE_SCALE if CafeArena.is_cafe(place) else MAX_ROOM_SCALE)
+		_unit_scale = minf(_unit_scale, GangArena.FURNITURE_SCALE if GangArena.has(place) else MAX_ROOM_SCALE)
 	_add_floor_layers()
 	if in_cage:
 		alarm = true
@@ -164,7 +164,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	else:
 		_home_cover = clampf((NO_HOME_COVER - defenders.size()) * 0.01, 0, MAX_HOME_COVER)
 		var area := Rect2(0, TOP + 20, screen.x, screen.y - STREET_HEIGHT - TOP - 20)
-		while _unit_scale > 0.3 and Room.most_beds(area, _unit_scale) < patients.size():
+		while not GangArena.has(place) and _unit_scale > 0.3 and Room.most_beds(area, _unit_scale) < patients.size():
 			_unit_scale -= 0.05   # iedere patiënt krijgt een bed
 		_enter_room(Room.new(place, area, _unit_scale, patients.size()))
 		_is_prepared = HomeArena.is_home(place)
@@ -189,7 +189,7 @@ func _start_sound() -> void:
 		Sound.ambience("crowd")
 		Sound.play("bell")
 
-## Een opname kan op een ander scherm gemaakt zijn, en een CafeArena heeft een vaste maat. Dan past het beeld
+## Een opname kan op een ander scherm gemaakt zijn, en een GangArena heeft een vaste maat. Dan past het beeld
 ## zich aan, met zwarte randen.
 func _fit_to_screen() -> void:
 	var now := get_viewport_rect().size
@@ -214,8 +214,8 @@ func _build_arena(place: String) -> void:
 	var front := screen.y if place in Outside.PLACES or place == Building.FIGHT_CLUB else screen.y - STREET_HEIGHT
 	_ground = BattleGround.new(screen, TOP - 70, front, place)
 	add_child(_ground)
-	if CafeArena.is_cafe(place) and not skipped:
-		for layer in CafeArena.light(place):
+	if GangArena.has(place) and not skipped:
+		for layer in GangArena.light(place):
 			add_child(layer)
 	y_sort_enabled = true   # wie lager op het scherm staat, staat vooraan
 
@@ -230,7 +230,7 @@ func _build_arena(place: String) -> void:
 	_title.add_theme_font_size_override("font_size", title_size)
 	_title.add_theme_color_override("font_outline_color", Color.BLACK)
 	_title.add_theme_constant_override("outline_size", 8)
-	_title.z_index = 2   # voor boomkronen, bouwlampen en de lampen van een CafeArena langs
+	_title.z_index = 2   # voor boomkronen, bouwlampen en de lampen van een GangArena langs
 	add_child(_title)
 
 	if _cover > 0:
@@ -240,7 +240,7 @@ func _build_arena(place: String) -> void:
 		_cover_label.size.x = screen.x - 40
 		_cover_label.z_index = 2
 		add_child(_cover_label)
-		if CafeArena.is_cafe(place):
+		if GangArena.has(place):
 			_shade(_cover_label)
 
 	_tactic_label = _make_summary_label("", Color.WHITE)
@@ -370,7 +370,7 @@ func _spawn_in_room() -> void:
 	var beds := room.beds_in_reach(Unit.ATTACK_RANGE * 0.8 * _unit_scale)
 	var in_bed: Array[GangMember] = _patients.slice(0, beds.size())
 	for i in range(in_bed.size()):
-		var bed := beds[i].footprint.get_center()
+		var bed: Vector2 = beds[i].place
 		var is_weak := in_bed[i].health_ratio() < PATIENT_FIGHTS_FROM
 		# Een klein stukje naar voren, anders kan hij achter het bed getekend worden
 		_spawn_unit(in_bed[i], defender_gang, bed - to_middle + Vector2(0, 1)).lie_in_bed(room.nearest_free(bed), is_weak, randf_range(0.1, SURPRISE_TIME))
@@ -394,6 +394,19 @@ func _spawn_in_room() -> void:
 	_outside = attackers.size()
 	for i in range(attackers.size()):
 		_spawn_unit(attackers[i], attacker_gang, places[i] - to_middle).wait_outside()
+
+## Hoe iemand ligt in het bed dat hier staat, zie GangPiece.beds. Leeg voor een gewoon bed.
+func bed_look(feet: Vector2) -> Dictionary:
+	var best := {}
+	var nearest := INF
+	for piece in get_children():
+		if piece is Furniture:
+			for bed in piece.beds():
+				var away := feet.distance_squared_to(bed.place)
+				if away < nearest:
+					nearest = away
+					best = bed.look
+	return best
 
 ## Er komt een aanvaller binnen. Bij de eerste gaat het alarm.
 func has_entered(by: Unit) -> void:

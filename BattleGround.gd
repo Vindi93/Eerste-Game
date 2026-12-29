@@ -59,7 +59,7 @@ func _init(size: Vector2, wall_height: float, front: float, place := "") -> void
 	_front = front
 	_place = place
 	_floor_top = wall_height + CURB_HEIGHT + 2
-	if Style.is_gritty() and not CafeArena.is_cafe(place):
+	if Style.is_gritty() and not GangArena.has(place):
 		for part in ["wall", "floor"]:
 			_pictures[part] = load(PICTURES % ["street" if place == "" else place, part])
 		_pictures.sidewalk = load("res://gritty/arena/sidewalk.webp")
@@ -70,9 +70,9 @@ func _init(size: Vector2, wall_height: float, front: float, place := "") -> void
 
 func _draw() -> void:
 	_pen.clear()
-	if CafeArena.is_cafe(_place):
+	if GangArena.has(_place):
 		if not _pictures.has("floor"):   # pas als het gevecht in beeld is
-			_pictures.floor = CafeArena.picture(_place, "floor")
+			_pictures.floor = GangArena.picture(_place, "floor")
 		draw_texture_rect(_pictures.floor, Rect2(Vector2.ZERO, _size), false)
 		return
 	if not _pictures.is_empty():
@@ -267,8 +267,8 @@ func _draw_entrance(style: Array) -> void:
 
 ## Het deel waar je kunt lopen
 func floor_rect(margin := 0.0) -> Rect2:
-	if CafeArena.is_cafe(_place):
-		return CafeArena.FLOOR.grow(-margin)
+	if GangArena.has(_place):
+		return GangArena.FLOOR.grow(-margin)
 	return Rect2(margin, _floor_top + margin, _size.x - margin * 2, _front - _floor_top - margin * 2)
 
 func _checker(tile: float, color: Color) -> void:
