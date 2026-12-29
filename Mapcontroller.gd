@@ -899,6 +899,15 @@ func _show_event_log() -> void:
 	_hide_menu()
 	_open_list(EventLogScreen.new(event_log.entries, gangs, get_viewport_rect().size, _hide_menu, _watch_replay), "" if game_over else "log")
 
+## Haalt in de browser alvast op wat er bij de volgende gevechten nodig is: eerst voor de eigen mensen, zie Packs
+func _prepare_fights() -> void:
+	var packs := []
+	for gang in [current_gang] + gangs.filter(func(g): return g != current_gang):
+		packs.append_array(Battle.packs_for({gang: _members_of(gang)}, ""))
+	for node: MapNode in nodes.values():
+		packs.append_array(GangArena.packs_of(GangArena.fitting(Building.arena(node))))
+	Packs.prepare(packs)
+
 ## Speelt de opname van een gevecht af. Daarna is het log er weer, op dezelfde plek.
 func _watch_replay(id: String) -> void:
 	var recording := BattleRecording.load_from(id)
@@ -906,6 +915,16 @@ func _watch_replay(id: String) -> void:
 		_show_menu_panel("This replay can no longer be played.", [["Back", _show_event_log]])
 		return
 	in_battle = true
+	var members := {}
+	for fighter in recording.fighters:
+		var gang := BattleReplay.gang_from(recording.stage.gangs[0 if fighter.attacks else 1])
+		members[gang] = [GangMember.from_save_data(fighter.member)]
+	var arena := GangArena.packs_of(recording.stage.place)
+	await Packs.need(Battle.packs_for(members, "") + arena)
+	if not arena.all(Packs.is_ready):
+		in_battle = false
+		_show_menu_panel("This replay could not be loaded. Check your internet connection.", [["Back", _show_event_log]])
+		return
 	visible = false
 	var again := true
 	while again:
@@ -1920,12 +1939,15 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	var defender: Gang = target.owner
 	if defender.is_player:
 		await _ask_defense(attacker, target, attacker_troops)
+	var guards := home_rules.hire_guards(target)
+	var skipped := skip_fights and not attacker.is_player and not defender.is_player
+	if not skipped:
+		await Packs.need(Battle.packs_for({attacker: attacker_troops, defender: home_rules.defenders_of(target) + guards}, Building.arena(target)))
 	# Geen preload: Battle verwijst via de kaartstijlen terug naar MapController, en dan blijft de scène leeg
 	var battle: Battle = load("res://Battle.tscn").instantiate()
 
 	# De kaart verbergen (niet weggooien!) zodat alles bewaard blijft. Een gevecht dat de speler
 	# overslaat, gaat juist onzichtbaar en zo snel mogelijk achter de kaart langs.
-	var skipped := skip_fights and not attacker.is_player and not defender.is_player
 	battle.skipped = skipped
 	if skipped:
 		city_map.change(target.position, {"highlight": CityMap.Highlight.VIEWED})
@@ -1941,7 +1963,6 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	for from: MapNode in helpers:
 		from.troops = from.troops.filter(func(m): return m not in helpers[from])
 	var patients := target.patients
-	var guards := home_rules.hire_guards(target)
 	var fighters: Array[GangMember] = defenders + guards
 	battle.perks = {
 		attacker: home_rules.battle_perks(attacker, target, true, attacker_troops.size(), fighters.size()),
@@ -2897,6 +2918,7 @@ func _start_turn() -> void:
 	unsaved = true
 	_show_turn()
 	if current_gang.is_player:
+		_prepare_fights()
 		game_stats.new_turn()
 		game_stats.write()
 		if turn_number > 1:

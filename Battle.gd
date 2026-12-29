@@ -58,7 +58,7 @@ const MOST_NAMES := 5
 const MAX_CAGE_SCALE := 1.8    # een duel in de fight club staat groot in beeld
 
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 4.0]
-const PACE := 0.765            # zo snel loopt een gevecht op 1x, de andere snelheden gaan mee
+const PACE := 1.017            # zo snel loopt een gevecht op 1x, de andere snelheden gaan mee
 const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
 # aan het verloop, en schiet niemand in één keer ergens doorheen.
@@ -136,6 +136,14 @@ var _dropped := 0             # zoveel voorwerpen lagen er al op de grond
 
 var unit_scene: PackedScene = load("res://Unit.tscn")   # preload gaat mis, Unit verwijst ook naar Battle
 
+## Wat er opgehaald moet worden om naar dit gevecht te kijken, zie Packs. members is bende -> personages
+static func packs_for(members: Dictionary, place: String) -> Array:
+	var packs := GangArena.packs_of(GangArena.fitting(place))
+	for gang: Gang in members:
+		for member: GangMember in members[gang]:
+			packs.append_array(GrittyLook.packs_of(member, gang.type))
+	return packs
+
 func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0, place := "",
 		patients: Array[GangMember] = []) -> void:
 	_cover = cover
@@ -155,6 +163,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	visible = not skipped
 	screen = get_viewport_rect().size
 	place = GangArena.fitting(place)
+	if not skipped and not GangArena.packs_of(place).all(Packs.is_ready):
+		place = GangArena.building_of(place)   # geen internet
 	if GangArena.has(place):
 		screen = GangArena.SCREEN
 		_layout_damage = GangArena.damage(place, defenders.size())

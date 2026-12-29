@@ -325,9 +325,11 @@ func _challenge_player(deal: Deal) -> void:
 func _fight(deal: Deal) -> void:
 	var watched := deal.challenger.is_player or deal.opponent.is_player
 	map.in_battle = true
-	map.visible = not watched
 	var attackers: Array[GangMember] = deal.teams[deal.challenger]
 	var defenders: Array[GangMember] = deal.teams[deal.opponent]
+	if watched:
+		await Packs.need(Battle.packs_for(deal.teams, Building.FIGHT_CLUB))
+	map.visible = not watched
 	var weapons := _take_weapons(attackers + defenders)
 	var battle: Battle = load("res://Battle.tscn").instantiate()
 	battle.skipped = not watched

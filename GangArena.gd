@@ -153,6 +153,10 @@ static func fitting(place: String) -> String:
 static func _path(place: String, file: String) -> String:
 	return PICTURES % [ARENAS[building_of(place)].folder, _gang_of(place), file]
 
+## Het pakketje met de tekeningen van deze plek, zie Packs. Leeg voor een gewoon gebouw.
+static func packs_of(place: String) -> Array:
+	return [Packs.name_of(_path(place, "floor.webp"))] if has(place) else []
+
 static func picture(place: String, part: String) -> Texture2D:
 	return load(_path(place, part + ".webp"))
 
