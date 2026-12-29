@@ -42,6 +42,11 @@ var _people := {}
 func dons() -> Array[Dictionary]:
 	return [{"id": "don", "name": "", "figure": GrittyLook.DON}]
 
+## Wat haar Don zegt na een gevecht: "win", "lose" of "betrayed" als iemand naar de winnaar overliep.
+## Korte zinnen zonder namen, want ook een opvolger zegt ze. Zie DonQuote.
+func quotes() -> Dictionary:
+	return {"win": ["This block is ours."], "lose": ["We will be back."], "betrayed": ["A traitor. I will remember that face."]}
+
 ## Hoe de thuisbasis heet, midden in een zin en zonder lidwoord: "garage" of "social club"
 func base_name() -> String:
 	return "home base"

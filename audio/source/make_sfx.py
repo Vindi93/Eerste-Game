@@ -170,6 +170,74 @@ def lost():
 
 
 # naam -> (geluid, sterkte van de piek). Varianten hebben een cijfer: het spel kiest er steeds een andere.
+# ---------- Kreten per gang ----------
+
+def rolled(x, start, end, rate=24):
+    """Een rollende r: de klank wordt een paar keer kort onderbroken."""
+    t = np.arange(len(x)) / SR
+    inside = (t > start) & (t < end)
+    return x * np.where(inside, 0.35 + 0.65 * (np.sin(2 * np.pi * rate * t) > -0.2), 1)
+
+
+def burst(low, high, dur=0.03, gain=0.6):
+    """De tik van een k, p of t."""
+    return band(noise(dur), low, high) * decay(dur, 110) * gain
+
+
+def after(consonant, x, gap=0.02):
+    return mix(consonant, (gap, x, 1))
+
+
+# Drie kreten per gang: (toonhoogtes, klinkers, duur) voor voice(), met eromheen wat de mond verder doet.
+# Geen woorden, maar wel de klank waaraan je de gang herkent.
+SHOUTS = {
+    # eh! / aoh! / uè!
+    "mafia": (lambda: voice([150, 215, 160], ("e",), 0.24, 0.12, 0.3, 1.08, 0.015, 0.1, 0.05),
+              lambda: voice([135, 200, 190, 120], ("a", "o", "o"), 0.42, 0.12, 0.3, 1.1, 0.02, 0.16),
+              lambda: voice([170, 180, 235, 170], ("oe", "e", "e"), 0.36, 0.12, 0.3, 1.05, 0.02, 0.12)),
+    # kiai: kort en scherp / ora! / tooo!
+    "yakuza": (lambda: voice([260, 330, 240], ("i", "a"), 0.26, 0.18, 0.55, 0.98, 0.008, 0.07),
+               lambda: rolled(voice([140, 170, 260, 200], ("o", "o", "a", "a"), 0.4, 0.14, 0.6, 1.08, 0.015, 0.1), 0.13, 0.2, 22),
+               lambda: after(burst(1500, 5000), voice([210, 250, 235, 150], ("o",), 0.44, 0.16, 0.55, 1.05, 0.01, 0.15))),
+    # diep en schor: raah! / yeah! / hoo!
+    "bikers": (lambda: rolled(voice([95, 130, 120, 80], ("o", "a", "a"), 0.55, 0.3, 0.75, 1.22, 0.03, 0.2), 0.0, 0.12, 28),
+               lambda: voice([110, 165, 150, 95], ("i", "e", "a"), 0.46, 0.28, 0.7, 1.2, 0.02, 0.18),
+               lambda: voice([100, 125, 95], ("oe", "o"), 0.36, 0.3, 0.7, 1.25, 0.03, 0.14, 0.09)),
+    # oi! in drie soorten
+    "skinheads": (lambda: voice([150, 215, 220, 175], ("o", "o", "i"), 0.32, 0.14, 0.5, 1.1, 0.01, 0.09),
+                  lambda: mix(voice([160, 220, 180], ("o", "i"), 0.2, 0.14, 0.5, 1.08, 0.01, 0.06), (0.24, voice([170, 240, 190], ("o", "i"), 0.26, 0.14, 0.5, 1.08, 0.01, 0.09), 1)),
+                  lambda: voice([130, 185, 190, 140], ("o", "o", "i"), 0.44, 0.18, 0.6, 1.16, 0.015, 0.12)),
+    # weeey! / come on-achtig / hup hup
+    "hooligans": (lambda: voice([190, 250, 260, 245, 180], ("oe", "e", "e", "i"), 0.6, 0.18, 0.45, 1.02, 0.02, 0.2),
+                  lambda: after(burst(1200, 4000), voice([170, 160, 235, 180], ("a", "u", "o", "o"), 0.46, 0.18, 0.45, 1.04, 0.01, 0.14)),
+                  lambda: voice([210, 280, 220], ("a",), 0.3, 0.22, 0.5, 1.0, 0.015, 0.1, 0.08)),
+    # hup! / yeoow! / hiyah!
+    "irish": (lambda: voice([220, 300, 230], ("u",), 0.17, 0.16, 0.35, 0.98, 0.01, 0.05, 0.07),
+              lambda: voice([200, 290, 340, 260], ("i", "a", "o", "oe"), 0.55, 0.12, 0.3, 0.96, 0.02, 0.18),
+              lambda: voice([180, 230, 300, 210], ("i", "i", "a", "a"), 0.42, 0.14, 0.35, 1.0, 0.02, 0.13, 0.07)),
+    # ey! / uepa! / wooh!
+    "miami": (lambda: voice([190, 245, 205], ("e", "e", "i"), 0.3, 0.1, 0.22, 1.0, 0.015, 0.11),
+              lambda: mix(voice([200, 260, 270], ("oe", "e"), 0.24, 0.1, 0.22, 1.0, 0.02, 0.03), (0.27, burst(400, 3000), 1), (0.29, voice([255, 235, 170], ("a",), 0.3, 0.1, 0.25, 1.0, 0.008, 0.14), 1)),
+              lambda: voice([230, 330, 350, 270], ("oe",), 0.5, 0.12, 0.2, 0.98, 0.03, 0.18)),
+    # grito: ay-ay-ay! / ajúa! / ey!
+    "cartels": (lambda: mix(*[(0.21 * i, voice([260 + 25 * i, 330 + 25 * i, 270], ("a", "i"), 0.2, 0.1, 0.3, 1.0, 0.012, 0.05), 0.85 + 0.07 * i) for i in range(3)]),
+                lambda: mix(voice([210, 225], ("a",), 0.16, 0.12, 0.35, 1.05, 0.015, 0.04), (0.16, voice([240, 350, 340, 210], ("oe", "oe", "a", "a"), 0.5, 0.12, 0.35, 1.02, 0.03, 0.18, 0.06), 1)),
+                lambda: voice([170, 225, 175], ("e", "i"), 0.27, 0.13, 0.4, 1.1, 0.012, 0.1)),
+}
+
+
+def war_cry(gang):
+    """De hele groep valt binnen: vier tot zes man roepen de kreet door elkaar, en dan nog een keer samen."""
+    out = []
+    for i in range(12):
+        x = SHOUTS[gang][int(rng.integers(0, 2))]()
+        by = rng.uniform(0.86, 1.1)   # iedereen heeft een eigen stem
+        x = np.interp(np.arange(0, len(x) - 1, by), np.arange(len(x)), x)
+        at = rng.uniform(0, 0.35) if i < 5 else 0.75 + rng.uniform(0, 0.09)
+        out.append((at, x, rng.uniform(0.3, 0.6)))
+    return room(mix(*out), 0.7, 0.35)
+
+
 SOUNDS = {
     "punch_1": (lambda: punch(0.2, 0.3), 0.8), "punch_2": (lambda: punch(0.6, 0.0), 0.8),
     "punch_3": (lambda: punch(0.4, 0.7), 0.8), "punch_4": (lambda: punch(1.0, 0.2), 0.8),
@@ -203,3 +271,7 @@ SOUNDS = {
     "news_1": (lambda: melody(("D4", "G#4"), 0.14, 0.7), 0.5),
     "win_1": (won, 0.8), "lose_1": (lost, 0.8),
 }
+for gang, shouts in SHOUTS.items():
+    for number, shout in enumerate(shouts, 1):
+        SOUNDS[f"shout_{gang}_{number}"] = (shout, 0.7)
+    SOUNDS[f"cry_{gang}_1"] = (lambda gang=gang: war_cry(gang), 0.8)

@@ -22,3 +22,10 @@ func parts() -> Array[Dictionary]:
 		{"id": "wall", "name": "Steel wall", "cost": 200, "cover": 0.12},
 		{"id": "tattoo", "name": "Tattoo parlour", "cost": 150, "tattoo": 3},
 	]
+
+func quotes() -> Dictionary:
+	return {
+		"win": ["Boots on the ground. Ours.", "Didn't even raise my voice.", "That's how you polish a pair of boots.", "Stay down. It's cheaper."],
+		"lose": ["Hits like that? I had harder ones before breakfast.", "Count your teeth. We'll be back for the rest.", "Steel bends. It doesn't break.", "Fine. Round two is ours."],
+		"betrayed": ["Laces cut. He's out.", "I shared my last pint with that rat.", "He knows where we live. We know where he does, too."],
+	}

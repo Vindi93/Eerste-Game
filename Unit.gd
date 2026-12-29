@@ -961,7 +961,7 @@ func _fly_into_rage() -> void:
 	_rage_left = RAGE_TIME
 	_fall_back_left = 0
 	show_rage(_rage)
-	battle.play_sound("shout", voice_pitch() * 0.8)
+	battle.play_sound(Sound.shout_of(gang.type), voice_pitch() * 0.8)
 
 func _calm_down() -> void:
 	if _rage > 0:
@@ -980,7 +980,7 @@ func _life_left() -> float:
 func shout(text: String) -> void:
 	if not _has_shouted and battle.may_shout():
 		_has_shouted = true
-		battle.play_sound("shout", voice_pitch())
+		battle.play_sound(Sound.shout_of(gang.type), voice_pitch())
 		show_text(text, Color.WHITE, 17)
 
 ## Hoe hoog deze stem klinkt

@@ -1,7 +1,7 @@
 class_name Sound
 extends Node
 
-## Alle muziek en geluidseffecten. Gebruik overal Sound.play("punch"), Sound.music("city") en
+## Alle muziek en geluidseffecten. Gebruik overal Sound.play("punch"), Sound.music("menu") en
 ## Sound.ambience("crowd"), de speler hiervoor maakt zichzelf aan. Zonder scherm (--headless) blijft
 ## alles stil, zodat testpotjes er niet trager van worden.
 ##
@@ -26,6 +26,23 @@ const INFO := {
 	"throw": {"files": 1, "db": -10, "group": "air", "gap": 0.2, "vary": 0.1},
 	"grunt": {"files": 4, "db": -11, "group": "voices", "gap": 0.35, "vary": 0.1, "chance": 0.3},
 	"shout": {"files": 4, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.1},
+	# De eigen kreten van elke gang, en hoe ze met de hele groep binnenvallen
+	"shout_mafia": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_mafia": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
+	"shout_yakuza": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_yakuza": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
+	"shout_hooligans": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_hooligans": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
+	"shout_skinheads": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_skinheads": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
+	"shout_bikers": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_bikers": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
+	"shout_irish": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_irish": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
+	"shout_miami": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_miami": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
+	"shout_cartels": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	"cry_cartels": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
 	"fall": {"files": 2, "db": -4, "group": "falls", "gap": 0.2, "vary": 0.08},
 	"groan": {"files": 2, "db": -9, "group": "falls", "gap": 0.3, "vary": 0.12},
 	"door": {"files": 1, "db": -5, "group": "news", "gap": 1.0},
@@ -51,7 +68,12 @@ const INFO := {
 const GROUPS := {"hits": 3, "air": 1, "voices": 2, "falls": 2, "crowd": 2, "buttons": 2, "news": 3}
 const CROWDED := -2.0          # zoveel db zachter per geluid van dezelfde groep dat al klinkt
 
-const MUSIC := {"menu": -6.0, "city": -8.0, "fight": -7.0, "cage": -8.0}
+const MUSIC := {"menu": -6.0, "city": -8.0, "fight": -7.0, "cage": -8.0,
+	"mafia": -3.0, "yakuza": -3.0, "hooligans": -3.0, "skinheads": -3.0, "bikers": -3.0, "irish": -3.0, "miami": -3.0, "cartels": -3.0}
+# Het thema van een gang heeft drie lagen die tegelijk lopen, zie make_gangs.py. Op de kaart klinkt alleen de
+# eerste, in een gevecht ook de tweede, en hoe spannender het wordt hoe harder de derde.
+const LAYERS := ["calm", "fight", "hot"]
+const LAYER_TIME := 1.5        # seconden waarin een laag helemaal opkomt of wegsterft
 const AMBIENCE := {"crowd": -13.0}
 
 # Hoe een klap of worp met dit wapen of voorwerp klinkt. Wat hier niet staat, klinkt als hout.
@@ -73,6 +95,9 @@ static var _settings_loaded := false
 static var _node: Sound = null
 static var _wanted_music := ""
 static var _wanted_ambience := ""
+static var _city_gang := ""      # van wie het thema op de kaart klinkt
+static var _is_fight := false
+static var _heat := 0.0          # hoe spannend het gevecht is, van 0 tot 1
 
 var _streams := {}             # bestandsnaam -> geluid
 var _voices := {}              # groep -> spelers
@@ -90,6 +115,8 @@ class Loop:
 	var level := 0.0           # 0 = stil, 1 = op volle sterkte
 	var stopping := false
 	var started: float         # tijdstip waarop het stuk aan het begin stond
+	var layers: AudioStreamSynchronized = null   # alleen bij het thema van een gang
+	var levels := [1.0, 0.0, 0.0]                # hoe hard elke laag nu klinkt
 
 # ---------- Vanuit het spel ----------
 
@@ -106,6 +133,32 @@ static func hit(object: String) -> void:
 static func music(track: String) -> void:
 	_wanted_music = track
 	_wake_up()
+
+## Het thema van de gang van de speler, voor op de kaart. Zonder gang die van de vorige keer.
+## Spellen van voor de gangtypes hebben geen thema, die houden de gewone muziek.
+static func city(gang_type := _city_gang) -> void:
+	_city_gang = gang_type
+	_is_fight = false
+	music(gang_type if gang_type in GangType.INFO else "city")
+
+## Het thema van deze gang voor een gevecht
+static func fight(gang_type: String) -> void:
+	_is_fight = true
+	_heat = 0.0
+	music(gang_type if gang_type in GangType.INFO else "fight")
+
+## Hoe spannend het gevecht nu is, van 0 tot 1
+static func set_heat(heat: float) -> void:
+	_heat = clampf(heat, 0, 1)
+
+## De kreet van deze gang, zie INFO
+static func shout_of(gang_type: String) -> String:
+	return "shout_" + gang_type if gang_type in GangType.INFO else "shout"
+
+## Een groep van deze gang roept samen
+static func war_cry(gang_type: String) -> void:
+	if gang_type in GangType.INFO:
+		play("cry_" + gang_type)
 
 ## Achtergrondgeluid dat blijft doorgaan, "" is stilte
 static func ambience(track: String) -> void:
@@ -250,9 +303,14 @@ func _switch(tracks: Dictionary, wanted: String, folder: String, bus: String) ->
 	new_loop.db = tracks[wanted]
 	new_loop.player = _make_player(bus)
 	if not _streams.has(wanted):
-		_streams[wanted] = load("res://audio/%s/%s.ogg" % [folder, wanted])
-		_streams[wanted].loop = true
+		_streams[wanted] = _load_theme(wanted) if wanted in GangType.INFO else _load_loop(folder, wanted)
 	new_loop.player.stream = _streams[wanted]
+	if wanted in GangType.INFO:
+		new_loop.layers = _streams[wanted]
+		# In een browser kunnen lagen alleen zo, want een los sample heeft er geen
+		new_loop.player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		new_loop.levels = _wanted_levels()
+		_set_layers(new_loop)
 	new_loop.player.volume_db = SILENT
 	# Verder waar het stuk was gebleven, anders hoor je bij korte gevechten steeds hetzelfde begin
 	var from: float = _positions.get(wanted, 0.0)
@@ -260,10 +318,40 @@ func _switch(tracks: Dictionary, wanted: String, folder: String, bus: String) ->
 	new_loop.started = _now() - from
 	_loops.append(new_loop)
 
+func _load_loop(folder: String, file: String) -> AudioStream:
+	var stream: AudioStreamOggVorbis = load("res://audio/%s/%s.ogg" % [folder, file])
+	stream.loop = true
+	return stream
+
+func _load_theme(gang_type: String) -> AudioStreamSynchronized:
+	var theme := AudioStreamSynchronized.new()
+	theme.stream_count = LAYERS.size()
+	for i in range(LAYERS.size()):
+		theme.set_sync_stream(i, _load_loop("music", "%s_%s" % [gang_type, LAYERS[i]]))
+	return theme
+
+static func _wanted_levels() -> Array:
+	return [1.0, 1.0, _heat] if _is_fight else [1.0, 0.0, 0.0]
+
+static func _set_layers(l: Loop) -> void:
+	for i in range(LAYERS.size()):
+		l.layers.set_sync_stream_volume(i, maxf(SILENT, linear_to_db(maxf(0.001, l.levels[i]))))
+
+## Laat de lagen langzaam naar de gewenste sterkte gaan
+func _blend(l: Loop, step: float) -> void:
+	var wanted := _wanted_levels()
+	if l.levels == wanted:
+		return
+	for i in range(LAYERS.size()):
+		l.levels[i] = move_toward(l.levels[i], wanted[i], step)
+	_set_layers(l)
+
 func _process(_delta: float) -> void:
 	# Eigen klok, want delta loopt mee met de snelheid van het gevecht
 	var step := minf(_delta / Engine.time_scale, 0.1) / FADE_TIME
 	for l in _loops.duplicate():
+		if l.layers and not l.stopping:
+			_blend(l, step * FADE_TIME / LAYER_TIME)
 		if not l.stopping and l.level >= 1.0:
 			continue
 		l.level = clampf(l.level + (-step if l.stopping else step), 0, 1)

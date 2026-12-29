@@ -23,3 +23,10 @@ func parts() -> Array[Dictionary]:
 		{"id": "pagoda", "name": "Pagoda", "cost": 300, "after": [["forge", "dojo", "shrine"], ["bathhouse", "pachinko", "koi_pond"]], "oyabun": 0.05},
 		{"id": "wall", "name": "Wall and gate", "cost": 150, "few_cover": 0.18},
 	]
+
+func quotes() -> Dictionary:
+	return {
+		"win": ["The blade was drawn once. Once was enough.", "Discipline beats numbers. Every time.", "Bow, and you may walk home.", "The koi swims upstream. You stood in the water."],
+		"lose": ["A fallen petal is not a fallen tree.", "We leave. We do not run.", "I will sharpen the blade myself tonight.", "Patience is also a weapon."],
+		"betrayed": ["He broke his oath. The oath does not forget.", "Remove his name from the wall.", "Honour cannot be bought. Clearly, he could."],
+	}

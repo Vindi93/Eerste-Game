@@ -9,6 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import synth
+from make_gangs import THEMES
 from make_music import TRACKS
 from make_sfx import SOUNDS
 
@@ -27,9 +28,12 @@ def write(path, x, quality):
 
 def make(name):
     synth.rng = __import__("numpy").random.default_rng(sum(ord(c) * 31 ** i for i, c in enumerate(name)))
-    for module in ("make_sfx", "make_music"):
+    for module in ("make_sfx", "make_music", "make_gangs"):
         sys.modules[module].rng = synth.rng
-    if name in TRACKS:
+    if name in THEMES:
+        for layer, x in THEMES[name]().items():
+            write(OUT / "music" / f"{name}_{layer}.ogg", x, 1)
+    elif name in TRACKS:
         write(OUT / "music" / f"{name}.ogg", synth.normalize(TRACKS[name](), MUSIC_LEVEL), 1)
     else:
         sound, peak = SOUNDS[name]
@@ -39,7 +43,7 @@ def make(name):
 
 
 if __name__ == "__main__":
-    names = sys.argv[1:] or [*TRACKS, *SOUNDS]
+    names = sys.argv[1:] or [*TRACKS, *THEMES, *SOUNDS]
     with ProcessPoolExecutor() as pool:
         for done in pool.map(make, names):
             print(done)
