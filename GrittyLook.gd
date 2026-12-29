@@ -54,11 +54,10 @@ var _style_data: JSON = null   # vasthouden, dan laadt de volgende met dit licha
 var _style_textures := {}      # vechtstijl of BASIS -> plaatje
 var _style_frames := []
 var _style_zoom := 1.0
+var _waits_for := ""           # deze vechtstijl wordt nog opgehaald
 
 static func create(member: GangMember, gang_type: String) -> GrittyLook:
-	var type := gang_type
-	if type != Police.TYPE and not GangType.INFO.has(type):   # publiek, of een bende uit een oud spel
-		type = GangType.INFO.keys()[hash(member.name) % GangType.INFO.size()]
+	var type := _type_for(member, gang_type)
 	var look := GrittyLook.new()
 	var number := number_of(member, type)
 	look._texture = load(FOLDER + type + ".webp")
@@ -73,8 +72,32 @@ static func create(member: GangMember, gang_type: String) -> GrittyLook:
 		look._head = _atlas_of(face_gang).heads[(member.face if member.face > 0 else number) - 1]
 	return look
 
-## Laadt de bewegingen van de vechtstijl. Portretten hebben die niet nodig.
+## In wiens kleren dit personage getekend is
+static func _type_for(member: GangMember, gang_type: String) -> String:
+	if gang_type == Police.TYPE or GangType.INFO.has(gang_type):
+		return gang_type
+	return GangType.INFO.keys()[hash(member.name) % GangType.INFO.size()]   # publiek, of een bende uit een oud spel
+
+## De pakketjes met de bewegingen van dit personage, zie Packs
+static func packs_of(member: GangMember, gang_type: String) -> Array:
+	var style := FightStyle.of(member, gang_type)
+	if not Style.is_gritty() or style == "":
+		return []
+	var type := _type_for(member, gang_type)
+	return _packs_for(type, number_of(member, type), style)
+
+static func _packs_for(type: String, number: int, style: String) -> Array:
+	return [BASIS, style].map(func(part): return "style_%s_%d_%s" % [type, number, part])
+
+## Laadt de bewegingen van de vechtstijl. Portretten hebben die niet nodig. Zijn ze er nog niet, dan worden ze
+## opgehaald, en zolang vecht iemand in de gewone houdingen.
 func prepare_fight(style: String) -> void:
+	var packs := _packs_for(_type, _number, style)
+	if not packs.all(Packs.is_ready):
+		Packs.prepare(packs)
+		_waits_for = style
+		return
+	_waits_for = ""
 	_style_data = load(STYLES + "%s/%d.json" % [_type, _number])
 	_style_frames = _style_data.data.frames
 	_style_zoom = _style_data.data.scale
@@ -82,11 +105,17 @@ func prepare_fight(style: String) -> void:
 	_style_texture(style)
 
 func can_fight() -> bool:
+	if _waits_for != "" and _packs_for(_type, _number, _waits_for).all(Packs.is_ready):
+		prepare_fight(_waits_for)
 	return not _style_frames.is_empty()
 
 ## Het plaatje van een vechtstijl. In een herhaling kan iemand ook een beweging van een andere stijl doen.
 func _style_texture(style: String) -> Texture2D:
 	if not _style_textures.has(style):
+		var packs := _packs_for(_type, _number, style)
+		if not packs.all(Packs.is_ready):
+			Packs.prepare(packs)
+			return null
 		_style_textures[style] = load(STYLES + "%s/%d_%s.webp" % [_type, _number, style])
 	return _style_textures[style]
 
@@ -131,14 +160,22 @@ func draw(canvas: CanvasItem, pose: String, ground: Transform2D, carries: String
 
 ## Hetzelfde voor een beeld van een beweging, zie FightStyle.frame()
 func draw_style(canvas: CanvasItem, nr: int, ground: Transform2D, carries: String, wounds: int) -> void:
-	_draw_frame(canvas, _style_frames[nr], _style_texture(FightStyle.part_of(nr)), _style_zoom, ground, carries, wounds)
+	var texture := _style_texture(FightStyle.part_of(nr))
+	if texture == null:
+		draw(canvas, "idle", ground, carries, wounds)
+		return
+	_draw_frame(canvas, _style_frames[nr], texture, _style_zoom, ground, carries, wounds)
 
 ## De schaduw op de grond die bij deze houding hoort
 func draw_shadow(canvas: CanvasItem, pose: String, ground: Transform2D, alpha := 1.0) -> void:
 	_draw_shadow(canvas, _pose_frame(pose), _texture, 1.0, ground, alpha)
 
 func draw_style_shadow(canvas: CanvasItem, nr: int, ground: Transform2D, alpha := 1.0) -> void:
-	_draw_shadow(canvas, _style_frames[nr], _style_texture(FightStyle.part_of(nr)), _style_zoom, ground, alpha)
+	var texture := _style_texture(FightStyle.part_of(nr))
+	if texture == null:
+		draw_shadow(canvas, "idle", ground, alpha)
+		return
+	_draw_shadow(canvas, _style_frames[nr], texture, _style_zoom, ground, alpha)
 
 func _pose_frame(pose: String) -> Array:
 	return _frames.get(pose, _frames.idle)

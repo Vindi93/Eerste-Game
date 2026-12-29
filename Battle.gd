@@ -136,6 +136,14 @@ var _dropped := 0             # zoveel voorwerpen lagen er al op de grond
 
 var unit_scene: PackedScene = load("res://Unit.tscn")   # preload gaat mis, Unit verwijst ook naar Battle
 
+## Wat er opgehaald moet worden om naar dit gevecht te kijken, zie Packs. members is bende -> personages
+static func packs_for(members: Dictionary, place: String) -> Array:
+	var packs := GangArena.packs_of(GangArena.fitting(place))
+	for gang: Gang in members:
+		for member: GangMember in members[gang]:
+			packs.append_array(GrittyLook.packs_of(member, gang.type))
+	return packs
+
 func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], defenders: Array[GangMember], cover := 0.0, place := "",
 		patients: Array[GangMember] = []) -> void:
 	_cover = cover
@@ -155,6 +163,8 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	visible = not skipped
 	screen = get_viewport_rect().size
 	place = GangArena.fitting(place)
+	if not skipped and not GangArena.packs_of(place).all(Packs.is_ready):
+		place = GangArena.building_of(place)   # geen internet
 	if GangArena.has(place):
 		screen = GangArena.SCREEN
 		_layout_damage = GangArena.damage(place, defenders.size())
