@@ -36,6 +36,16 @@ const ARENAS := {
 		"miami": "Beauty clinic",
 		"cartels": "Farmacia",
 	}},
+	Building.GYM: {"folder": "gyms", "names": {
+		"irish": "The Forge",
+		"bikers": "Scrap gym",
+		"skinheads": "Strongman gym",
+		"mafia": "Palestra",
+		"hooligans": "Bare Knuckle",
+		"yakuza": "Sumo hall",
+		"miami": "Gold Pump",
+		"cartels": "El Toro",
+	}},
 }
 const PICTURES := "res://gritty/%s/%s/%s"
 const SCREEN := Vector2(2275, 1280)
