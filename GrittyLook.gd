@@ -37,6 +37,9 @@ const FRONT := 16
 const MIRRORED := 17
 const SHADOW := 18
 
+# Wat er bij de beelden van Taunt in de naam staat als iemand zo breed is als een sumoworstelaar
+const WIDE := "b"
+
 static var _atlases := {}    # gang -> inhoud van het json-bestand
 static var _props := {}      # voorwerp -> plek in het plaatje
 static var _prop_texture: Texture2D
@@ -54,6 +57,9 @@ var _style_data: JSON = null   # vasthouden, dan laadt de volgende met dit licha
 var _style_textures := {}      # vechtstijl of BASIS -> plaatje
 var _style_frames := []
 var _style_zoom := 1.0
+# Voor wie kan winnen, zie Taunt:
+var _taunt_data: JSON = null
+var _taunt_texture: Texture2D
 
 static func create(member: GangMember, gang_type: String) -> GrittyLook:
 	var type := gang_type
@@ -80,6 +86,20 @@ func prepare_fight(style: String) -> void:
 	_style_zoom = _style_data.data.scale
 	_style_texture(BASIS)
 	_style_texture(style)
+	prepare_taunts()   # nu al, anders hapert het beeld bij het winnen
+
+func gang_type() -> String:
+	return _type
+
+## Laadt de uitdagende bewegingen. De politie heeft die niet.
+func prepare_taunts() -> void:
+	if _taunt_data != null or _type == Police.TYPE:
+		return
+	_taunt_data = load(STYLES + "%s/%d_taunt.json" % [_type, _number])
+	_taunt_texture = load(STYLES + "%s/%d_taunt.webp" % [_type, _number])
+
+func can_taunt() -> bool:
+	return _taunt_data != null
 
 func can_fight() -> bool:
 	return not _style_frames.is_empty()
@@ -132,6 +152,18 @@ func draw(canvas: CanvasItem, pose: String, ground: Transform2D, carries: String
 ## Hetzelfde voor een beeld van een beweging, zie FightStyle.frame()
 func draw_style(canvas: CanvasItem, nr: int, ground: Transform2D, carries: String, wounds: int) -> void:
 	_draw_frame(canvas, _style_frames[nr], _style_texture(FightStyle.part_of(nr)), _style_zoom, ground, carries, wounds)
+
+## Hetzelfde voor een beeld van een uitdagende beweging, zie Taunt.frame()
+func draw_taunt(canvas: CanvasItem, nr: int, wide: bool, ground: Transform2D, carries: String, wounds: int) -> void:
+	_draw_frame(canvas, _taunt_frame(nr, wide), _taunt_texture, _taunt_data.data.scale, ground, carries, wounds)
+
+func draw_taunt_shadow(canvas: CanvasItem, nr: int, wide: bool, ground: Transform2D, alpha := 1.0) -> void:
+	_draw_shadow(canvas, _taunt_frame(nr, wide), _taunt_texture, _taunt_data.data.scale, ground, alpha)
+
+## Alleen lichamen waar sumo bij hoort, zijn ook breed getekend
+func _taunt_frame(nr: int, wide: bool) -> Array:
+	var frames: Dictionary = _taunt_data.data.frames
+	return frames.get(WIDE + str(nr), frames[str(nr)]) if wide else frames[str(nr)]
 
 ## De schaduw op de grond die bij deze houding hoort
 func draw_shadow(canvas: CanvasItem, pose: String, ground: Transform2D, alpha := 1.0) -> void:

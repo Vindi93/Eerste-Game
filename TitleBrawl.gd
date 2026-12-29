@@ -111,7 +111,7 @@ func _fight(duel: Duel, delta: float) -> void:
 	if duel.fallen >= 0:
 		var down := duel.sides[duel.fallen].figure
 		down.create_tween().tween_property(down, "modulate:a", 0.0, 0.5).finished.connect(down.queue_free)
-		duel.sides[1 - duel.fallen].figure.cheer(false)
+		duel.sides[1 - duel.fallen].figure.taunt(false)
 		_enter(duel, duel.fallen)
 		duel.fallen = -1
 		return
@@ -131,7 +131,7 @@ func _fight(duel: Duel, delta: float) -> void:
 		return
 	target.figure.fall()
 	_stain(spot + Vector2(away * 55, 5), 24)
-	duel.sides[attacker].figure.cheer()
+	duel.sides[attacker].figure.taunt()
 	duel.fallen = 1 - attacker
 	duel.wait = randf_range(1.7, 2.8)
 
