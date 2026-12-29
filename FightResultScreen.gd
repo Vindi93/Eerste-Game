@@ -4,21 +4,26 @@ extends ListScreen
 ## De uitslag van een eigen gevecht: wie won, hoe elke bende het deed en wie de meesten uitschakelde.
 
 const GRAY := MenuTheme.DIM
-const TOP := 3                 # zoveel vechters staan er in de lijst
+const TOP := 6                 # zoveel vechters staan er in de lijst
 const SMALL_FACE := Vector2(54, 67)
 
 func _init(sides: Array[FightSide], winner: FightSide, deadly: bool, screen: Vector2, on_close: Callable, on_again: Callable) -> void:
 	super("Result", Figure.GOLD, screen, on_close)
+	split([1.2, 1])
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var picture := make_winner( winner, "%s win" % winner.gang.gang_name,
+		"%d of %d still standing" % [winner.standing.size(), winner.members.size()], 600)
+	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.add_child(picture)
+	use_column(1)
 	add_actions([["Change fight", _go_back, false], ["Rematch", on_again, true]])
-	list.add_child(make_winner(winner, "%s win" % winner.gang.gang_name,
-		"%d of %d still standing" % [winner.standing.size(), winner.members.size()], clampf(screen.y - 800, 380, 520)))
 	var order := sides.duplicate()
 	order.sort_custom(func(a, b): return _score(a, winner) > _score(b, winner))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	list.add_child(row)
+	add_section("Gangs")
+	start_grid(2)
 	for side: FightSide in order:
-		row.add_child(_make_side(side, deadly))
+		put(_make_side(side, deadly))
+	_grid = null
 	_add_top(sides, deadly)
 
 static func _score(side: FightSide, winner: FightSide) -> int:
@@ -31,7 +36,7 @@ static func make_winner(side: FightSide, title: String, text: String, height: fl
 		if m.is_don and m.character != "":
 			don = m.character
 	var tile := GangTile.new(side.gang.type, don, side.gang.color, height)
-	tile.add_title(title, 60 if title.length() < 16 else 40, MenuTheme.GOLD)
+	tile.add_title(title, 72 if title.length() < 18 else 50, MenuTheme.GOLD)
 	tile.add_line(text, 22)
 	return tile
 

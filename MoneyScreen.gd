@@ -1,13 +1,18 @@
 class_name MoneyScreen
 extends ListScreen
 
-## Scherm waar de speler geld uitgeeft: rekruteren, wapens en gebouwen verbeteren.
+## Scherm waar de speler geld uitgeeft. Links rekruteren, wapens en wat elk gebouw oplevert, rechts de
+## thuisbasis en de andere gebouwen om te verbeteren.
 
 const HOME_PICTURE := 260.0   # zo breed is de tekening van een thuisbasis
-const PART_HEIGHT := 150.0    # en zo hoog die van een onderdeel
+const PART_HEIGHT := 130.0    # en zo hoog die van een onderdeel
 const GRAY := MenuTheme.DIM
 const GREEN := MenuTheme.GREEN
 const GOLD := MenuTheme.GOLD
+
+const SIGN := 64.0            # het teken van een gebouw
+const SIDE := 580
+enum Column { SIDE, BUILDINGS }
 
 var income := 0   # wat de speler per beurt krijgt, om te laten zien hoelang sparen duurt
 
@@ -17,7 +22,7 @@ func add_recruiting(place: String, money: int, prices: Dictionary, talker: GangM
 	var panel := make_panel(MenuTheme.GOLD)
 	list.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 	var top := HBoxContainer.new()
 	box.add_child(top)
@@ -38,57 +43,77 @@ func add_recruiting(place: String, money: int, prices: Dictionary, talker: GangM
 	for amount in prices:
 		row.add_child(make_button("%d troop%s · $%d" % [amount, "" if amount == 1 else "s", prices[amount]], on_recruit.bind(amount), money >= prices[amount], amount == 1))
 
-## De wapens die je kunt kopen, met wat ze nu kosten. Een tik erop opent de inventory.
+## De wapens die je kunt kopen, met wat ze nu kosten. Een klik erop opent de inventory.
 func add_weapons(prices: Dictionary, unarmed: int, on_open: Callable) -> void:
 	add_section("Weapons", "Everyone is armed" if unarmed == 0 else "%d unarmed" % unarmed)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	list.add_child(row)
+	start_grid(4)
 	for type in prices:
-		var panel := make_panel()
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.get_theme_stylebox("panel").set_content_margin_all(6)
-		row.add_child(panel)
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", -4)
-		panel.add_child(box)
-		var picture := Control.new()
-		picture.custom_minimum_size = Vector2(100, 74)
-		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		picture.draw.connect(func(): Roster.draw_weapon(picture, type, Rect2(Vector2(6, 6), picture.size - Vector2(12, 12))))
-		box.add_child(picture)
-		for label: Label in [make_label(Weapon.short_title(type), 19), make_heading("$%d" % prices[type], GOLD, 24)]:
-			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			box.add_child(label)
-		panel.add_child(make_cover(on_open))
+		put(Roster.make_weapon_card(type, "$%d" % prices[type], on_open))
+	_grid = null
+	list.add_child(make_button("Open inventory", on_open))
+
+## Wat elk gebouw per beurt oplevert, elk als [naam, bedrag]
+func add_income(entries: Array) -> void:
+	add_section("Income per turn", "%s$%d" % ["-" if income < 0 else "+", absi(income)])
+	var panel := make_panel(GREEN)
+	list.add_child(panel)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	if entries.is_empty():
+		box.add_child(make_text("Nothing brings in money yet.", 20, GRAY))
+	for entry in entries:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		box.add_child(row)
+		var label := make_text(entry[0], 20)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		var amount: int = entry[1]
+		row.add_child(make_label("-$%d" % -amount if amount < 0 else "+$%d" % amount if amount > 0 else "$0", 20,
+			MenuTheme.ORANGE if amount < 0 else GREEN if amount > 0 else GRAY))
 
 func add_building(node: MapNode, note: String, gang: Gang, on_upgrade: Callable) -> void:
-	var box := add_box(node.heading(), node.building, gang.color)
-	box.add_child(make_text(Building.description(node.building, node.level, gang), 20, GRAY))
+	var panel := make_panel(gang.color)
+	put(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	box.add_child(top)
+	top.add_child(_make_sign(node.building, gang.color, Vector2.ONE * SIGN))
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", -2)
+	titles.add_child(make_heading(Building.title(node.building), GOLD, 25))
+	titles.add_child(make_label("Level %d of %d" % [node.level, Building.MAX_LEVEL], 18))
+	top.add_child(titles)
+	box.add_child(make_text(Building.description(node.building, node.level, gang), 18, GRAY))
 	if note != "":
-		box.add_child(make_text(note, 20, GOLD))
+		box.add_child(make_text(note, 18, GOLD))
 	if node.level >= Building.MAX_LEVEL:
-		box.add_child(make_text("This is the highest level.", 20, GREEN))
+		box.add_child(_push_down(make_text("This is the highest level.", 18, GREEN)))
 		return
-	var cost := Building.upgrade_cost(node.building, node.level, gang)
-	box.add_child(make_text("Level %d: %s" % [node.level + 1, Building.description(node.building, node.level + 1, gang)], 20, GREEN))
-	box.add_child(_make_buy("Upgrade · ", cost, gang.money, on_upgrade.bind(node)))
+	box.add_child(_push_down(make_text("Level %d: %s" % [node.level + 1, Building.description(node.building, node.level + 1, gang)], 18, GREEN)))
+	box.add_child(_small(_make_buy("Upgrade · ", Building.upgrade_cost(node.building, node.level, gang), gang.money, on_upgrade.bind(node))))
 
-## Een thuisbasis, met wat er nog aan gebouwd kan worden. with_picture laat ook de hele basis zien.
-func add_home(node: MapNode, note: String, gang: Gang, rules: HomeRules, on_build: Callable, on_tear_down: Callable, with_picture := false) -> void:
-	if with_picture:
-		_add_home_box(node, note, rules.description(node, gang), gang.color)
-		add_section("Build")
-	else:
-		add_section(node.heading(), "$%d per turn" % rules.income(node, gang))
-		if note != "":
-			list.add_child(make_text(note, 20, GRAY))
+## Laat dit de rest van het kaartje vullen, zodat de knoppen van alle kaartjes naast elkaar staan
+static func _push_down(label: Label) -> Label:
+	label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return label
+
+static func _small(button: Button) -> Button:
+	button.custom_minimum_size.y = 56
+	button.add_theme_font_size_override("font_size", 22)
+	return button
+
+## Een thuisbasis met al haar onderdelen: wat er al staat en wat er nog gebouwd kan worden
+func add_home(node: MapNode, note: String, gang: Gang, rules: HomeRules, on_build: Callable, on_tear_down: Callable) -> void:
 	var missing := HomeBase.missing(node)
-	if missing.is_empty():
-		list.add_child(make_text("Everything has been built.", 20, GREEN))
-	else:
-		list.add_child(make_text(HomeBase.GROWTH[node.design().growth()], 20, GRAY))
-	var grid := _add_grid()
+	var parts := HomeBase.built(node) + missing
+	add_section(node.heading(), "$%d per turn  ·  %d of %d parts built" % [rules.income(node, gang), parts.size() - missing.size(), parts.size()])
+	var growth: String = "Everything has been built." if missing.is_empty() else HomeBase.GROWTH[node.design().growth()]
+	list.add_child(make_text(("%s %s" % [note, growth]).strip_edges(), 20, GRAY))
+	start_grid(4)
 	for part in missing:
 		var cost := rules.price(node, part, gang)
 		var reason := rules.why_not(node, part, gang)
@@ -101,44 +126,33 @@ func add_home(node: MapNode, note: String, gang: Gang, rules: HomeRules, on_buil
 		if reason != "":
 			button.text = "$%d" % cost
 			button.disabled = true
-		_add_part(grid, node, part, text, reason, gang.color, button)
-	if rules.can_tear_down(node):
-		var built := HomeBase.built(node)
-		if built.is_empty():
-			return
-		add_section("Built so far")
-		grid = _add_grid()
-		for part in built:
-			_add_part(grid, node, part, HomeBase.describe(part, gang), "", gang.color,
-				make_button("Tear down · +$%d" % rules.scrap_value(part, gang), on_tear_down.bind(node, part)))
+		_add_part(node, part, text, reason, gang.color, button)
+	for part in HomeBase.built(node):
+		_add_part(node, part, HomeBase.describe(part, gang), "", GREEN,
+			make_button("Tear down · +$%d" % rules.scrap_value(part, gang), on_tear_down.bind(node, part)) if rules.can_tear_down(node) else _make_built())
 
-func _add_grid() -> GridContainer:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	list.add_child(grid)
-	return grid
+static func _make_built() -> Label:
+	var label := make_heading("Built", GREEN, 24)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.custom_minimum_size.y = 56
+	return label
 
 ## Een kaartje met één onderdeel van een thuisbasis. reason is waarom het nog niet kan, of "".
-func _add_part(grid: GridContainer, node: MapNode, part: Dictionary, text: String, reason: String, color_of_owner: Color, button: Button = null) -> void:
-	var panel := make_panel(color_of_owner)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_child(panel)
+## below komt onderaan, zoals een knop om het te kopen.
+func _add_part(node: MapNode, part: Dictionary, text: String, reason: String, stripe: Color, below: Control = null) -> void:
+	var panel := make_panel(stripe)
+	put(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
 	box.add_child(_make_part_picture(node.home.type if node.home else "", part.id))
 	box.add_child(make_text(part.name, 22))
-	var about := make_text(text, 18, GRAY)
-	about.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(about)
+	box.add_child(_push_down(make_text(text, 18, GRAY)))
 	if reason != "":
 		box.add_child(make_text(reason, 18, GOLD))
-	if button:
-		button.custom_minimum_size.y = 56
-		button.add_theme_font_size_override("font_size", 23)
-		box.add_child(button)
+	if below:
+		box.add_child(_small(below) if below is Button else below)
 
 ## Een onderdeel van dichtbij, op de grond van de basis waar het bij hoort
 static func _make_part_picture(gang_type: String, id: String) -> Control:

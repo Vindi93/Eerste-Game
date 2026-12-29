@@ -33,7 +33,7 @@ func _show(screen: Control) -> void:
 func _size() -> Vector2:
 	return get_viewport_rect().size
 
-func _show_setup(scrolled := 0) -> void:
+func _show_setup(places := []) -> void:
 	Sound.music("menu")
 	var screen := FightSetupScreen.new(setup, _size(), closed.emit)
 	screen.start_pressed.connect(func():
@@ -42,12 +42,12 @@ func _show_setup(scrolled := 0) -> void:
 		else:
 			_play_fight(setup.recruit(), setup.pick_place()))
 	screen.simulate_pressed.connect(_simulate)
-	screen.crew_pressed.connect(func(crew): _show_crew(crew, screen.scroll.scroll_vertical))
+	screen.crew_pressed.connect(func(crew): _show_crew(crew, screen.scrolled()))
 	_show(screen)
-	screen.scroll_to(scrolled)
+	screen.scroll_to(places)
 
-func _show_crew(crew: FightCrew, scrolled: int) -> void:
-	_show(CrewScreen.new(crew, _size(), _show_setup.bind(scrolled), func():
+func _show_crew(crew: FightCrew, places: Array) -> void:
+	_show(CrewScreen.new(crew, _size(), _show_setup.bind(places), func():
 		for other in setup.crews:
 			if other != crew:
 				other.copy_from(crew)))

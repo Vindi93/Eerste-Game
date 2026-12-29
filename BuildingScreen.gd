@@ -6,6 +6,11 @@ extends MoneyScreen
 ## De functies met view laten alleen zien wat er is.
 
 const PICTURE := Vector2(220, 260)
+enum Side { INFO, PARTS }
+
+## Links het gebouw zelf, rechts de onderdelen of wat er kan komen
+func use_sides() -> void:
+	split([700, 1])
 
 ## Van wie het is en wie er staat, in de kleur van die bende
 func add_owner(text: String, gang: Gang) -> void:
@@ -14,30 +19,27 @@ func add_owner(text: String, gang: Gang) -> void:
 	list.add_child(label)
 
 func view_home(node: MapNode, note: String, gang: Gang, rules: HomeRules) -> void:
-	_add_home_box(node, note, rules.description(node, gang), gang.color)
-	add_built_parts(node, gang)
-	var others := node.design().parts().filter(func(p): return p.id not in node.parts)
-	if others.is_empty():
-		add_section("Everything has been built")
-	else:
-		_add_parts("Not built yet", others, node, gang)
-
-## Wat er al aan een thuisbasis is gebouwd en wat dat doet
-func add_built_parts(node: MapNode, gang: Gang) -> void:
+	add_picture(node, note, gang, rules)
+	use_column(Side.PARTS)
 	var built := HomeBase.built(node)
-	if built.is_empty():
-		add_section("Built so far", "Nothing yet")
-	else:
-		_add_parts("Built so far", built, node, gang)
+	var others := node.design().parts().filter(func(p): return p.id not in node.parts)
+	if not built.is_empty():
+		_add_parts("Built so far", built, node, gang, true)
+	if not others.is_empty():
+		_add_parts("Not built yet", others, node, gang, false)
 
-func _add_parts(title: String, parts: Array[Dictionary], node: MapNode, gang: Gang) -> void:
+## Hoe een thuisbasis eruitziet en wat ze oplevert
+func add_picture(node: MapNode, note: String, gang: Gang, rules: HomeRules) -> void:
+	_add_home_box(node, note, rules.description(node, gang), gang.color)
+
+func _add_parts(title: String, parts: Array[Dictionary], node: MapNode, gang: Gang, is_built: bool) -> void:
 	add_section(title)
-	var grid := _add_grid()
+	start_grid(4)
 	for part in parts:
-		_add_part(grid, node, part, HomeBase.describe(part, gang), "", gang.color)
+		_add_part(node, part, HomeBase.describe(part, gang), "", GREEN if is_built else gang.color, _make_built() if is_built else null)
 
 func view_building(node: MapNode, note: String, gang: Gang) -> void:
-	var box := add_box(node.heading(), node.building, gang.color if node.owner else InfoCard.NOBODY)
+	var box := add_box(node.heading(), node.building, gang.color if node.owner else PlacePanel.NOBODY)
 	box.add_child(make_text(Building.description(node.building, node.level, gang), 20, GRAY))
 	if note != "":
 		box.add_child(make_text(note, 20, GOLD))
@@ -55,11 +57,13 @@ func view_building(node: MapNode, note: String, gang: Gang) -> void:
 		box.add_child(make_text("This is the highest level.", 20, GREEN))
 
 func view_plot(node: MapNode, note: String, gang: Gang) -> void:
-	var box := add_box(node.title(), node.building, gang.color if node.owner else InfoCard.NOBODY)
+	var box := add_box(node.title(), node.building, gang.color if node.owner else PlacePanel.NOBODY)
 	box.add_child(make_text(Building.description(node.building, 1), 20, GRAY))
 	if note != "":
 		box.add_child(make_text(note.strip_edges(), 20, GOLD))
-	list.add_child(make_text("If you take this plot, you can build:", 24, GRAY))
+	use_column(Side.PARTS)
+	add_section("If you take this plot, you can build")
+	start_grid(2)
 
 ## Een gebouw dat hier kan komen als de speler de plot verovert. problem is waarom dat niet kan, of "".
 func view_option(type: String, cost: int, problem: String, gang: Gang) -> void:

@@ -54,7 +54,7 @@ func _add_intro() -> void:
 
 ## Bouwt de lijst op. Met new_team worden de vechters opnieuw voorgesteld.
 func _fill(new_team: bool) -> void:
-	var scroll_value := scroll.scroll_vertical
+	var scroll_value := scrolled()
 	for child in list.get_children():
 		list.remove_child(child)
 		child.queue_free()
@@ -193,7 +193,7 @@ func _update_team() -> void:
 	if _rows.size() < deal.size:
 		_count.text = "You have only %d fit for this fight, so you can only refuse." % _rows.size()
 	elif deal.size > 1:
-		_count.text += " Tap someone to take them out or put them in."
+		_count.text += " Click someone to take them out or put them in."
 	if ready and not _is_challenged():
 		deal.teams[player] = picked
 		var most := club.most_at_risk(deal.opponent, deal.deadly)

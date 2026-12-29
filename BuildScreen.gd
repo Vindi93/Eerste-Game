@@ -7,6 +7,11 @@ const PICTURE := Vector2(132, 150)
 const GROUND := 100.0              # zo breed is de grond van het gebouw op het plaatje
 const GRAY := MenuTheme.DIM
 
+func _init(title: String, title_color: Color, screen: Vector2, on_close: Callable) -> void:
+	super(title, title_color, screen, on_close)
+	split([1])
+	start_grid(2)
+
 ## Een gebouw om uit te kiezen. problem is waarom het hier niet kan, of "". owned is hoeveel de bende
 ## er al heeft. on_build krijgt het gekozen ontwerp mee.
 func add_option(type: String, gang: Gang, cost: int, problem: String, owned: int, on_build: Callable) -> void:
@@ -20,6 +25,7 @@ func add_option(type: String, gang: Gang, cost: int, problem: String, owned: int
 	var count := BuildingArt.looks(gang.type, type)
 	var looks := ButtonGroup.new()
 	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	for look in range(count):
