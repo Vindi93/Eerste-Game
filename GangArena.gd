@@ -26,16 +26,6 @@ const ARENAS := {
 		"miami": "Tiki bar",
 		"cartels": "Cantina",
 	}},
-	Building.GYM: {"folder": "gyms", "names": {
-		"irish": "The Forge",
-		"bikers": "Scrap gym",
-		"skinheads": "Strongman gym",
-		"mafia": "Palestra",
-		"hooligans": "Bare Knuckle",
-		"yakuza": "Sumo hall",
-		"miami": "Gold Pump",
-		"cartels": "El Toro",
-	}},
 	Building.HOSPITAL: {"folder": "hospitals", "names": {
 		"irish": "St. Brigid's",
 		"bikers": "Body shop",
@@ -55,6 +45,16 @@ const ARENAS := {
 		"yakuza": "24H Konbini",
 		"miami": "Ocean Mall",
 		"cartels": "Mercado",
+	}},
+	Building.GYM: {"folder": "gyms", "names": {
+		"irish": "The Forge",
+		"bikers": "Scrap gym",
+		"skinheads": "Strongman gym",
+		"mafia": "Palestra",
+		"hooligans": "Bare Knuckle",
+		"yakuza": "Sumo hall",
+		"miami": "Gold Pump",
+		"cartels": "El Toro",
 	}},
 	Building.YOUTH_CENTER: {"folder": "youth_centers", "names": {
 		"irish": "Music school",
