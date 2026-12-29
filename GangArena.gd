@@ -36,6 +36,16 @@ const ARENAS := {
 		"miami": "Beauty clinic",
 		"cartels": "Farmacia",
 	}},
+	Building.SHOP: {"folder": "shops", "names": {
+		"irish": "Caps & Coats",
+		"bikers": "Spare parts",
+		"skinheads": "Boots & Braces",
+		"mafia": "Alimentari",
+		"hooligans": "Casuals",
+		"yakuza": "24H Konbini",
+		"miami": "Ocean Mall",
+		"cartels": "Mercado",
+	}},
 	Building.YOUTH_CENTER: {"folder": "youth_centers", "names": {
 		"irish": "Music school",
 		"bikers": "Mini MX",
