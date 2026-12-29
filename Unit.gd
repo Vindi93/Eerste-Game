@@ -48,6 +48,9 @@ const RAGE_DAMAGE := [0.15, 0.25, 0.35]     # zoveel harder slaan, per trap
 const RAGE_SPEED := [0.1, 0.2, 0.3]         # zoveel sneller slaan en lopen, per trap
 const RAGE_TIME := 6.0
 const RAGE_SHOWN := 1.0       # zo lang zijn de vlammen te zien, de rage of wraak zelf duurt langer
+const HEAD_HIT := 59.0          # zo hoog boven de voeten komt een klap op het hoofd aan
+const HIT_HEIGHTS := {"mid": 40.0, "low": 17.0}   # en een klap ergens anders, zie FightStyle.move()
+const LAND_TIME := 0.38         # zo lang na de klap raakt wie valt de grond
 const HEAD_HEIGHT := 70.0     # van de voeten tot net boven het hoofd
 const LAST_STAND_HEALTH := 0.25             # onder dit deel van zijn gezondheid is iemand in levensgevaar
 const LAST_STAND_CHANCE := 0.3              # hoogstens één keer per gevecht
@@ -173,6 +176,8 @@ func setup(m: GangMember, g: Gang, in_battle: Battle) -> void:
 	figure.frame_time = battle.figure_frame_time()
 	figure.guard = true
 	figure.look_towards(battle.screen.x / 2 - position.x)
+	if battle.shadows:
+		battle.shadows.add(figure)
 	_size_figure()
 	body.add_child(_flame)
 	body.move_child(_flame, 0)   # achter het figuurtje
@@ -270,6 +275,8 @@ func follow_ground(delta: float) -> void:
 		return
 	height = move_toward(height, ground, CLIMB_SPEED * scale.y * delta)
 	body.position.y = -height / scale.y
+	if battle.shadows:
+		figure.own_shadow = height != 0   # op een heuvel zou de schaduw achter de heuvel vallen
 
 # ---------- Begin in een gebouw ----------
 
@@ -1113,7 +1120,10 @@ func _fall_down() -> void:
 		return   # wordt samen met het gevecht opgeruimd
 	battle.blood.pool(shown_feet() + figure.fallen_middle() * scale)
 	var tween := create_tween()
-	tween.tween_interval(1.4)
+	if battle.effects:
+		tween.tween_interval(LAND_TIME)
+		tween.tween_callback(func(): battle.effects.land(shown_feet() + figure.fallen_middle() * scale, scale.x))
+	tween.tween_interval(1.4 - LAND_TIME if battle.effects else 1.4)
 	tween.tween_property(self, "modulate:a", 0.0, 0.4)
 	tween.tween_callback(queue_free)
 
@@ -1157,6 +1167,9 @@ func show_stumble() -> void:
 ## Er kwam een klap aan, dit is wat er over is. zone is waar hij raakte, als het van een vechtstijl was.
 func show_health(health: int, zone := "") -> void:
 	battle.note(BattleRecording.Event.HEALTH, [number, health, zone])
+	if battle.effects and health < member.health:
+		var place := shown_feet() + Vector2(figure.facing * 7, -HIT_HEIGHTS.get(zone, HEAD_HIT)) * scale * figure.scale
+		battle.effects.hit(place, -figure.facing, member.health - health, gang.color.lightened(0.25), scale.x * figure.scale.x)
 	member.health = health
 	_update_hp()
 	if is_alive:

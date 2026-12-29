@@ -59,6 +59,7 @@ const SPEED_BUTTON := Vector2(68, 64)
 const MAX_STEP := 0.02
 const MAX_STEPS := 12          # per beeld. Haalt een telefoon dat niet, dan gaat het gevecht trager
 
+const GRITTY_GROW := 1.3        # in die stijl is alles in een gewoon gebouw of buiten groter, dan zie je de tekeningen beter
 const SKIP_BUDGET := 12         # zoveel milliseconden per beeld rekent een overgeslagen gevecht
 
 const HEAT_TIME := 0.5         # zo vaak luistert de muziek naar het gevecht
@@ -99,6 +100,8 @@ var props: Array[Prop] = []   # voorwerpen die nog op de grond liggen
 var blood: Blood
 var room: Room = null         # het gebouw met de meubels of een plek buiten (Outside), null in de kooi
 var debris: Debris
+var shadows: FightShadows = null   # alleen in de stijl Style.GRITTY
+var effects: HitEffects = null   # flitsen en stof, alleen in de stijl Style.GRITTY als er iemand kijkt
 var _outside := 0             # hoeveel aanvallers nog naar binnen moeten
 var cage: Cage = null         # alleen in de fight club
 var knockout := 0.0           # bij dit deel van zijn gezondheid ligt iemand eruit, 0 = tot de dood
@@ -156,7 +159,10 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 		_add_cage()
 		_unit_scale = _cage_scale(attackers.size())
 	else:
-		_unit_scale = minf(_unit_scale, GangArena.FURNITURE_SCALE if GangArena.has(place) else MAX_ROOM_SCALE)
+		if GangArena.has(place):
+			_unit_scale = minf(_unit_scale, GangArena.FURNITURE_SCALE)
+		else:
+			_unit_scale = minf(_unit_scale, MAX_ROOM_SCALE) * (GRITTY_GROW if Style.is_gritty() else 1.0)
 	_add_floor_layers()
 	if in_cage:
 		alarm = true
@@ -246,6 +252,13 @@ func _build_arena(place: String) -> void:
 	var front := screen.y if place in Outside.PLACES or place == Building.FIGHT_CLUB else screen.y - STREET_HEIGHT
 	_ground = BattleGround.new(screen, TOP - 70, front, place)
 	add_child(_ground)
+	if Style.is_gritty():
+		shadows = FightShadows.new()
+		add_child(shadows)
+		if not skipped:
+			effects = HitEffects.new()
+			effects.z_index = 2
+			add_child(effects)
 	if GangArena.has(place) and not skipped:
 		for layer in GangArena.light(place):
 			add_child(layer)
@@ -481,6 +494,8 @@ func damage_factor(gang: Gang) -> float:
 ## In grote gevechten bewegen de figuurtjes in minder tekeningen per seconde (24 tot 12),
 ## zodat het op een telefoon soepel blijft lopen
 func figure_frame_time() -> float:
+	if Style.is_gritty():
+		return 1.0 / 240   # een plaatje tekenen kost weinig, dus gewoon elk beeld
 	var count := clampf(_attackers.size() + _defenders.size(), 10, 30)
 	return 1.0 / remap(count, 10, 30, 24, 12)
 

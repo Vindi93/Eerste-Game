@@ -229,7 +229,7 @@ func _fill() -> void:
 	_add_point(box, "Get promoted, or be seen at a nightclub you own.")
 
 	box = _add_section("Fighting styles")
-	_add_text(box, "Everyone has a fighting style of their own. You see it next to their level, and in every fight. All styles are equally strong. With a weapon in their hands they mostly use that, with a kick, elbow or headbutt in between.")
+	_add_text(box, "Everyone has a fighting style of their own. You see it next to their level, and in every fight. All styles are equally strong. You can turn styles off in the settings. With a weapon in their hands they mostly use that, with a kick, elbow or headbutt in between.")
 	for style in FightStyle.INFO:
 		_add_row(box, _make_fighter(style), "%s: %s" % [FightStyle.title(style), FightStyle.description(style)])
 	_add_text(box, "Every gang has a favorite style, which most of its people use:")
