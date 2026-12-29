@@ -10,6 +10,9 @@ const ESCAPED_HEALTH := 0.2      # wie door de tunnel ontsnapt, heeft nog zo'n d
 const POACHED_HEALTH := 0.3      # en wie door een andere bende wordt aangenomen zo'n deel
 const RESALE := 0.5              # zoveel van de prijs leveren wapens op die niemand nodig heeft
 const AI_EXPECTED := 3            # met zoveel groepen of gebouwen rekent de computer minstens
+const NEIGHBOR_PART := 0.5         # zoveel van de troepen op een eigen blok ernaast komt helpen verdedigen...
+const MAX_NEIGHBORS := 6          # ...met samen hoogstens zoveel...
+const NEIGHBOR_HEALTH := 0.5      # ...en wie zwaarder gewond is, blijft staan
 const GUARD_WEAPON := "bat"
 
 var map: MapController
@@ -375,14 +378,29 @@ func cover_at(node: MapNode) -> float:
 	cover += minf(HomeBase.CROWD_COVER_MAX, HomeBase.total(node, "crowd_cover") * (node.troop_count / HomeBase.CROWD_STEP))
 	return minf(HomeBase.MAX_COVER, cover)
 
-## Leden op de blokken rond een thuisbasis die komen helpen als ze wordt aangevallen
+## Leden op de eigen blokken ernaast die komen helpen als deze plek wordt aangevallen. Een thuisbasis met
+## een alarm krijgt ze allemaal, elke andere plek de helft. De Don blijft waar hij is.
 func helpers_of(node: MapNode) -> Array[GangMember]:
 	var helpers: Array[GangMember] = []
-	if node.is_home and HomeBase.total(node, "alarm") > 0:
-		for side in map._links[node.position]:
-			if map.nodes[side].owner == node.owner:
-				helpers.append_array(map.nodes[side].troops.filter(func(m): return not m.is_don))
+	if node.owner == null or node.owner.is_rogue:
+		return helpers
+	var has_alarm := node.is_home and HomeBase.total(node, "alarm") > 0
+	for side in map._links[node.position]:
+		var other: MapNode = map.nodes[side]
+		if other.owner != node.owner:
+			continue
+		var able := other.troops.filter(func(m): return not m.is_don and (has_alarm or m.health_ratio() >= NEIGHBOR_HEALTH))
+		if not has_alarm:
+			able.sort_custom(_is_healthier)
+			able = able.slice(0, floori(other.troop_count * NEIGHBOR_PART))
+		helpers.append_array(able)
+	if not has_alarm:
+		helpers.sort_custom(_is_healthier)
+		helpers = helpers.slice(0, MAX_NEIGHBORS)
 	return helpers
+
+func _is_healthier(a: GangMember, b: GangMember) -> bool:
+	return a.health > b.health
 
 ## Iedereen die deze plek verdedigt, zonder de ingehuurde bewakers
 func defenders_of(node: MapNode) -> Array[GangMember]:

@@ -53,7 +53,12 @@ func _draw_gang(entry: Dictionary, is_current: bool) -> void:
 	if entry.rogue:   # rogues verdienen niets
 		_write("Out for revenge", ThemeDB.fallback_font, 80, 18, MenuTheme.ORANGE)
 	else:
-		_write("%s$%d" % ["+" if entry.income >= 0 else "−", absi(entry.income)], ThemeDB.fallback_font, 80, 18, MenuTheme.GREEN if entry.income >= 0 else MenuTheme.ORANGE)
+		var note := ""   # wat voor de hele stad telt, zie CityRules
+		if entry.city_turns > 0:
+			note = "   City %d/%d" % [entry.city_turns, CityRules.WIN_TURNS]
+		elif entry.is_strongest:
+			note = "   Strongest"
+		_write("%s$%d" % ["+" if entry.income >= 0 else "−", absi(entry.income)] + note, ThemeDB.fallback_font, 80, 18, MenuTheme.GREEN if entry.income >= 0 and note == "" else MenuTheme.ORANGE)
 
 ## Schrijft kleiner als het niet past, want een afgekapte naam leest slecht
 func _write(text: String, font: Font, y: float, font_size: int, color: Color) -> void:

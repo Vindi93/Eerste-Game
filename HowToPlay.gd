@@ -25,8 +25,12 @@ func _init(screen: Vector2, on_close: Callable) -> void:
 
 func _fill() -> void:
 	var box := _add_section("Goal")
-	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every other gang to win. If your own gang is defeated, you lose. Rogues do not count, you can win while some are still around.")
+	_add_text(box, "You lead a gang and fight rival gangs for the city. Defeat every other gang to win, or hold most of the city. If your own gang is defeated, you lose. Rogues do not count, you can win while some are still around.")
 	_add_text(box, "A gang is defeated when it has nobody left, or when its Don falls and there is no Capo or Underboss to take over.")
+	_add_text(box, "To hold the city, own at least %d%% of it at the start of %d of your turns in a row, or %d%% in a game that started with %d gangs or more. Drop below that at any moment and the count starts again. Rival gangs can win this way too, so stop them in time. Click the gangs on the left to see how much everyone has." % [
+		roundi(CityRules.WIN_SHARE * 100), CityRules.WIN_TURNS, roundi(CityRules.WIN_SHARE_CROWDED * 100), CityRules.CROWDED])
+	_add_text(box, "Strength is the average share a gang has of all income, businesses and troops. If one gang gets much stronger than the rest, all others go for it first, also if that is you. That starts at %d%% with 3 gangs left, and at %d%% with 8. It does not happen before turn %d, or with only 2 gangs left." % [
+		roundi(CityRules.limit(3) * 100), roundi(CityRules.limit(8) * 100), CityRules.FROM_TURN])
 
 	box = _add_section("The gangs")
 	_add_text(box, "Choose your gang when you start a new game. You also choose how many rivals you face, up to all %d other gangs. The map gets a size that fits the number of gangs, and you can change that size yourself. Who they are is picked at random. Each gang has its own strengths and weaknesses, and they count for rivals too." % (GangType.INFO.size() - 1))
@@ -113,7 +117,7 @@ func _fill() -> void:
 	_add_point(box, "Newly captured territory slows you down: in the turn you capture a tile, troops can only move 1 tile from, through or to it. From your next turn on it counts as your own territory.")
 	_add_text(box, "Next, choose who goes in the panel on the right. Click people to add or remove them, or use the slider to quickly pick the healthiest. Your Don stays behind unless you add them or nobody else can move.")
 	_add_text(box, "In a hurry? Click the destination twice. Everyone who can go moves or attacks right away, without your Don. If you changed who goes, the second click sends the people you picked.")
-	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight.")
+	_add_text(box, "You claim any tile that has no enemy troops on it. It stays yours when you leave, but an empty tile can be taken without a fight, unless some of your troops stand right next to it.")
 
 	box = _add_section("Closing off territory")
 	_add_text(box, "You do not have to take every tile yourself. Close off a part of the map that nobody owns, and all of it becomes yours at once, with its buildings. %s help to close it off." %
@@ -142,6 +146,7 @@ func _fill() -> void:
 	_add_text(box, "Click 2x or 4x at the bottom to speed up the battle, or 0.5x to watch it in slow motion. It does not change who wins, and your choice stays on for the next battle. The speaker next to it turns all sound off or on. To make only the music or the effects softer, open the menu at the top left and click Settings.")
 	_add_text(box, "Click Pause to freeze a fight and Play to go on. This works in every fight, also in a custom fight or a tournament.")
 	_add_text(box, "Only want to watch your own battles? Open the menu at the top left, click Settings and switch on Skip fights of other gangs. The other gangs still fight by the same rules, and you see on the map who won.")
+	_add_text(box, "Half of the troops on your own tiles right next to the attacked one come to help, with at most %d together. Your Don and anyone below %d%% health stay where they are. Afterwards the helpers go home. This also protects empty tiles, so one big group in a narrow spot keeps everything around it safe. Rival gangs get the same help." % [HomeRules.MAX_NEIGHBORS, roundi(HomeRules.NEIGHBOR_HEALTH * 100)])
 	_add_text(box, "What happens afterwards:")
 	_add_point(box, "If the attackers win, the survivors take the tile. They cannot move again this turn.")
 	_add_point(box, "If the defenders win, they keep the tile and all attackers are lost.")

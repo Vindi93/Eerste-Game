@@ -11,6 +11,7 @@ extends Resource
 var stock := {}   # wapen -> hoeveel er klaarliggen, alleen bij de speler, zie Armory
 var is_defeated := false    # doet niet meer mee, zie MapController._gang_is_alive
 var revenge_on: Gang = null   # op wie de rogues van deze gevallen bende uit zijn, zie Rogues
+var city_turns := 0         # zoveel beurten heeft ze de stad al in handen, zie CityRules
 # Afspraken uit de fight club, zie FightClub
 var challenge_wait := 0     # beurten tot deze bende weer iemand mag uitdagen
 var challenged_wait := 0    # beurten tot deze bende weer uitgedaagd mag worden

@@ -114,6 +114,8 @@ var chosen: Array[GangMember] = []   # wie er bij deze zet meegaan
 var fight_club := FightClub.new(self)
 var home_rules := HomeRules.new(self)
 var event_log := EventLog.new(self)
+var city_rules := CityRules.new(self)
+var ai_posts := AiPosts.new(self)
 var rogues := Rogues.new(self)
 var armory := Armory.new(self)
 var game_stats := GameStats.new(self)
@@ -556,6 +558,7 @@ func _to_save_data() -> Dictionary:
 			"base": [g.base_position.x, g.base_position.y],
 			"is_defeated": g.is_defeated,
 			"revenge_on": gangs.find(g.revenge_on),   # -1 = geen rogues
+			"city_turns": g.city_turns,
 			"challenge_wait": g.challenge_wait,
 			"challenged_wait": g.challenged_wait,
 			"truces": g.truces.keys().map(func(other): return [gangs.find(other), g.truces[other]]),
@@ -623,6 +626,7 @@ func _load_game(data: Dictionary) -> void:
 				gang.store(weapon, int(g.stock[weapon]))
 		gang.base_position = Vector2i(int(g.base[0]), int(g.base[1]))
 		gang.is_defeated = g.get("is_defeated", false)
+		gang.city_turns = int(g.get("city_turns", 0))
 		gang.challenge_wait = int(g.get("challenge_wait", 0))
 		gang.challenged_wait = int(g.get("challenged_wait", 0))
 		gangs.append(gang)
@@ -678,6 +682,7 @@ func _load_game(data: Dictionary) -> void:
 		_add_missing_heirs()
 	_add_missing_faces()
 	_mark_parks()
+	city_rules.update_strongest()
 	randomize()
 
 	# De beurt gaat verder waar je was: geen extra herstel of nieuwe troepen
@@ -873,7 +878,7 @@ func _show_gangs() -> void:
 	for gang in gangs:
 		var stats := _stats_of(gang)
 		var place := _node_of(stats.don) if stats.don else null
-		screen.add_standing(gang, stats, place, _go_to.bind(place))
+		screen.add_standing(gang, stats, city_rules, place, _go_to.bind(place))
 	_open_list(screen, "map", true)
 
 ## Sluit de lijst en laat deze plek op de kaart zien, alsof de speler haar heeft aangetikt
@@ -931,6 +936,8 @@ func _stats_of(gang: Gang) -> Dictionary:
 		"wounded": members.filter(func(m): return m.is_wounded).size(),
 		"rogue": gang.is_rogue,
 		"income": _income_of(gang),
+		"city_turns": gang.city_turns,
+		"is_strongest": gang == city_rules.strongest,
 		"blocks": _count_blocks(owned),
 		"buildings": owned.filter(func(n): return n.building != "" and not n.is_plot).size(),
 		"don": null if dons.is_empty() else dons[0],
@@ -1366,6 +1373,7 @@ func _ask_and_move(from: Vector2i, to: Vector2i, spot: Vector2) -> void:
 func _show_attack_ui(from: MapNode, target: MapNode) -> void:
 	var screen := TacticScreen.new(current_gang, from.movable_troops(), target.owner, home_rules.defenders_of(target), true, target.place_name())
 	screen.seats = _seats(current_gang, from.position, target.position)
+	screen.enemy_helpers = home_rules.helpers_of(target).size()
 	screen.chosen = _first_choice(screen.own, screen.seats)
 	screen.tactic = attack_tactic
 	screen.warning = func(members: Array[GangMember]) -> String: return _loss_text(from, members.size())
@@ -1694,6 +1702,7 @@ func _settle_territory() -> void:
 	_claim_territory()   # eerst, want dit kan een los stuk weer met de rest verbinden
 	_drop_cut_off()
 	_claim_territory()   # wat een ander net kwijtraakte, kan ingesloten of omringd zijn
+	city_rules.check_holders()
 
 ## Gebied dat is afgesneden en waar niemand meer staat, is van niemand meer
 func _drop_cut_off() -> void:
@@ -2086,6 +2095,9 @@ func _owner_text(node: MapNode) -> String:
 		var behind := _cut_off(node.owner, {node.position: -1}).size()
 		if behind > 0:
 			text += ", links %d more block%s" % [behind, "" if behind == 1 else "s"]
+	var helpers := home_rules.helpers_of(node).size()
+	if helpers > 0:
+		text += ". If attacked, %d from next door come%s to help" % [helpers, "s" if helpers == 1 else ""]
 	return text
 
 ## Alles wat gebouwen aan het begin van de beurt doen.
@@ -2629,6 +2641,16 @@ func _disband(gang: Gang, killer: Gang) -> void:
 	else:
 		_notify("The Don of %s has fallen, and they have no Capo to take over.\nThe gang falls apart: %s" % [whose, fates])
 
+## Groot nieuws over wie de stad in handen krijgt, aan het begin van de beurt van de speler
+func _show_city_news() -> void:
+	var news := city_rules.news()
+	if news.is_empty():
+		return
+	var banner := CityNews.new(news.gang, _stats_of(news.gang).face, news.title, news.text)
+	banner.position = map_view.position + Vector2((map_view.size.x - banner.size.x) / 2, SIDE_MARGIN)
+	add_child(banner)
+	Sound.play("news")
+
 ## Of deze bende nog meedoet. Alleen rogues tellen niet mee.
 func _gang_is_alive(gang: Gang) -> bool:
 	if gang.is_defeated:
@@ -2653,9 +2675,14 @@ func _check_game_over() -> bool:
 	if alive_enemies == 0:
 		_show_game_over("You won!")
 		return true
+	var holder := city_rules.winner()
+	if holder:
+		_show_game_over("You won!" if holder.is_player else "You lost!", "%s held %d%% of the city for %d turns." % [
+			"You" if holder.is_player else city_rules.capital(holder), roundi(city_rules.win_share() * 100), CityRules.WIN_TURNS])
+		return true
 	return false
 
-func _show_game_over(text: String) -> void:
+func _show_game_over(text: String, reason := "") -> void:
 	game_over = true
 	game_stats.finish(text == "You won!")
 	Sound.play("win" if text == "You won!" else "lose")
@@ -2663,7 +2690,8 @@ func _show_game_over(text: String) -> void:
 	nav.hide_tabs()
 	nav.show_turn("Turn %d" % turn_number)
 	money_badge.set_beside_button(false)
-	side.show_message(text, "The city belongs to you." if text == "You won!"
+	side.show_message(text, reason if reason != ""
+		else "The city belongs to you." if text == "You won!"
 		else "Your Don has fallen and there was no Capo to take over." if lost_without_heir
 		else "Your gang has nobody left.", [["Event log", _show_event_log, false], ["Back to menu", _go_to_main_menu, true]])
 
@@ -2844,6 +2872,10 @@ func _start_turn() -> void:
 		current_gang_index = (current_gang_index + 1) % gangs.size()
 		tries += 1
 
+	city_rules.new_turn(current_gang)
+	if _check_game_over():
+		_refresh_all_tiles()
+		return
 	fight_club.new_turn(current_gang)
 	_regenerate(current_gang)
 	var news := {} if current_gang.is_rogue else _use_buildings(current_gang)
@@ -2869,6 +2901,7 @@ func _start_turn() -> void:
 		game_stats.write()
 		if turn_number > 1:
 			_autosave()
+		_show_city_news()
 
 	if current_gang.is_rogue:
 		_do_rogue_turn()
@@ -2914,6 +2947,7 @@ func _do_ai_turn() -> void:
 	await fight_club.ai_turn(current_gang)
 	if game_over:
 		return
+	ai_posts.plan(current_gang)
 	_villa_guards.clear()
 	_villa_max_guards.clear()
 	for node: MapNode in nodes.values():
@@ -2924,6 +2958,7 @@ func _do_ai_turn() -> void:
 		var move := _ai_pick_move(current_gang)
 		if move.is_empty():
 			break
+		ai_posts.has_chosen(move.from, move.to, move.members.size())
 		await _move_troops(move.from, move.to, move.members)
 		if _check_game_over():
 			return
@@ -2963,6 +2998,7 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 	for pos in enemies:
 		detours[pos] = AI_GUARDED_DETOUR
 	var steps := _steps_from(goals, detours)
+	ai_posts.find_way()
 
 	var best := {}
 	var best_score := 0.0
@@ -2984,6 +3020,9 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			group = movable.slice(0, mini(mini(can_leave, spare), maxi(1, movable.size() / 2)))
 		elif node.building != "" and movable.size() == node.troop_count:
 			group = movable.slice(0, -1)   # er blijft iemand achter om het gebouw te bewaken
+		var kept := ai_posts.free_to_go(node, movable)
+		if kept.size() < group.size():
+			group = kept
 
 		for to in _reachable(gang, from):
 			var target: MapNode = nodes[to]
@@ -3001,11 +3040,14 @@ func _ai_pick_move(gang: Gang) -> Dictionary:
 			# Een tweede stap telt minder, anders gaat rondlopen voor op veroveren
 			var closer: int = steps.get(from, 0) - steps.get(to, 0)
 			var score: float = randf() + mini(closer, 1) * 2.0 + maxi(closer - 1, 0) * 0.5
+			score += ai_posts.worth_going(from, to, team.size())
 			if target.owner != gang:
+				if target.owner != null:
+					score += city_rules.ai_hunt(gang, target.owner)
 				if guarded:
 					var ratio := AI_VILLA_RATIO if target.building == Building.VILLA \
 						else AI_SORTIE_RATIO if is_sortie else AI_ATTACK_RATIO
-					if _fighting_power(team) < _defense_at(target) * ratio:
+					if _fighting_power(team) < _defense_at(target) * ratio * city_rules.ai_dare(gang, target.owner):
 						continue
 					score += 3.0
 				score += 1.0 if target.building == "" else 6.0
