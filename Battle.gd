@@ -198,7 +198,6 @@ func _start_sound() -> void:
 		return
 	# Je hoort het thema van je tegenstander. Vechten er twee anderen, dan dat van wie er woont.
 	Sound.fight((attacker_gang if defender_gang.is_player else defender_gang).type)
-	Sound.war_cry(attacker_gang.type)
 
 ## Laat de muziek meegaan met het gevecht: ze zwelt aan als er veel klappen zijn gevallen en het nog
 ## gelijk opgaat, en ook als een Don er slecht aan toe is
@@ -1022,7 +1021,6 @@ func _end_battle() -> void:
 	if attacker_gang.is_player or defender_gang.is_player:
 		Sound.music("")
 		Sound.play("win" if winner.is_player else "lose")
-		Sound.war_cry(winner.type)
 	_title.text = "Winner: " + winner.gang_name
 
 	# Overgebleven eenheden laten stoppen met vechten en juichen

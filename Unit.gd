@@ -935,7 +935,6 @@ func _strike(enemy: Unit, power: int, from: Vector2, tool: String, factor := 1.0
 	battle.count_damage(member, enemy.member, enemy.take_damage(damage, zone))
 	if enemy.is_alive:
 		enemy.knock_back(from, power * push)
-		battle.play_sound("grunt", enemy.voice_pitch())
 	else:
 		battle.killers[enemy.member] = member
 		battle.kill_tools[enemy.member] = tool
@@ -961,7 +960,6 @@ func _fly_into_rage() -> void:
 	_rage_left = RAGE_TIME
 	_fall_back_left = 0
 	show_rage(_rage)
-	battle.play_sound("shout", voice_pitch() * 0.8)
 
 func _calm_down() -> void:
 	if _rage > 0:
@@ -980,12 +978,7 @@ func _life_left() -> float:
 func shout(text: String) -> void:
 	if not _has_shouted and battle.may_shout():
 		_has_shouted = true
-		battle.play_sound("shout", voice_pitch())
 		show_text(text, Color.WHITE, 17)
-
-## Hoe hoog deze stem klinkt
-func voice_pitch() -> float:
-	return 1.3 if member.is_woman else 0.88 if member.has_perk(Perk.GIANT) else 1.0
 
 ## Tekst die boven het hoofd omhoog zweeft
 func show_text(text: String, color: Color, font_size: int) -> void:
@@ -1109,7 +1102,6 @@ func knock_back(from: Vector2, power: float) -> void:
 func _fall_down() -> void:
 	figure.fall()
 	Sound.play("fall")
-	Sound.play("groan", voice_pitch())
 	if battle.cage:
 		battle.cage.excite()
 	name_label.hide()

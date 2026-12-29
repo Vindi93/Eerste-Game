@@ -24,19 +24,7 @@ const INFO := {
 	"smash": {"files": 1, "db": -6, "group": "hits", "gap": 0.2, "vary": 0.12},
 	"swing": {"files": 2, "db": -12, "group": "air", "gap": 0.15, "vary": 0.12},
 	"throw": {"files": 1, "db": -10, "group": "air", "gap": 0.2, "vary": 0.1},
-	"grunt": {"files": 4, "db": -11, "group": "voices", "gap": 0.35, "vary": 0.1, "chance": 0.3},
-	"shout": {"files": 4, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.1},
-	# Hoe elke gang met de hele groep binnenvalt
-	"cry_mafia": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"cry_yakuza": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"cry_hooligans": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"cry_skinheads": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"cry_bikers": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"cry_irish": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"cry_miami": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"cry_cartels": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
 	"fall": {"files": 2, "db": -4, "group": "falls", "gap": 0.2, "vary": 0.08},
-	"groan": {"files": 2, "db": -9, "group": "falls", "gap": 0.3, "vary": 0.12},
 	"door": {"files": 1, "db": -5, "group": "news", "gap": 1.0},
 	"bell": {"files": 1, "db": -8, "group": "news", "gap": 1.0},
 	"bell_end": {"files": 1, "db": -8, "group": "news", "gap": 1.0},
@@ -57,7 +45,7 @@ const INFO := {
 
 # Zoveel geluiden van een groep klinken hoogstens tegelijk. Zo blijft een gevecht met 40 mensen op
 # 4x verstaanbaar: wat er niet meer bij past, wordt overgeslagen.
-const GROUPS := {"hits": 3, "air": 1, "voices": 2, "falls": 2, "crowd": 2, "buttons": 2, "news": 3}
+const GROUPS := {"hits": 3, "air": 1, "falls": 2, "crowd": 2, "buttons": 2, "news": 3}
 const CROWDED := -2.0          # zoveel db zachter per geluid van dezelfde groep dat al klinkt
 
 const MUSIC := {"menu": -6.0, "city": -8.0, "fight": -7.0, "cage": -8.0,
@@ -142,11 +130,6 @@ static func fight(gang_type: String) -> void:
 ## Hoe spannend het gevecht nu is, van 0 tot 1
 static func set_heat(heat: float) -> void:
 	_heat = clampf(heat, 0, 1)
-
-## Een groep van deze gang roept samen
-static func war_cry(gang_type: String) -> void:
-	if gang_type in GangType.INFO:
-		play("cry_" + gang_type)
 
 ## Achtergrondgeluid dat blijft doorgaan, "" is stilte
 static func ambience(track: String) -> void:
@@ -238,7 +221,7 @@ static func _now() -> float:
 # ---------- Effecten ----------
 
 func _play(sound: String, pitch: float) -> void:
-	if muted or effects_volume == 0:
+	if muted or effects_volume == 0 or sound not in INFO:   # een oude herhaling kan nog kreten bevatten
 		return
 	var info: Dictionary = INFO[sound]
 	var now := _now()

@@ -274,7 +274,6 @@ func _end_battle() -> void:
 		Sound.play("cheer")
 	Sound.music("")
 	Sound.play("win")
-	Sound.war_cry(winner.gang.type)
 	_title.text = "Winner: " + winner.gang.gang_name
 	_tactic_label.hide()
 	for u in units:
