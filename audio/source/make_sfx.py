@@ -1,4 +1,5 @@
 """Alle geluidseffecten. Elke functie geeft een geluid terug, SOUNDS bepaalt de bestandsnamen en hoe hard."""
+from real import drum, real
 from synth import *
 
 
@@ -154,19 +155,26 @@ def melody(notes, gap, last, instrument=epiano):
 
 
 def won():
+    """Blazers die het uitschreeuwen, met pauken en een grote klap op het einde."""
     b = 0.17
+    trumpets, low = real(56, 118, 0.3, 69), real(57, 116, 0.3, 52)
     line = [(0, "D4", b), (1, "F4", b), (2, "A4", b), (3, "D5", b * 2), (5, "C5", b), (6, "D5", b * 8)]
-    parts = [(at * b, brass(note(n), d), 0.55) for at, n, d in line]
-    parts += [(6 * b, brass(note(n), b * 8), 0.35) for n in ("D3", "A3", "F#4", "A4")]
-    parts += [(at * b, kick(), 0.8) for at in (0, 3, 6)] + [(6 * b, band(noise(1.6), 4000, None) * decay(1.6, 3), 0.25)]
-    return fade_out(room(mix(*parts), 0.9, 0.3), 0.6)
+    parts = [(at * b, trumpets(note(n), d), 0.9) for at, n, d in line] + [(at * b, low(note(n) / 2, d), 0.6) for at, n, d in line]
+    parts += [(6 * b, real(61, 112, 0.4)(note(n), b * 8), 0.5) for n in ("D3", "A3", "F#4", "A4")]
+    parts += [(at * b, drum(36, 120, 16), 0.7) for at in (0, 3, 6)] + [(5 * b + k * b / 4, drum(38, 70 + 12 * k, 48), 0.2 + 0.08 * k) for k in range(4)]
+    parts += [(6 * b, drum(49, 122, 48, 2.0), 0.6), (6 * b, real(47, 120, 1.2, 45)(note("D3"), 1.0), 0.9)]
+    return fade_out(room(mix(*parts), 1.2, 0.3), 0.6)
 
 
 def lost():
+    """Dezelfde blazers zakken weg, met een lage klok erachter."""
     b = 0.34
-    parts = [(at * b, brass(note(n), d * b), 0.5) for at, n, d in ((0, "A4", 1), (1, "G#4", 1), (2, "F4", 1), (3, "D4", 4))]
-    parts += [(3 * b, brass(note(n), 4 * b), 0.3) for n in ("D3", "F3", "A3")] + [(3 * b, tom(55, 1.0), 0.9)]
-    return fade_out(room(mix(*parts), 1.1, 0.35), 0.7)
+    bone, horn = real(57, 96, 0.4, 55), real(60, 92, 0.4, 57)
+    line = ((0, "A4", 1), (1, "G#4", 1), (2, "F4", 1), (3, "D4", 4))
+    parts = [(at * b, horn(note(n), d * b), 0.9) for at, n, d in line] + [(at * b, bone(note(n) / 2, d * b), 0.7) for at, n, d in line]
+    parts += [(3 * b, real(48, 90, 0.8)(note(n), 4 * b), 0.4) for n in ("D3", "F3", "A3")]
+    parts += [(3 * b, real(14, 92, 2.0, 60)(note("D4"), 1.4), 0.4), (3 * b, real(47, 105, 1.2, 45)(note("D3"), 1.0), 0.8)]
+    return fade_out(room(mix(*parts), 1.6, 0.35), 0.7)
 
 
 # naam -> (geluid, sterkte van de piek). Varianten hebben een cijfer: het spel kiest er steeds een andere.
@@ -185,8 +193,8 @@ SOUNDS = {
     "crowd": (murmur, 0.6),
     "click_1": (click, 0.4), "tap_1": (rim, 0.35), "step_1": (steps, 0.5), "buy_1": (register, 0.6), "coins_1": (lambda: coins(5), 0.4),
     "level_1": (lambda: melody(("D5", "F#5", "A5"), 0.07, 0.4), 0.5),
-    "promote_1": (lambda: room(melody(("D4", "F4", "A4", "D5"), 0.11, 0.7, brass), 0.6, 0.25), 0.6),
-    "turn_1": (lambda: melody(("A4", "D5"), 0.12, 0.6), 0.45),
-    "news_1": (lambda: melody(("D4", "G#4"), 0.14, 0.7), 0.5),
+    "promote_1": (lambda: room(melody(("D4", "F4", "A4", "D5"), 0.11, 0.7, real(61, 115, 0.3)), 0.8, 0.25), 0.6),
+    "turn_1": (lambda: room(melody(("A4", "D5"), 0.12, 0.6, real(11, 100, 0.8, 72)), 0.8, 0.2), 0.45),
+    "news_1": (lambda: room(melody(("D3", "G#3"), 0.14, 0.9, real(0, 105, 0.6, 55)), 1.0, 0.25), 0.5),
     "win_1": (won, 0.8), "lose_1": (lost, 0.8),
 }
