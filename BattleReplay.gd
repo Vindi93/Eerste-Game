@@ -24,8 +24,8 @@ func start_replay(from: BattleRecording) -> void:
 	screen = stage.screen
 	_cover = stage.cover
 	knockout = stage.knockout
-	attacker_gang = _gang_from(stage.gangs[0])
-	defender_gang = _gang_from(stage.gangs[1])
+	attacker_gang = gang_from(stage.gangs[0])
+	defender_gang = gang_from(stage.gangs[1])
 	for fighter in from.fighters:
 		(_attackers if fighter.attacks else _defenders).append(GangMember.from_save_data(fighter.member))
 
@@ -52,7 +52,7 @@ func start_replay(from: BattleRecording) -> void:
 	Engine.time_scale = speed * PACE
 	_start_sound()
 
-static func _gang_from(data: Dictionary) -> Gang:
+static func gang_from(data: Dictionary) -> Gang:
 	var gang := Gang.new()
 	gang.gang_name = data.name
 	gang.type = data.type

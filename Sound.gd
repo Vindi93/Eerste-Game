@@ -85,6 +85,7 @@ var _busy_until := {}          # speler -> tijdstip waarop hij klaar is
 var _last_played := {}         # geluid -> tijdstip
 var _last_file := {}           # geluid -> laatst gekozen variant
 var _loops: Array[Loop] = []   # muziek en achtergrond die nu klinken of wegsterven
+var _fetching := false         # wacht op muziek
 var _positions := {}           # waar elk muziekstuk de vorige keer was gebleven
 
 ## Een stuk dat blijft rondlopen en in of uit kan faden
@@ -269,6 +270,9 @@ func _switch(tracks: Dictionary, wanted: String, folder: String, bus: String) ->
 			found = found or l.name == wanted
 	if found:
 		return
+	if folder == "music" and not Packs.is_ready(_pack_of(wanted)):
+		_fetch_music(wanted)
+		return
 	var new_loop := Loop.new()
 	new_loop.name = wanted
 	new_loop.db = tracks[wanted]
@@ -288,6 +292,21 @@ func _switch(tracks: Dictionary, wanted: String, folder: String, bus: String) ->
 	new_loop.player.play(from)
 	new_loop.started = _now() - from
 	_loops.append(new_loop)
+
+## Het pakketje met dit stuk, zie Packs. De muziek van het titelscherm zit in het spel zelf.
+static func _pack_of(track: String) -> String:
+	return "music_" + track
+
+## Zolang de muziek nog niet binnen is, blijft het stil
+func _fetch_music(track: String) -> void:
+	Packs.prepare([_pack_of(track)])
+	if _fetching:
+		return
+	_fetching = true
+	while _wanted_music == track and not Packs.is_ready(_pack_of(track)):
+		await get_tree().create_timer(0.3, true, false, true).timeout
+	_fetching = false
+	_update_loops()
 
 func _load_loop(folder: String, file: String) -> AudioStream:
 	var stream: AudioStreamOggVorbis = load("res://audio/%s/%s.ogg" % [folder, file])
