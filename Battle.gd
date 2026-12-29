@@ -58,7 +58,7 @@ const MOST_NAMES := 5
 const MAX_CAGE_SCALE := 1.8    # een duel in de fight club staat groot in beeld
 
 const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 4.0]
-const PACE := 0.765            # zo snel loopt een gevecht op 1x, de andere snelheden gaan mee
+const PACE := 1.017            # zo snel loopt een gevecht op 1x, de andere snelheden gaan mee
 const SPEED_BUTTON := Vector2(68, 64)
 # Het gevecht rekent in kleine stapjes. Zo verandert versnellen of een trage telefoon niets
 # aan het verloop, en schiet niemand in één keer ergens doorheen.
