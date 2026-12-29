@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  # Op main maakt een bouw altijd af, anders komt er bij veel merges achter elkaar nooit iets online
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GODOT_VERSION: "4.7"
@@ -41,6 +42,7 @@ jobs:
         run: |
           mkdir -p build/web
           ./godot --headless --import || true
+          ./godot --headless --script pwa/make_packs.gd -- build/web/packs
           ./godot --headless --export-release "Web" build/web/index.html
           test -f build/web/index.html
           pwa/finish_export.sh build/web "$GITHUB_SHA"

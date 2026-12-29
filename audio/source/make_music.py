@@ -1,4 +1,5 @@
 """De muziek: vier stukken in d mineur die rondlopen, met steeds hetzelfde motief erin."""
+from real import drum, guitar, real, solo
 from synth import *
 
 # Het motief van het spel: (tel, noot, duur). De gis geeft het de spannende klank.
@@ -22,35 +23,66 @@ def tremolo(freq, dur):
     return x * (0.75 + 0.25 * np.sin(2 * np.pi * 5.5 * np.arange(len(x)) / SR))
 
 
+class Band(Song):
+    """Echte muzikanten: niemand speelt precies op de tel of steeds even hard."""
+
+    def add(self, bar, beat, x, gain=1.0, pan=0.0, wet=0.0):
+        if beat * 2 % 1 != 0.5 and bar * 4 + beat > 0.1:   # de swing kijkt naar de precieze tel
+            beat += rng.uniform(-0.007, 0.007) / self.beat
+        super().add(bar, beat, x, gain * rng.uniform(0.9, 1.1), pan, wet)
+
+    def hits(self, bar, pattern, sound, gain, pan=0.0, wet=0.0):
+        """Een maat in 16 stappen: x is een slag, o een zachte, - is stil."""
+        for k, c in enumerate(pattern.replace(" ", "")):
+            if c != "-":
+                self.add(bar, k / 4, sound(), gain * (0.5 if c == "o" else 1), pan, wet)
+
+
+def lonely_guitar(freq, dur):
+    """Een jazzgitaar met een langzaam trillende versterker."""
+    x = real(26, 100, 0.9, 62)(freq, dur)
+    return x * (0.78 + 0.22 * np.sin(2 * np.pi * 5.2 * np.arange(len(x)) / SR))
+
+
 def menu():
-    """Titelscherm: langzaam en donker, een lege straat bij nacht."""
-    s = Song(78, 16, swing=0.3, tail=4)
+    """Titelscherm: langzaam en donker, een lege straat bij nacht. Halverwege valt het orkest in."""
+    s = Band(78, 16, swing=0.3, tail=5)
     chords = [("D2", "F3 A3 C4 E4"), ("D2", "F3 A3 B3 E4"), ("Bb1", "D3 F3 A3 D4"), ("A1", "C#3 G3 Bb3 E4"),
               ("D2", "F3 A3 C4 E4"), ("D2", "F3 A3 B3 E4"), ("Bb1", "D3 F3 A3 D4"), ("A1", "C#3 G3 Bb3 E4"),
               ("G1", "Bb2 F3 A3 D4"), ("C2", "E3 Bb3 D4"), ("F1", "A2 E3 G3 C4"), ("Bb1", "D3 F3 A3 C4"),
               ("E2", "G3 Bb3 D4"), ("A1", "C#3 G3 Bb3 E4"), ("D2", "F3 A3 C4 E4"), ("A1", "C#3 G3 Bb3")]
     fifth = {"D2": "A2", "Bb1": "F2", "A1": "E2", "G1": "D2", "C2": "G2", "F1": "C2", "E2": "Bb1"}
+    bass, keys, vibes = real(32, 104, 0.4, 40), real(0, 66, 0.9, 58), real(11, 66, 1.8, 65)
     for bar, (root, chord) in enumerate(chords):
-        s.add(bar, 0, upright(note(root), 1.3), 0.9)
-        s.add(bar, 2, upright(note(fifth[root]), 0.7), 0.7)
-        s.add(bar, 3.5, upright(note(root), 0.35), 0.55)
+        r = note(root)
+        big = 8 <= bar < 14
+        for beat, f, d in ((0, r, 1.2), (2, note(fifth[root]), 0.8), (3.5, r, 0.35)):
+            s.add(bar, beat, bass(f, d), 0.9 if beat != 3.5 else 0.6)
         for i, n in enumerate(chord.split()):
-            s.add(bar, 0.02 * i, epiano(note(n), 2.2), 0.19, -0.3 + 0.2 * i, 0.4)
+            s.add(bar, 0.03 * i, keys(note(n), 2.0), 0.34, -0.3 + 0.15 * i, 0.4)
             if bar % 2:
-                s.add(bar, 2.5, epiano(note(n), 0.6), 0.11, -0.3 + 0.2 * i, 0.4)
-        for beat in (0, 1, 1.5, 2, 3, 3.5):
-            s.add(bar, beat, hat(0.09, 40), 0.1 if beat % 1 else 0.17, 0.3, 0.1)
-        s.add(bar, 0, kick(45, 120), 0.4)
-        s.add(bar, 2.5, kick(45, 120), 0.25)
-        for beat in (1, 3):
-            s.add(bar, beat, rim(), 0.22, -0.15, 0.6)
+                s.add(bar, 2.5, keys(note(n), 0.5), 0.2, -0.3 + 0.15 * i, 0.4)
+            s.add(bar, 0, real(48, 95 if big else 62, 0.8)(note(n) * (2 if big else 1), 3.8 * s.beat), 0.2 if big else 0.08, 0.4 - 0.25 * i, 0.6)
+        s.add(bar, 1.5, vibes(note(chord.split()[-1]) * 2, 1.6), 0.18, 0.45, 0.8)
+        s.hits(bar, "x--- x-o- x--- x-o-", lambda: drum(51, 70, 40), 0.13, 0.35, 0.2)
+        s.hits(bar, "---- x--- ---- x---", lambda: drum(38, 70, 40), 0.24, -0.15, 0.5)
+        s.hits(bar, "x--- ---- --o- ----", lambda: drum(36, 80, 40), 0.4)
+        if bar in (8, 12):
+            s.add(bar, 0, real(47, 100, 1.5, 45)(r * 2, 1.0), 0.45, 0, 0.6)
+            s.add(bar, 0, drum(49, 80, 48, 2.6), 0.16, 0.2, 0.6)
+        if bar in (7, 11):   # de pauken kondigen het aan
+            for k in range(8):
+                s.add(bar, 3 + k / 8, real(47, 55 + 6 * k, 0.4, 45)(note("A2"), 0.12), 0.1 + 0.03 * k, 0, 0.5)
+    far = real(59, 90, 0.3, 69)
     for bar, line in ((0, THEME), (2, ANSWER), (4, THEME), (6, ENDING)):
-        play_line(s, bar, line, tremolo, 0.42, 0.2, 0.6, 1)
+        play_line(s, bar, line, lonely_guitar, 0.62, 0.15, 0.6, 1)
+        if bar >= 4:
+            play_line(s, bar, line, far, 0.26, -0.25, 1.0)
     for bar, line in ((8, [(0, "D5", 2), (2, "Bb4", 1), (3, "A4", 1), (4, "G4", 3)]), (10, [(0, "A4", 2), (2, "C5", 1), (3, "E5", 1), (4, "D5", 3)]),
                       (12, [(0, "G4", 1.5), (1.5, "Bb4", 0.5), (2, "D5", 2), (4, "C#5", 3)]), (14, [(0, "D5", 3)])):
-        play_line(s, bar, line, strings, 0.2, -0.2, 0.7)
-        play_line(s, bar, line, tremolo, 0.25, 0.25, 0.6, 1)
-    return s.render(2.2)
+        play_line(s, bar, line, real(48, 112, 0.5, 72), 0.5, -0.15, 0.6)
+        play_line(s, bar, line, real(60, 100, 0.4, 57), 0.36, 0.25, 0.6, 1)
+    return s.render(3.0)
 
 
 def city():
@@ -119,28 +151,37 @@ def fight():
 
 
 def cage():
-    """De fight club: zwaar en slepend, met ruimte voor het publiek."""
-    s = Song(98, 16, tail=3)
+    """De fight club: zwaar en slepend, met lage gitaren, stampende voeten en ruimte voor het publiek."""
+    s = Band(98, 16, tail=3)
+    bass = real(34, 122, 0.08, 38)
     for bar in range(16):
-        line = [(0, "D2", 0.9), (1.5, "D2", 0.4), (2.25, "F2", 0.6), (3, "Eb2", 0.8)] if bar % 4 != 3 else [(0, "Bb1", 1.4), (2, "A1", 1.6)]
-        for beat, n, d in line:
-            s.add(bar, beat, synth_bass(note(n), d * s.beat, 7.0, 800), 0.4)
-        for beat in (0, 1.5, 2.25) if bar % 2 == 0 else (0, 0.75, 2.25, 3.5):
-            s.add(bar, beat, kick(42, 160, 0.45), 0.85)
-        s.add(bar, 2, clap(), 0.7, 0, 0.45)
-        s.add(bar, 2, snare(0.25, 170), 0.4, 0, 0.3)
-        for k in range(16):
-            if k % 4 != 3 or bar % 4 == 3:
-                s.add(bar, k / 4, hat(0.04, 95), 0.16 if k % 2 == 0 else 0.09, 0.3 if k % 4 else -0.3)
+        line = [(0, 0, 1.4), (1.5, 0, 0.7), (2.25, 3, 0.7), (3, 1, 0.9)] if bar % 4 != 3 else [(0, -4, 1.9), (2, -5, 1.9)]
+        for beat, up, d in line:   # halve tonen boven de lage D
+            key = 38 + up
+            for side in (0, 1):
+                s.add(bar, beat, guitar((key, key + 7, key + 12), d * s.beat, False, 12, 3, side, 0.2), 0.42 if bar >= 4 else 0.3, 0.85 if side else -0.85, 0.1)
+            s.add(bar, beat, bass(note("D2") * 2 ** (up / 12), d * s.beat), 0.55)
+        if bar % 4 != 3:
+            for side in (0, 1):
+                s.add(bar, 1, guitar((38, 45), 0.13, True, 14, 4, side), 0.36, 0.85 if side else -0.85)
+                s.add(bar, 1.25, guitar((38, 45), 0.13, True, 14, 4, side), 0.36, 0.85 if side else -0.85)
+        s.hits(bar, "x--- --x- -x-- ----" if bar % 2 == 0 else "x--x ---- -x-- --x-", lambda: drum(36, 124, 16), 0.75)
+        s.hits(bar, "---- ---- x--- ----", lambda: drum(38, 124, 16), 0.75, 0, 0.45)
+        s.hits(bar, "---- ---- x--- ----", clap, 0.4, 0, 0.45)
+        s.hits(bar, "x-o- x-o- x-o- x-o-", lambda: drum(42, 105, 16), 0.2, 0.3)
         if bar % 4 == 3:
-            for i, beat in enumerate((3, 3.25, 3.5, 3.75)):
-                s.add(bar, beat, tom(130 - i * 18), 0.45, -0.4 + i * 0.27, 0.3)
-        if bar >= 8:
-            for beat in (0, 1, 2, 3):   # stampende voeten
-                s.add(bar, beat, tom(62, 0.3), 0.35, 0, 0.5)
+            for i, key in enumerate((50, 48, 45, 43)):
+                s.add(bar, 3 + i / 4, drum(key, 122, 16), 0.55, -0.4 + i * 0.27, 0.3)
+        if bar % 4 == 0:
+            s.add(bar, 0, drum(49, 118, 16, 1.8), 0.32, -0.3, 0.25)
+        if bar >= 8:   # stampende voeten
+            s.hits(bar, "x--- x--- x--- x---", lambda: drum(41, 122, 16), 0.45, 0, 0.6)
     for bar, line in ((4, THEME), (6, ANSWER), (12, THEME), (14, ENDING)):
-        play_line(s, bar, line, brass, 0.32, 0.15, 0.5, 2 if bar < 8 else 1)
-    return s.render(1.8, 1.6)
+        play_line(s, bar, line, real(57, 116, 0.2, 55), 0.42, 0.2, 0.5, 2)
+        play_line(s, bar, line, real(60, 116, 0.2, 57), 0.4, -0.2, 0.5, 1)
+        if bar >= 8:
+            play_line(s, bar, line, solo(9, 0.35), 0.4, 0.05, 0.4)
+    return s.render(1.6, 1.4)
 
 
 TRACKS = {"menu": menu, "city": city, "fight": fight, "cage": cage}

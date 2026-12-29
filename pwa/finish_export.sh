@@ -5,7 +5,9 @@
 set -eu
 OUT="$1"
 VERSION="$2"
-sed "s/__VERSION__/$VERSION/" "$(dirname "$0")/service_worker.js" > "$OUT/index.service.worker.js"
+# De pakketjes uit make_packs.gd, zie Packs.gd
+PACKS=$(cd "$OUT/packs" && printf "'%s'," *.pck)
+sed -e "s/__VERSION__/$VERSION/" -e "s/__PACKS__/$PACKS/" "$(dirname "$0")/service_worker.js" > "$OUT/index.service.worker.js"
 grep -q "__VERSION__" "$OUT/index.html"   # anders werkt de updatemelding niet
 sed -i "s/__VERSION__/$VERSION/" "$OUT/index.html"
 printf '%s' "$VERSION" > "$OUT/version.txt"

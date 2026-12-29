@@ -56,6 +56,11 @@ func _show_crew(crew: FightCrew, places: Array) -> void:
 
 ## Laat deze bendes vechten. Geeft de winnaar terug, of null als de speler het gevecht afbrak.
 func _fight(sides: Array[FightSide], place: String, watch: bool) -> FightSide:
+	if watch:
+		var members := {}
+		for side in sides:
+			members[side.gang] = side.members
+		await Packs.need(Battle.packs_for(members, place))
 	var battle := CustomBattle.new()
 	battle.skipped = not watch
 	battle.skip_budget = UNSEEN_BUDGET

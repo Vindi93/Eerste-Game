@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/mug_5.webp-c13f13cda651cd4cb7ce6c6fc9f1b8c2.c
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
