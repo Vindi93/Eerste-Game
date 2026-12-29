@@ -567,56 +567,56 @@ def miami():
 
 
 def cartels():
-    """Rock-'n-roll uit een kroeg aan de grens: twee kletterende gitaren, een piano met slaande deuren en een solo."""
-    s = Layers(166, 36, 0.2, 1.3, 0.007)
+    """Rock-'n-roll op volle sterkte: één gitaarriff die alles trekt, een drummer die hard slaat en solo's die antwoorden."""
+    s = Layers(146, 24, 0.08, 1.4, 0.006)
     twelve = "A A A A D D A A E D A E".split()
     roots = {"A": 45, "D": 50, "E": 40}   # de lage snaren van een gitaar
-    bass, drums = real(32, 118, 0.08, 43), 8
-    for bar in range(36):
+    # De riff: twee keer kort, een gat, en dan van boven naar beneden terug
+    call, answer, turn = "0-0- --5- 3-0- ----", "0-0- --3- 5-3- 0-xx", "0-0- 0--0 --0- 3-5-"
+    bass = real(34, 120, 0.05, 43)
+    for bar in range(24):
         name = twelve[bar % 12]
         root = roots[name]
-        r = note("A1") * 2 ** ((root - 33 - 12) / 12)
-        for beat, k in enumerate((1, 1.26, 1.4983, 1.6818) if bar % 2 == 0 else (2, 1.6818, 1.4983, 1.26)):
-            s.add("calm", bar, beat, bass(r * k, 0.34), 0.75)
-        for k in range(8):   # de rollende gitaar: grondtoon met om de beurt kwint en sext
-            top = (7, 7, 9, 9, 10, 9, 7, 7)[k] if bar % 2 else (7, 7, 9, 9, 7, 7, 9, 9)[k]
-            s.add("calm", bar, k / 2, guitar((root, root + top), 0.17, False, 3.5, 3, 0, 0.0), 0.42 if k % 2 == 0 else 0.28, -0.5, 0.12)
+        r = note("A1") * 2 ** ((root - 45) / 12)
+        steps = turn if bar % 12 in (8, 9, 11) else answer if bar % 2 else call
+        s.riff("calm", bar, steps, root, 0.5, 6, 0.12, True, 0.0)
+        for k, c in enumerate(steps.replace(" ", "")):
+            if c not in "-x":
+                s.add("calm", bar, k / 4, bass(r * 2 ** (int(c) / 12), 0.3), 0.8)
+        s.hits("calm", bar, "x--- ---- x-x- ----", lambda: drum(36, 112, 8), 0.5)
+        s.hits("calm", bar, "---- x--- ---- x---" if bar % 4 != 3 else "---- x--- ---- x-xx", lambda: drum(38, 110, 8), 0.46, 0, 0.3)
+        s.hits("calm", bar, "x-o- x-o- x-o- x-o-", lambda: drum(42, 100), 0.2, 0.3)
+        # Gevecht: de rollende rock-'n-rollgitaar dendert onder de riff door
+        for k in range(8):
+            top = (7, 7, 9, 9, 10, 10, 9, 9)[k]
             for side in (0, 1):
-                s.add("fight", bar, k / 2, guitar((root, root + top, root + 12), 0.17, False, 9, 3, side, 0.0), 0.48 if k % 2 == 0 else 0.36, 0.75 if side else -0.75, 0.08)
-            s.add("fight", bar, k / 2, real(34, 120, 0.05, 43)(r, 0.17), 0.4 if k % 2 == 0 else 0.28)
-        s.hits("calm", bar, "---- x--- ---- x---", lambda: drum(38, 88, drums), 0.3, 0, 0.25)
-        s.hits("calm", bar, "x--- ---- x-x- ----", lambda: drum(36, 95, drums), 0.36)
-        s.hits("calm", bar, "x--- x-o- x--- x-o-", lambda: drum(51, 90), 0.16, 0.35, 0.1)
-        s.hits("fight", bar, "x--- --x- x-x- ----", lambda: drum(36, 120, 16), 0.6)
-        s.hits("fight", bar, "---- x--- ---- x---" if bar % 4 != 3 else "---- x--- x-x- x-x-", lambda: drum(38, 122, drums), 0.66, 0, 0.22)
-        s.hits("fight", bar, "x-x- x-x- x-x- x-x-", lambda: drum(46, 92), 0.2, 0.35)
+                s.add("fight", bar, k / 2, guitar((root, root + top), 0.19, False, 9, 3, side, 0.0), 0.5 if k % 2 == 0 else 0.4, 0.8 if side else -0.8, 0.08)
+            s.add("fight", bar, k / 2, bass(r, 0.19), 0.46)
+        s.hits("fight", bar, "x--- --x- x-x- ----" if bar % 2 else "x--- x-x- x--- x-x-", lambda: drum(36, 124, 16), 0.62)
+        s.hits("fight", bar, "---- x--- ---- x---" if bar % 4 != 3 else "---- x--- xx-x xxxx", lambda: drum(38, 124, 16), 0.74, 0, 0.25)
+        s.hits("fight", bar, "x-x- x-x- x-x- x-x-", lambda: drum(46, 105), 0.26, 0.35, 0.05)
         if bar % 4 == 0:
-            s.add("fight", bar, 0, drum(49, 118, drums, 1.5), 0.32, -0.35, 0.15)
-        third = {"A": "C#5 E5 A5", "D": "D5 F#5 A5", "E": "B4 E5 G#5"}[name]
-        for k in range(12):   # de piano hamert in drieën
-            s.chord("hot", bar, k / 3, third, 0.2, real(0, 118, 0.1, 72), 0.22 if k % 3 == 0 else 0.15, 0.4, 0.12)
-        s.hits("hot", bar, "x--- x--- x--- x---", lambda: drum(43, 118, 16), 0.42, 0, 0.2)
-        s.hits("hot", bar, "--x- --x- --x- --x-", lambda: drum(54, 110), 0.18, -0.4, 0.1)
-        if bar % 4 == 3:
-            s.hits("hot", bar, "x-x- x-x- x-x- x-x-", lambda: drum(50 if rng.random() < 0.5 else 47, 120, 16), 0.42, 0.2, 0.2)
-        if bar % 12 in (8, 9, 10):   # enkel hier een korte groet van de trompetten
-            s.chord("hot", bar, 0, third, 0.5, real(56, 118, 0.12, 69), 0.26, -0.3, 0.3)
-            s.chord("hot", bar, 1.5, third, 0.3, real(56, 118, 0.12, 69), 0.24, -0.3, 0.3)
-    double, single, wild = solo(5, 0.15, second=5), solo(6, 0.3), solo(9, 0.45)
-    # Dubbele snaren die roepen, en een enkele snaar die antwoordt
-    riff = "E5:.5 E5:.5 E5:.5 G5:.5 A5:.5 G5:.5 E5:1 -:.5 C5:.5 C#5:.5 E5:.5 A4:2 E5:.5 E5:.5 E5:.5 G5:.5 A5:.5 G5:.5 A5:1 C6:.5 A5:.5 G5:.5 E5:.5 A5:2 " \
-        + "A5:.5 A5:.5 A5:.5 C6:.5 D6:.5 C6:.5 A5:1 -:.5 F#5:.5 A5:.5 C6:.5 D5:2 E5:.5 E5:.5 E5:.5 G5:.5 A5:.5 G5:.5 E5:1 D5:.5 C5:.5 A4:.5 C5:.5 A4:2 " \
-        + "B4:.5 E5:.5 G#5:.5 B5:.5 D6:1 B5:1 A5:.5 F#5:.5 D5:.5 F#5:.5 A5:1 D5:1 C5:.5 C#5:.5 E5:.5 A5:1.5 E5:1 G#4:.5 B4:.5 E5:1 -:2"
-    lead = "A4:.5 C5:.5 D5:.5 D#5:.5 E5:1 G5:1 A5:1.5 G5:.5 E5:.5 D5:.5 C5:1 A4:.5 C5:.5 C#5:.5 E5:.5 A5:2 C6:.5 A5:.5 G5:.5 E5:.5 G5:1 A5:1 " \
-        + "D5:.5 F5:.5 F#5:.5 A5:.5 C6:1 A5:1 D6:1.5 C6:.5 A5:.5 F#5:.5 D5:1 E5:.5 G5:.5 A5:.5 C6:.5 A5:1 G5:1 E5:.5 D5:.5 C5:.5 C#5:.5 A4:2 " \
-        + "E5:.5 G#5:.5 B5:.5 D6:.5 E6:2 D6:.5 C6:.5 A5:.5 F#5:.5 D5:2 C5:.5 C#5:.5 E5:.5 G5:.5 A5:2 E5:1 G#5:.5 B5:.5 E5:2"
-    s.line("calm", 0, riff, double, 0.42, 0.25, 0.2)
-    s.line("calm", 12, lead, single, 0.42, 0.2, 0.3)
-    s.line("calm", 24, riff, double, 0.42, 0.25, 0.2)
-    s.line("hot", 0, lead, wild, 0.42, 0.1, 0.25)
-    s.line("hot", 12, riff, solo(9, 0.2, second=5), 0.42, 0.1, 0.25)
-    s.line("hot", 24, lead, wild, 0.42, 0.1, 0.25, 0)
-    return s.render(0.9)
+            s.add("fight", bar, 0, drum(49, 124, 16, 1.6), 0.42, -0.35, 0.2)
+        # Spannend: een derde gitaar met open akkoorden en een piano waar de toetsen van afvliegen
+        s.riff("hot", bar, steps, root + 12, 0.34, 10, 0.12, False, 0.0)
+        third = {"A": "A4 C#5 E5", "D": "A4 D5 F#5", "E": "G#4 B4 E5"}[name]
+        for k in range(8):
+            s.chord("hot", bar, k / 2, third, 0.2, real(0, 122, 0.1, 72), 0.22 if k % 2 == 0 else 0.16, 0.4, 0.1)
+        s.hits("hot", bar, "x--- x--- x--- x---", lambda: drum(43, 122, 16), 0.4, 0, 0.2)
+        s.hits("hot", bar, "x-x- x-x- x-x- x-x-", lambda: drum(57, 92, 16), 0.13, -0.4, 0.1)
+    double, single, wild = solo(7, 0.15, second=5), solo(8, 0.4), solo(12, 0.5)
+    # Eerst antwoordt de gitaar op de riff, daarna krijgt hij twaalf maten voor zich alleen
+    s.line("calm", 0, "-:4 -:3 E5:.5 G5:.5 A5:.5 A5:.5 A5:.5 G5:.5 E5:1 C5:.5 C#5:.5 A4:2 -:1 A5:.5 C6:.5 D6:.5 D6:.5 D6:.5 C6:.5 A5:1 F5:.5 F#5:.5 D5:3 -:1 "
+        "A5:.5 A5:.5 G5:.5 E5:.5 C5:.5 C#5:.5 E5:.5 A5:.5 -:4", double, 0.55, 0.15, 0.25)
+    s.line("calm", 8, "E5:1.5 G#5:.5 B5:2 A5:1.5 F#5:.5 D5:2 E5:.5 G5:.5 A5:.5 C6:.5 A5:2 -:2 B5:1 E5:1", single, 0.55, 0.15, 0.3)
+    jam = "E5:.5 G5:.5 A5:1 A5:.5 G5:.5 E5:1 C6:1.5 A5:.5 G5:.5 E5:.5 D5:.5 C5:.5 C#5:.5 E5:.5 A5:.5 E5:.5 G5:.5 E5:.5 D5:.5 C5:.5 A4:1 C5:.5 C#5:.5 E5:2 " \
+        + "F#5:.5 A5:.5 D6:1 D6:.5 C6:.5 A5:1 C6:.5 A5:.5 F5:.5 F#5:.5 D5:2 A5:.5 A5:.5 C6:.5 A5:.5 G5:.5 E5:.5 G5:.5 A5:.5 E5:1 C#5:1 A4:2 " \
+        + "B5:.5 B5:.5 D6:.5 B5:.5 G#5:.5 E5:.5 G#5:.5 B5:.5 A5:.5 A5:.5 C6:.5 A5:.5 F#5:.5 D5:.5 F#5:.5 A5:.5 C6:.5 A5:.5 G5:.5 E5:.5 D5:.5 C5:.5 C#5:.5 A4:.5 E5:1 G#5:1 B5:2"
+    s.line("calm", 12, jam, single, 0.55, 0.15, 0.3)
+    s.line("hot", 0, jam, wild, 0.6, 0.05, 0.25)
+    s.line("hot", 12, jam, wild, 0.6, -0.2, 0.25)
+    s.line("hot", 12, jam, wild, 0.3, 0.3, 0.25, -1)
+    return s.render(1.0)
 
 
 THEMES = {f.__name__: f for f in (mafia, yakuza, bikers, skinheads, hooligans, irish, miami, cartels)}
