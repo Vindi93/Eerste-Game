@@ -80,6 +80,10 @@ const PATIENCE := 1.2             # zo lang wacht iemand op een opening voor hij
 const PROWL_RANGE := 150.0        # op deze afstand loopt hij intussen om de vijand heen
 const STEP_BACK := 0.55           # zo snel stapt iemand weg na een klap, als deel van zijn loopsnelheid
 const WALL_SPACE := 70.0          # staat er zo dichtbij een muur achter hem, dan stapt hij niet achteruit
+# De Don beschermen
+const GUARD_REACH := 150.0        # wie in de kring staat, gaat alleen af op vijanden die zo dichtbij zijn
+const GUARD_SLACK := 22.0         # zo ver naast zijn plek is goed genoeg
+const DON_PACE := 0.6             # zo snel loopt de Don, als deel van zijn loopsnelheid, zodat de rest hem bijhoudt
 # Omsingelen met overmacht
 const FLANK_UNTIL := 80.0         # komt een vijand zo dichtbij, dan stopt iemand met omlopen
 const STUCK_TIME := 1.0           # wie zo lang loopt maar niet vooruitkomt, staat vast...
@@ -106,6 +110,7 @@ var pursuers := 0                 # hoeveel vijanden op deze eenheid afgaan
 var flank := Vector2.INF          # hierlangs loopt hij om de vijanden heen, INF = er recht op af
 var backup := 0                   # hoeveel vrienden er vlak bij hem staan
 var height := 0.0                 # hoeveel hoger (of lager) dan de gewone vloer hij nu staat, op het scherm
+var guard_spot := Vector2.INF     # zijn plek in de kring om de Don, zie Battle._form_ring
 var inside := true                # nog buiten voor de deur of buiten beeld doet iemand niet mee
 
 var style := ""                    # zie FightStyle, leeg = geen
@@ -414,7 +419,7 @@ func _is_distracted(enemy: Unit) -> bool:
 
 ## In de minderheid kiest iemand zijn gevechten, behalve wie Reckless is
 func _is_careful() -> bool:
-	return battle.is_holding(gang) and _rage == 0 and not member.has_perk(Perk.RECKLESS)
+	return battle.is_holding(gang) and _rage == 0 and not member.has_perk(Perk.RECKLESS) and battle.leader_of(gang) == null
 
 ## Kijkt waar de vijanden staan en waar hij heen kan
 func _judge_danger() -> void:
@@ -647,9 +652,22 @@ func _choose_move(delta: float) -> Vector2:
 		var door := battle.room.door
 		var too_close := door.y - feet().y < DOORWAY * scale.x
 		return (feet() - door + Vector2(0, -60)).normalized() * _walk_speed() if too_close else Vector2.ZERO
+	if battle.leader_of(gang) != null and _rage == 0:
+		return _stay_close(battle.leader_of(gang))
 	if flank != Vector2.INF and _distance_to(target) > FLANK_UNTIL * scale.x:
 		return _walk_to(flank)
 	return _walk_to(target._reach_spot())
+
+## In een kring om de Don. De bende van de aanvaller loopt samen langzaam naar de vijand toe, die van de
+## verdediger wacht hem op.
+func _stay_close(leader: Unit) -> Vector2:
+	if leader == self:
+		return _walk_to(target._reach_spot()) * DON_PACE if gang == battle.attacker_gang else Vector2.ZERO
+	if _distance_to(target) < GUARD_REACH * scale.x:
+		return _walk_to(target._reach_spot())
+	if guard_spot == Vector2.INF or feet().distance_to(guard_spot) < GUARD_SLACK * scale.x:
+		return Vector2.ZERO
+	return _walk_to(guard_spot)
 
 ## Eerst naast de vijand gaan staan, dan is de beweging goed te zien. Geeft ZERO als hij goed staat.
 func _line_up(to_target: Vector2, delta: float) -> Vector2:
@@ -796,6 +814,10 @@ func _damage_dealt(enemy: Unit) -> float:
 	var factor: float = 1.0 + battle.perk(gang, "harder") + battle.boost(member, "courage")
 	if not _has_hit:
 		factor *= 1.0 + battle.boost(member, "bull")
+		if battle.uses(gang, Tactic.STORM):
+			factor *= Tactic.FIRST_BLOW
+	if battle.uses(gang, Tactic.SURROUND) and _is_distracted(enemy):
+		factor *= Tactic.BEHIND
 	if member.has_perk(Perk.LONE_WOLF):
 		if _alone:
 			factor *= Perk.LONE_WOLF_DAMAGE
@@ -828,8 +850,12 @@ func _damage_taken() -> float:
 		factor *= Perk.DIE_HARD_TAKEN
 	if _is_careful() and _fall_back_left <= 0:
 		factor *= GUARD_TAKEN
-	elif battle.waits_for_others(gang):
+	elif battle.is_coming_in(gang):
 		factor *= RUSH_TAKEN
+	if battle.uses(gang, Tactic.STORM):
+		factor *= Tactic.OPEN_TAKEN
+	elif battle.leader_of(gang) != null:
+		factor *= Tactic.RING_TAKEN
 	return factor
 
 ## Een beweging van zijn vechtstijl, of een klap met zijn wapen

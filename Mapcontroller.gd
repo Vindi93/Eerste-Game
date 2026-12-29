@@ -77,7 +77,9 @@ var map_view: MapView             # laat de kaart zien en regelt zoomen, slepen 
 var city_seed := 0                # bepaalt welke gewone huizen waar staan
 var selected_pos: Vector2i = Vector2i(-1, -1)
 var viewed_pos: Vector2i = Vector2i(-1, -1)   # aangetikt om te bekijken, niet om te verplaatsen
-var move_ui: PanelContainer
+var move_ui: Control         # het paneel om te verplaatsen, of een TacticScreen
+var attack_tactic := Tactic.STORM     # wat de speler het laatst koos, zie Tactic
+var defend_tactic := Tactic.PROTECT
 var amount_slider: HSlider
 var amount_label: Label
 var loss_label: Label        # waarschuwing dat je met deze aanval gebied kunt kwijtraken
@@ -271,7 +273,7 @@ func _on_window_resized() -> void:
 		menu_ui.size = screen
 	side.position.x = screen.x - PlacePanel.WIDTH
 	side.size.y = screen.y - TopBar.HEIGHT
-	if move_ui:
+	if move_ui is PanelContainer:   # een TacticScreen past zichzelf aan
 		move_ui.position = side.position
 		move_ui.size = side.size
 	for i in zoom_buttons.size():
@@ -579,6 +581,7 @@ func _to_save_data() -> Dictionary:
 		})
 	return {
 		"turn": turn_number,
+		"tactics": [attack_tactic, defend_tactic],
 		"grid_width": grid_width,
 		"grid_height": grid_height,
 		"city_seed": city_seed,
@@ -596,6 +599,9 @@ func _load_game(data: Dictionary) -> void:
 	save_id = SaveGame.id_of(data)
 	save_name = SaveGame.name_of(save_id)
 	turn_number = int(data.turn)
+	var tactics: Array = data.get("tactics", [attack_tactic, defend_tactic])
+	attack_tactic = int(tactics[0])
+	defend_tactic = int(tactics[1])
 	grid_width = int(data.grid_width)
 	grid_height = int(data.grid_height)
 	start_troops = int(data.start_troops)
@@ -1276,7 +1282,7 @@ func _on_tile_tapped(pos: Vector2i, spot: Vector2) -> void:
 		return
 	if move_ui:
 		# Nogmaals op de bestemming tikken = meteen gaan, met iedereen die aan staat
-		if pos == _pending_move.to and not confirm_button.disabled:
+		if not move_ui is TacticScreen and pos == _pending_move.to and not confirm_button.disabled:
 			_on_confirm_move()
 		return
 	Sound.play("tap")
@@ -1349,7 +1355,60 @@ func _ask_and_move(from: Vector2i, to: Vector2i, spot: Vector2) -> void:
 			nodes[to].owner.name_with_the, turns, "" if turns == 1 else "s"])
 		return
 	_pending_move = {"from": from, "to": to, "spot": spot}
-	_show_move_ui(nodes[from].movable_troops(), nodes[to].owner != null and nodes[to].owner != current_gang)
+	var target: MapNode = nodes[to]
+	var is_attack := target.owner != null and target.owner != current_gang
+	if is_attack and mini(available, home_rules.defenders_of(target).size()) >= Tactic.ASK_FROM:
+		_show_attack_ui(nodes[from], target)
+	else:
+		_show_move_ui(nodes[from].movable_troops(), is_attack)
+
+## Een groter gevecht: de speler kiest op een eigen scherm wie er gaat en met welke tactiek
+func _show_attack_ui(from: MapNode, target: MapNode) -> void:
+	var screen := TacticScreen.new(current_gang, from.movable_troops(), target.owner, home_rules.defenders_of(target), true, target.place_name())
+	screen.seats = _seats(current_gang, from.position, target.position)
+	screen.chosen = _first_choice(screen.own, screen.seats)
+	screen.tactic = attack_tactic
+	screen.warning = func(members: Array[GangMember]) -> String: return _loss_text(from, members.size())
+	screen.strength = func(members: Array[GangMember]) -> float: return sqrt(_fighting_power(members) / maxf(1, _defense_at(target)))
+	screen.cancelled.connect(_hide_move_ui)
+	screen.confirmed.connect(func(members: Array[GangMember], tactic: int):
+		attack_tactic = tactic
+		chosen = members
+		_on_confirm_move())
+	move_ui = screen
+	add_child(screen)
+	screen.open(map_view.position + map_view.point_of(_pending_move.spot))
+
+## De speler wordt aangevallen en kiest hoe zijn mensen zich verdedigen
+func _ask_defense(attacker: Gang, target: MapNode, attackers: Array[GangMember]) -> void:
+	var defenders := home_rules.defenders_of(target)
+	if mini(defenders.size(), attackers.size()) < Tactic.ASK_FROM:
+		return
+	var screen := TacticScreen.new(target.owner, defenders, attacker, attackers, false, target.place_name())
+	screen.chosen = defenders
+	screen.tactic = defend_tactic
+	screen.strength = func(_members: Array[GangMember]) -> float: return sqrt(_defense_at(target) / maxf(1, _fighting_power(attackers)))
+	add_child(screen)
+	Sound.play("turn")
+	screen.open()
+	defend_tactic = (await screen.confirmed)[1]
+	screen.queue_free()
+
+## Wat een bende in dit gevecht doet. De computer kiest elke keer opnieuw.
+func _tactic_of(gang: Gang, members: Array[GangMember], enemies: int, last_choice: int) -> int:
+	if not gang.is_player:
+		return Tactic.pick(members, enemies)
+	return last_choice if Tactic.fits(last_choice, members.size()) else Tactic.STORM
+
+## Wie er meegaat als de speler niets verandert. De Don blijft thuis, tenzij hij de enige is.
+func _first_choice(movable: Array[GangMember], seats: int) -> Array[GangMember]:
+	var first := movable.filter(func(m): return not m.is_don)
+	return (movable if first.is_empty() else first).slice(0, seats)
+
+## Verplaatsen kan geen kwaad, maar wie bij een aanval sneuvelt houdt een afgesneden stuk niet vast
+func _loss_text(from: MapNode, amount: int) -> String:
+	var lost := _lost_without(current_gang, from, amount)
+	return "" if lost.is_empty() else "You are cut off here. If you lose this battle, you also lose %s." % _blocks_text(lost)
 
 func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 	if move_ui:
@@ -1438,11 +1497,8 @@ func _show_move_ui(movable: Array[GangMember], is_attack: bool) -> void:
 		button.custom_minimum_size.y = 80
 		button.add_theme_font_size_override("font_size", 28)
 
-	# De Don blijft standaard thuis, tenzij hij de enige is. Wil je hem mee, dan tik je hem aan.
-	chosen = movable.filter(func(m): return not m.is_don)
-	if chosen.is_empty():
-		chosen = movable.duplicate()
-	chosen = chosen.slice(0, _seats(current_gang, _pending_move.from, _pending_move.to))
+	# Wil je de Don mee, dan tik je hem aan
+	chosen = _first_choice(movable, _seats(current_gang, _pending_move.from, _pending_move.to))
 	amount_slider.set_value_no_signal(chosen.size())
 	_update_chosen()
 
@@ -1465,14 +1521,10 @@ func _update_chosen() -> void:
 	if seats < move_rows.size():
 		amount_label.text += "\nThe plane has %d seats" % seats
 	confirm_button.disabled = chosen.is_empty() or chosen.size() > seats
-	# Verplaatsen kan geen kwaad, maar wie bij een aanval sneuvelt houdt een afgesneden stuk niet vast
 	var target: MapNode = nodes[_pending_move.to]
 	var is_battle := target.owner != null and target.owner != current_gang and _is_defended(target)
-	var lost: Array[MapNode] = []
-	if is_battle:
-		lost = _lost_without(current_gang, nodes[_pending_move.from], chosen.size())
-	loss_label.visible = not lost.is_empty()
-	loss_label.text = "You are cut off here. If you lose this battle, you also lose %s." % _blocks_text(lost)
+	loss_label.text = _loss_text(nodes[_pending_move.from], chosen.size()) if is_battle else ""
+	loss_label.visible = loss_label.text != ""
 	for member in move_rows:
 		ListScreen.mark_row(move_rows[member], member in chosen, current_gang.color)
 
@@ -1857,6 +1909,8 @@ func _show_move(from: MapNode, to: MapNode, moving: Array[GangMember]) -> void:
 func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMember]) -> void:
 	in_battle = true
 	var defender: Gang = target.owner
+	if defender.is_player:
+		await _ask_defense(attacker, target, attacker_troops)
 	# Geen preload: Battle verwijst via de kaartstijlen terug naar MapController, en dan blijft de scène leeg
 	var battle: Battle = load("res://Battle.tscn").instantiate()
 
@@ -1883,6 +1937,10 @@ func _run_battle(attacker: Gang, target: MapNode, attacker_troops: Array[GangMem
 	battle.perks = {
 		attacker: home_rules.battle_perks(attacker, target, true, attacker_troops.size(), fighters.size()),
 		defender: home_rules.battle_perks(defender, target, false, fighters.size(), attacker_troops.size()),
+	}
+	battle.tactics = {
+		attacker: _tactic_of(attacker, attacker_troops, fighters.size(), attack_tactic),
+		defender: _tactic_of(defender, fighters, attacker_troops.size(), defend_tactic),
 	}
 	home_rules.shoot_at(attacker_troops, target)
 	battle.dons = dons_of([attacker, defender], attacker_troops)
