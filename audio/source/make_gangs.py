@@ -6,6 +6,7 @@ hot    wat erbij komt als het spannend wordt
 
 Alle melodieën zijn hier bedacht, er zit geen bestaand liedje bij.
 """
+from real import SR, drum, guitar, real, solo
 from synth import *
 
 LAYERS = ("calm", "fight", "hot")
@@ -50,29 +51,12 @@ def shakuhachi(freq, dur):
     return shape(x, 0.04, 0.12) * 0.5
 
 
-def trumpet(freq, dur, mute=False):
-    x = vibrato_saw(freq, dur + 0.06, 0.007, 5.6, 1.0, 0.03)
-    x = band(x, 900, 2600) * 1.3 + band(x, None, 700) * 0.15 if mute else band(x, 200, 5200)
-    return shape(drive(x, 1.5), 0.02, 0.06) * 0.55
-
-
-def mandolin(freq, dur):
-    """Steeds opnieuw aangeslagen, zoals op een Siciliaans plein."""
-    hits = [(k * 0.075, pluck(freq, 0.3, 0.8, 0.99), 0.7 + 0.3 * (k % 2 == 0)) for k in range(max(1, int(dur / 0.075)))]
-    return fade_out(mix(*hits), 0.06) * 0.6
-
-
 def power_chord(freq, dur, muted=False):
     """Vervormde gitaar: grondtoon, kwint en octaaf door een oude versterker."""
     x = sum(pluck(freq * k, dur, 0.9, 0.993 if muted else 0.9995) * g for k, g in ((1, 1), (1.4983, 0.8), (2, 0.6)))
     if muted:
         x *= np.exp(-time_of(dur) * 12)[:len(x)]
     return fade_out(band(drive(band(x, 90, None), 9), 80, 3800), 0.03) * 0.5
-
-
-def lead_guitar(freq, dur):
-    x = vibrato_saw(freq, dur + 0.06, 0.01, 5.2, 1.0, 0.05)
-    return shape(band(drive(x, 6), 250, 3600), 0.008, 0.06) * 0.42
 
 
 def piano(freq, dur):
@@ -86,28 +70,6 @@ def piano(freq, dur):
         out += (np.sin(2 * np.pi * f * t) + 0.7 * np.sin(2 * np.pi * f * 1.0011 * t)) * ring / k ** 1.35
     out += band(noise(n), 700, 3500) * np.exp(-t * 120) * 0.25
     return shape(out, 0.002, 0.3) * 0.42
-
-
-def metal_guitar(freq, dur, muted=False, up=(1, 1.4983, 2)):
-    """Zwaar vervormd: eerst het laag eraf, dan hard oversturen, dan door een grote kast."""
-    x = sum(pluck(freq * k * rng.uniform(0.998, 1.002), dur, 1.0, 0.99 if muted else 0.9998) * g for k, g in zip(up, (1, 0.9, 0.5)))
-    x = band(drive(band(x, 140, None) * 1.4, 30), 75, 4600)
-    x += band(x, 2000, 3800) * 0.5 - band(x, 380, 700) * 0.35   # weinig midden, veel rand
-    if muted:
-        x *= np.exp(-time_of(dur) * 16)[:len(x)]
-    return fade_out(x, 0.015) * 0.42
-
-
-def twang(freq, dur):
-    """Rock-'n-rollgitaar met een korte echo."""
-    x = band(drive(pluck(freq, dur + 0.1, 1.0, 0.997), 2.2), 180, 5200)
-    return fade_out(mix(x, (0.11, x, 0.38), (0.22, x, 0.15)), 0.05) * 0.55
-
-
-def organ(freq, dur):
-    t = time_of(dur + 0.02)
-    x = sum(np.sin(2 * np.pi * freq * k * t) * g for k, g in ((0.5, 0.5), (1, 1), (2, 0.6), (3, 0.35), (4, 0.2)))
-    return shape(x * (1 + 0.12 * np.sin(2 * np.pi * 6.3 * t)), 0.006, 0.02) * 0.35
 
 
 def choir(freq, dur, vowel="o", men=9):
@@ -137,33 +99,8 @@ def bodhran(freq=95, dur=0.3):
     return sweep(freq * 1.5, freq, dur, 35) * decay(dur, 14) + band(noise(dur), 400, 2200) * decay(dur, 70) * 0.35
 
 
-def big_snare():
-    """De snare van de jaren 80: een galm die ineens wordt afgekapt."""
-    x = snare(0.4, 180)
-    tail = band(noise(0.4), 600, 6500) * 0.4 * np.exp(-time_of(0.4) * 3)
-    return fade_out(np.where(time_of(0.4) < 0.24, x + tail, (x + tail) * np.exp(-(time_of(0.4) - 0.24).clip(0) * 60)), 0.02)
-
-
-def ride():
-    return band(noise(0.35), 5500, 12000) * decay(0.35, 12) * 0.5 + sum(np.sin(2 * np.pi * f * time_of(0.35)) for f in (3110, 4270, 5330)) * decay(0.35, 14) * 0.05
-
-
 def crash():
     return band(noise(1.8), 3500, 13000) * decay(1.8, 2.6, 0.003)
-
-
-def shaker():
-    return band(noise(0.09), 5000, 12000) * np.sin(np.linspace(0, np.pi, seconds(0.09)))
-
-
-def synth_lead(freq, dur):
-    x = vibrato_saw(freq, dur + 0.15, 0.006, 5.0, 1.0) + vibrato_saw(freq * 1.006, dur + 0.15, 0.006, 5.3, 1.0)
-    return shape(band(x, 150, 4200), 0.015, 0.15) * 0.4
-
-
-def pad(freq, dur):
-    x = sum(saw(freq * d, dur + 0.6, 0.9) for d in (0.993, 1.0, 1.007))
-    return shape(band(x, 120, 1500), 0.35, 0.6) * 0.3
 
 
 # ---------- Schrijven ----------
@@ -171,15 +108,44 @@ def pad(freq, dur):
 class Layers:
     """Drie even lange stukken met hetzelfde tempo."""
 
-    def __init__(self, bpm, bars, swing=0.0, tune=1.0):
-        """tune = zoveel harder klinken de melodieën van line() dan hun eigen sterkte"""
+    def __init__(self, bpm, bars, swing=0.0, tune=1.0, loose=0.0):
+        """tune = zoveel harder klinken de melodieën van line() dan hun eigen sterkte
+        loose = zoveel seconden speelt iedereen hoogstens naast de tel, zoals een echte band"""
+        self.loose = loose
         self.tune = {"calm": tune, "fight": 1.0, "hot": 1.5}
         self.parts = {layer: Song(bpm, bars, swing, tail=3) for layer in LAYERS}
         self.beat = 60 / bpm
         self.bars = bars
 
     def add(self, layer, bar, beat, x, gain=1.0, pan=0.0, wet=0.0):
+        if self.loose:
+            late = rng.uniform(-1, 1) * self.loose / self.beat
+            if bar * 4 + beat + late > 0 and beat * 2 % 1 != 0.5:   # de swing kijkt naar de precieze tel
+                beat += late
+            gain *= rng.uniform(0.88, 1.1)
         self.parts[layer].add(bar, beat, x, gain, pan, wet)
+
+    def hits(self, layer, bar, pattern, sound, gain, pan=0.0, wet=0.0):
+        """Een maat in 16 stappen: x is een slag, o een zachte, - is stil."""
+        for k, c in enumerate(pattern.replace(" ", "")):
+            if c != "-":
+                self.add(layer, bar, k / 4, sound(), gain * (0.5 if c == "o" else 1), pan, wet)
+
+    def riff(self, layer, bar, pattern, root, gain, drive=14, wet=0.05, chugs=True, scoop=0.3):
+        """Een gitaarmaat in 16 stappen, links en rechts door een andere gitarist. x is een gedempte aanslag, een
+        cijfer een akkoord dat zoveel halve tonen boven root doorklinkt tot de volgende aanslag, - is wachten."""
+        steps = pattern.replace(" ", "")
+        for k, c in enumerate(steps):
+            if c == "-" or c == "x" and not chugs:
+                continue
+            end = next((i for i in range(k + 1, 16) if steps[i] != "-" and (chugs or steps[i] != "x")), 16)
+            for side in (0, 1):
+                if c == "x":
+                    x = guitar((root, root + 7), 0.14, True, drive, 4, side, scoop)
+                else:
+                    low = root + int(c, 16)
+                    x = guitar((low, low + 7, low + 12), (end - k) / 4 * self.beat, False, drive, 3, side, scoop)
+                self.add(layer, bar, k / 4, x, gain * (0.85 if c == "x" else 1), 0.85 if side else -0.85, wet)
 
     def line(self, layer, bar, text, instrument, gain, pan=0.0, wet=0.3, octaves=0, up=0):
         """Een melodie als "D5:1.5 E5:.5 -:1": noot en aantal tellen, - is een rust."""
@@ -223,48 +189,49 @@ class Layers:
 # ---------- De acht thema's ----------
 
 def mafia():
-    """Rokerige jazz met een mandoline en een gedempte trompet."""
-    s = Layers(124, 24, 0.33, 1.6)
-    turn = [("D2 F2 A2 C#3", "F3 A3 C4 E4"), ("Bb1 D2 F2 A2", "D3 F3 A3 C4"), ("G1 Bb1 D2 F2", "F3 Bb3 D4"), ("A1 C#2 E2 G2", "G3 C#4 E4")]
-    bridge = [("G1 Bb1 D2 E2", "F3 Bb3 D4"), ("D2 E2 F2 G2", "F3 A3 D4"), ("E2 G2 Bb1 G1", "G3 Bb3 D4"), ("A1 E2 C#2 A1", "G3 C#4 E4")]
-    for bar in range(24):
-        walk, chord = (bridge if 8 <= bar < 16 and bar // 4 == 2 else turn)[bar % 4]
-        for i, n in enumerate(walk.split()):
-            s.add("calm", bar, i, upright(note(n), 0.42), 0.85)
-        s.chord("calm", bar, 0.5 if bar % 2 else 1.5, chord, 0.7, epiano, 0.13, -0.3, 0.4)
-        for beat in (0, 1, 1.5, 2, 3, 3.5):
-            s.add("calm", bar, beat, ride(), 0.1 if beat % 1 else 0.15, 0.35, 0.1)
-        for beat in (0, 2):
-            s.add("fight", bar, beat, kick(50, 150), 0.6)
-        for beat in (1, 3) if bar % 4 != 3 else (1, 2.5, 3, 3.5):
-            s.add("fight", bar, beat, snare(0.2, 200), 0.42, 0.05, 0.2)
-        for k in range(8):
-            s.add("fight", bar, k / 2, hat(0.05, 75), 0.2 if k % 2 == 0 else 0.13, 0.3)
-        s.chord("fight", bar, 0, chord, 0.2, brass, 0.16, 0.2, 0.3)
-        s.chord("fight", bar, 1.5, chord, 0.15, brass, 0.13, 0.2, 0.3)
-        for k in range(8):   # zenuwachtige strijkers en extra trommels
-            s.add("hot", bar, k / 2, strings(note(chord.split()[k % 3]) * 2, 0.07, 0.01), 0.42, -0.35, 0.2)
-        for beat in (0.5, 1.5, 2.5, 3.5):
-            s.add("hot", bar, beat, tom(95 if beat < 2 else 75, 0.35), 0.4, -0.2 + beat * 0.1, 0.2)
-        s.add("hot", bar, 0, brass(note(walk.split()[0]) * 2, 0.5), 0.4, 0, 0.3)
-    # Een piano achter in de zaal: zachte akkoorden na de tel, en een antwoord waar de melodie ademt
-    for bar in range(24):
-        chord = (bridge if 8 <= bar < 12 else turn)[bar % 4][1]
-        s.chord("calm", bar, 2.5 if bar % 2 else 3.5, chord, 0.5, piano, 0.13, 0.3, 0.45)
+    """Een donker steegje na middernacht: sluipende bas, vibrafoon, een verre trompet en een piano die iets weet."""
+    s = Layers(84, 16, 0.3, 1.5, 0.008)
+    a = [("D2 A2 C#3", "F3 A3 C#4 E4"), ("Eb2 Bb2 D3", "G3 Bb3 D4"), ("B1 F2 A2", "F3 A3 D4"), ("A1 E2 G2", "G3 Bb3 C#4")]
+    b = [("G1 D2 Bb2", "Bb3 D4 E4"), ("F2 D2 A1", "A3 D4 F4"), ("E2 B1 D2", "G#3 D4 F4"), ("A1 Bb1 C#2", "G3 C#4 Eb4")]
+    bass, vibes, keys = real(32, 100, 0.3, 40), real(11, 70, 1.5, 65), real(0, 62, 1.2, 60)
+    for bar in range(16):
+        walk, chord = (b if 8 <= bar < 12 else a)[bar % 4]
+        names = chord.split()
+        for beat, n in zip((0, 1.5, 3), walk.split()):
+            s.add("calm", bar, beat, bass(note(n), 0.9 * s.beat), 0.95)
+        for i, n in enumerate(names):
+            s.add("calm", bar, 0.5 + i, vibes(note(n) * 2, 1.4), 0.3, 0.4, 0.8)
+        s.chord("calm", bar, 1.5 if bar % 2 else 2.5, chord, 0.4, keys, 0.2, -0.3, 0.5)
+        s.hits("calm", bar, "--x- --x- --x- --xo", lambda: drum(44, 60, 40), 0.1, 0.3, 0.2)   # de tikkende klok
+        s.hits("calm", bar, "---- x--- ---- x---", lambda: drum(37, 70, 40), 0.12, -0.2, 0.7)
+        # Gevecht: een sluipende loop van strijkers onder een zenuwachtig bekken
+        r = note(walk.split()[0])
+        for k, step in enumerate((1, 1, 1.189, 1, 1.4983, 1, 1.189, 1)):
+            s.add("fight", bar, k / 2, real(42, 118, 0.1, 45)(r * 2 * step, 0.13), 0.42 if k % 4 == 0 else 0.3, -0.35, 0.25)
+            s.add("fight", bar, k / 2, real(45, 110, 0.4, 60)(r * 4 * step, 0.2), 0.26, 0.35, 0.35)
+        s.hits("fight", bar, "x--- x-ox --x- x-ox".replace("x-ox", "x-o-"), lambda: drum(51, 90), 0.24, 0.35, 0.1)
+        s.hits("fight", bar, "x--- --x- --x- ----" if bar % 2 else "x--- ---- x-x- ----", lambda: drum(36, 110), 0.6)
+        s.hits("fight", bar, "---- x--o ---- x-oo" if bar % 4 == 3 else "---- x--- -o-- x---", lambda: drum(38, 100), 0.45, 0.05, 0.25)
+        s.add("fight", bar, 0, real(47, 115, 1.2, 45)(r * 2 if r < 60 else r, 0.8), 0.45, 0, 0.5)
+        s.chord("fight", bar, 1.5, chord, 0.22, real(59, 115, 0.2), 0.16, 0.2, 0.4)
+        # Spannend: trillende strijkers, lage hoorns en een piano die blijft hameren
+        s.chord("hot", bar, 0, chord, 3.95, real(44, 105, 0.3), 0.3, -0.3, 0.4)
+        for k in range(16):
+            s.add("hot", bar, k / 4, real(0, 100, 0.2)(note(names[(0, 1, 2, 1)[k % 4]]) * 2, 0.12), 0.3 if k % 4 == 0 else 0.2, 0.35, 0.25)
+        s.add("hot", bar, 0, real(60, 118, 0.4, 45)(r * 2, 1.8 * s.beat), 0.5, 0, 0.4)
+        s.hits("hot", bar, "x--x --x- x--x --xx", lambda: drum(41, 105), 0.42, -0.2, 0.25)
         if bar % 4 == 0:
-            s.chord("calm", bar, 0, chord, 2.5, piano, 0.12, 0.3, 0.45, 0.06)
-    for bar, fill in ((1, "-:2.5 A5:.5 F5:.5 D5:.5"), (3, "-:2.5 E5:.5 G5:.5 Bb5:.5"), (7, "-:2 C#6:.5 A5:.5 G5:.5 E5:.5"), (9, "-:2.5 D5:.5 F5:.5 A5:.5"),
-                      (12, "D5:1 F5:.5 A5:.5 C6:1 A5:1 Bb5:1.5 A5:.5 F5:1 D5:1 F5:1 D5:.5 Bb4:.5 D5:2 C#5:1 E5:1 G5:.5 E5:.5 C#5:1"),
-                      (17, "-:2.5 A5:.5 F5:.5 D5:.5"), (19, "-:2.5 E5:.5 G5:.5 Bb5:.5"), (23, "-:2 A5:.5 F5:.5 D5:1")):
-        s.line("calm", bar, fill, piano, 0.13, 0.3, 0.5)
-    tune = "D5:1.5 C#5:.5 D5:1 A4:1 F4:3 -:1 G4:1.5 A4:.5 Bb4:1 D5:1 C#5:3 -:1"
-    s.line("calm", 0, tune, lambda f, d: trumpet(f, d, True), 0.4, 0.15, 0.6)
-    s.line("calm", 4, "D5:1.5 E5:.5 F5:1 D5:1 A5:2 F5:1 D5:1 Bb4:1.5 D5:.5 G5:1 F5:1 E5:2 C#5:1 A4:1", mandolin, 0.42, -0.25, 0.4)
-    s.line("calm", 8, "Bb4:2 D5:1 G5:1 F5:3 -:1 E5:1.5 D5:.5 Bb4:1 G4:1 A4:3 -:1", lambda f, d: trumpet(f, d, True), 0.36, 0.15, 0.6)
-    s.line("calm", 16, tune, mandolin, 0.42, -0.25, 0.4)
-    s.line("calm", 20, "D5:1 F5:1 A5:1 G#5:1 A5:2 F5:2 G5:1 F5:1 E5:1 C#5:1 D5:3 -:1", lambda f, d: trumpet(f, d, True), 0.36, 0.15, 0.6)
-    s.line("hot", 16, tune, trumpet, 0.38, 0.1, 0.4)
-    return s.render(1.8)
+            s.add("hot", bar, 0, real(14, 90, 3, 60)(note("D4") if bar != 8 else note("G3"), 2), 0.4, 0.2, 0.6)
+    far, low_reed = real(59, 88, 0.3, 69), real(71, 75, 0.3, 65)
+    tune = "A4:2.5 Bb4:.5 A4:.5 F4:.5 G4:3 -:1 F4:1.5 E4:.5 D4:2 C#4:1.5 Bb3:.5 C#4:1 -:1"
+    s.line("calm", 0, tune, far, 0.34, 0.15, 1.1)
+    s.line("calm", 4, "-:1 D5:.5 E5:.5 F5:1 A5:1 -:1 G5:.5 F5:.5 D5:1 Bb4:1 -:1 F5:.5 D5:.5 B4:2 -:1 C#5:.5 E5:.5 G5:1 Bb5:1", keys, 0.42, -0.25, 0.8)
+    s.line("calm", 8, "D5:2 E5:1 D5:1 A4:3 -:1 G#4:1.5 B4:.5 D5:1 F5:1 Eb5:2 C#5:1.5 -:.5", low_reed, 0.34, 0.1, 0.9)
+    s.line("calm", 12, tune, far, 0.32, 0.15, 1.1)
+    s.line("calm", 12, "-:4 -:2 D6:.5 Bb5:.5 G5:1 -:4 -:2 G5:.5 E5:.5 C#5:1", keys, 0.34, -0.25, 0.8)
+    s.line("hot", 8, "D5:2 E5:1 D5:1 A4:3 -:1 G#4:1.5 B4:.5 D5:1 F5:1 Eb5:2 C#5:1.5 -:.5", real(56, 110, 0.2, 69), 0.55, 0.1, 0.5)
+    s.line("hot", 12, tune, real(56, 110, 0.2, 69), 0.55, 0.1, 0.5)
+    return s.render(3.2)
 
 
 def yakuza():
@@ -306,114 +273,113 @@ def yakuza():
 
 
 def bikers():
-    """Heavy metal: gedempte gitaren die galopperen, dubbele basdrum en twee gitaren in harmonie."""
-    s = Layers(138, 28, tune=1.5)
-    roots = "E2 E2 G2 F2 E2 E2 C2 D2".split()
-    bridge = "C2 C2 D2 D2 E2 E2 F2 B1".split()
-    # Per maat 16 stappen: x is gedempt, O is een open akkoord op de grondtoon, F eentje een halve toon hoger, - is stil
-    riffs = ("x-xxx-xxO--xF-O-", "x-xxx-xxO--xO-F-", "x-xxx-xxx-xxO---", "O--xF--xO--xx-xx")
+    """Metal in lage B: gitaren als kettingzagen, dubbele basdrum, en een breuk op halve snelheid."""
+    s = Layers(144, 28, tune=1.3, loose=0.004)
+    fast = ("0-xx x-xx 1-xx x-xx", "0-xx x-xx 6-5- 3-1-", "0-xx x-xx 1-xx x-xx", "xx3- xx1- xx6- 5-3-")
+    gallop = ("x-xx x-xx 0--- 1---", "x-xx x-xx 3--- 1---", "x-xx x-xx 0--- 6---", "x-xx 5--- 3--- 1---")
+    slow = ("0--- ---- --xx 1---", "0--- ---- 6--- 5---", "0--- ---- --xx 1---", "3--- ---- 1--- x-x-")
+    bass = real(34, 118, 0.05, 38)
     for bar in range(28):
-        root = (bridge if 16 <= bar < 24 else roots)[bar % 8]
-        r = note(root)
-        half = 8 <= bar < 12   # even alles op halve snelheid
-        # Rustig: een galmende schone gitaar boven een lange, verre dreun
-        for k, step in enumerate((1, 1.4983, 2, 2.3784, 2.9966, 2.3784, 2, 1.4983)):
-            s.add("calm", bar, k / 2, pluck(r * 2 * step, 1.1, 0.75, 0.998), 0.3 if k % 4 == 0 else 0.2, -0.3 if k % 2 else 0.3, 0.5)
-        if bar % 2 == 0:
-            s.add("calm", bar, 0, metal_guitar(r, 7.6 * s.beat if (bridge if 16 <= bar < 24 else roots)[(bar + 1) % 8] == root else 3.8 * s.beat), 0.2, 0, 0.5)
-        elif (bridge if 16 <= bar < 24 else roots)[bar % 8 - 1] != root:
-            s.add("calm", bar, 0, metal_guitar(r, 3.8 * s.beat), 0.2, 0, 0.5)
-        for beat in (0, 2.5):
-            s.add("calm", bar, beat, kick(44, 130), 0.45)
-        s.add("calm", bar, 2, tom(80, 0.6), 0.32, 0.2, 0.5)
-        s.add("calm", bar, 0, synth_bass(r, 3.6 * s.beat, 2, 400), 0.2)
-        # Gevecht: links en rechts apart ingespeeld, dan klinkt het breed
-        for side in (-0.8, 0.8):
-            for k, c in enumerate(riffs[3] if half else riffs[bar % 4] if bar % 4 < 3 else riffs[0]):
-                if c == "-":
-                    continue
-                f = r * (1.0595 if c == "F" else 1)
-                s.add("fight", bar, k / 4 + rng.uniform(0, 0.008), metal_guitar(f, 0.13 if c == "x" else 0.42, c == "x"), 0.4 if c == "x" else 0.46, side)
-        for k in range(8):
-            s.add("fight", bar, k / 2, synth_bass(r, 0.2, 6, 900), 0.26)
-        for k in (0, 6) if half else (0, 2, 3, 6, 7, 8, 10, 11, 14, 15):
-            s.add("fight", bar, k / 4, kick(50, 210, 0.22), 0.6)
-        for beat in (2,) if half else (1, 3) if bar % 8 != 7 else (1, 2, 2.5, 3, 3.25, 3.5, 3.75):
-            s.add("fight", bar, beat, snare(0.26, 200), 0.62, 0, 0.25)
-        for beat in range(4):
-            s.add("fight", bar, beat, hat(0.18, 18), 0.22, 0.35)
+        half = 16 <= bar < 24
+        steps = (slow if half else gallop if 8 <= bar < 16 else fast)[bar % 4]
+        root = 35 + (3 if 12 <= bar < 16 else 0)   # B, en even naar D
+        r = note("B1") * 2 ** ((root - 35) / 12)
+        # Rustig: dezelfde riff zonder het gedempte hakken, log en zwaar
+        s.riff("calm", bar, steps, root, 0.42, 9, 0.2, False)
+        s.hits("calm", bar, "x--- ---- --x- ----", lambda: drum(36, 118, 16), 0.5)
+        s.hits("calm", bar, "---- ---- x--- ----", lambda: drum(38, 118, 16), 0.45, 0, 0.5)
+        s.hits("calm", bar, "x--- x--- x--- x---", lambda: drum(51, 90), 0.14, 0.35, 0.2)
+        for k, c in enumerate(steps.replace(" ", "")):
+            if c != "-":
+                up = 0 if c == "x" else int(c)
+                s.add("fight", bar, k / 4, bass(r * 2 ** (up / 12), 0.12 if c == "x" else 0.3), 0.42)
+                if c != "x":
+                    s.add("calm", bar, k / 4, bass(r * 2 ** (up / 12), s.beat * 1.5), 0.34)
+        # Gevecht
+        s.riff("fight", bar, steps, root, 0.62, 22)
+        kicks = "x--- --x- --xx x---" if half else "x-xx x-xx x-xx x-xx" if bar % 4 != 3 else "xxxx xxxx xxxx xxxx"
+        s.hits("fight", bar, kicks, lambda: drum(36, 122, 16), 0.5)
+        s.hits("fight", bar, kicks, lambda: kick(55, 260, 0.1), 0.2)   # de harde tik van de klopper
+        s.hits("fight", bar, "---- ---- x--- ----" if half else "---- x--- ---- x---" if bar % 4 != 3 else "---- x--- x-x- xxxx", lambda: drum(38, 124, 16), 0.68, 0, 0.22)
+        s.hits("fight", bar, "x--- x--- x--- x---", lambda: drum(49 if half else 46, 105, 16), 0.2 if half else 0.24, 0.4, 0.1)
         if bar % 4 == 0:
-            s.add("fight", bar, 0, crash(), 0.26, -0.3, 0.2)
-        # Spannend: dubbele basdrum zonder pauze, open akkoorden en een ride die doorhakt
-        for k in range(16):
-            s.add("hot", bar, k / 4, kick(54, 230, 0.13), 0.36)
-        for beat, d in ((0, 1.9), (2, 1.9)):
-            s.add("hot", bar, beat, metal_guitar(r * 2, d * s.beat), 0.34, 0.45 if beat else -0.45, 0.15)
-        for k in range(8):
-            s.add("hot", bar, k / 2, ride(), 0.2, -0.35, 0.1)
+            s.add("fight", bar, 0, drum(49, 122, 16, 1.6), 0.4, -0.4, 0.2)
+        # Spannend: de drummer slaat door, en een derde gitaar scheurt eroverheen
+        s.hits("hot", bar, "xxxx xxxx xxxx xxxx", lambda: drum(36, 118, 16), 0.32)
+        s.hits("hot", bar, "--x- --x- --x- --x-" if not half else "---- x--- ---- x-xx", lambda: drum(38, 112, 16), 0.32, 0, 0.15)
+        s.hits("hot", bar, "x-x- x-x- x-x- x-x-", lambda: drum(53, 100), 0.16, -0.4, 0.1)
+        s.riff("hot", bar, steps, root + 12, 0.3, 18, 0.15, False, 0.1)
         if bar % 2 == 0:
-            s.add("hot", bar, 0, crash(), 0.22, 0.4, 0.2)
-    slow = lambda f, d: lead_guitar(f, d) * np.minimum(1, time_of(d + 0.06) * 5)
-    s.line("calm", 4, "E5:3 D5:.5 B4:.5 G4:4 A4:2 G4:1 E4:1 F4:2 D4:2", slow, 0.24, 0.1, 0.8)
-    s.line("calm", 12, "B4:3 A4:.5 G4:.5 E5:4 G5:2 E5:1 C5:1 D5:2 F#5:2", slow, 0.24, 0.1, 0.8)
-    s.line("calm", 20, "E5:4 G5:2 B5:2 A5:3 G5:1 F#5:4", slow, 0.24, 0.1, 0.8)
-    high = "E5:.5 F5:.5 E5:.5 D5:.5 E5:1 B4:1 G5:.5 F5:.5 E5:.5 D5:.5 E5:2 B5:1 A5:.5 G5:.5 D5:1 G5:1 A5:1 G5:.5 F5:.5 C5:1 A4:1"
-    low_part = "C5:.5 D5:.5 C5:.5 B4:.5 C5:1 G4:1 E5:.5 D5:.5 C5:.5 B4:.5 C5:2 G5:1 F5:.5 E5:.5 B4:1 E5:1 F5:1 E5:.5 D5:.5 A4:1 F4:1"
-    run = "E5 G5 C6 G5 E6 C6 G5 E5 E5 G5 C6 G5 E6 C6 G5 E5 F#5 A5 D6 A5 F#6 D6 A5 F#5 F#5 A5 D6 A5 F#6 D6 A5 F#5 E5 G5 B5 E6 G6 E6 B5 G5 E5 G5 B5 E6 G6 E6 B5 G5 F5 A5 C6 F6 C6 A5 F5 A5 D#5 F#5 B5 D#6 B5 F#5 D#5 B4"
+            s.add("hot", bar, 0, drum(57, 120, 16, 1.6), 0.3, 0.45, 0.2)
+        if bar % 8 == 7:
+            s.hits("hot", bar, "xx-- ---- ---- ----", lambda: drum(50, 122, 16), 0.5, -0.4, 0.2)
+            s.hits("hot", bar, "--xx xx-- ---- ----", lambda: drum(47, 122, 16), 0.5, 0, 0.2)
+            s.hits("hot", bar, "---- --xx xxxx xxxx", lambda: drum(43, 122, 16), 0.5, 0.4, 0.2)
+    wail, high = solo(8, 0.4), solo(14, 0.5)
+    s.line("calm", 8, "B4:3 C5:1 D5:2 C5:1 B4:1 F#4:3 G4:1 F5:2 E5:1 C5:1 D5:3 F5:1 F#5:2 F5:1 D5:1 A4:3 C5:1 B4:2 -:2", wail, 0.34, 0.1, 0.7)
+    s.line("calm", 20, "B4:4 -:1 F5:1 E5:1 C5:1 B4:4 D5:2 C5:2", wail, 0.34, 0.1, 0.7)
+    lick = "B5:.5 C6:.5 B5:.5 G5:.5 F#5:.5 G5:.5 F#5:.5 D5:.5 B4:.5 D5:.5 F#5:.5 B5:.5 C6:.5 B5:.5 A5:.5 G5:.5 F#5:1 B5:1 C6:1 B5:1 D6:.5 C6:.5 B5:.5 G5:.5 F5:.5 E5:.5 D5:.5 C5:.5"
+    under = "G5:.5 A5:.5 G5:.5 E5:.5 D5:.5 E5:.5 D5:.5 B4:.5 F#4:.5 B4:.5 D5:.5 G5:.5 A5:.5 G5:.5 F#5:.5 E5:.5 D5:1 G5:1 A5:1 G5:1 B5:.5 A5:.5 G5:.5 E5:.5 D5:.5 C5:.5 B4:.5 A4:.5"
     for bar in (0, 4, 24):
-        s.line("hot", bar, high, lead_guitar, 0.36, -0.2, 0.3)
-        s.line("hot", bar, low_part, lead_guitar, 0.3, 0.2, 0.3)
-    s.line("hot", 12, "E5:2 G5:1 B5:1 E6:3 D6:.5 B5:.5 G5:1 B5:1 D6:2 C6:1 A5:1 F5:2", lead_guitar, 0.4, 0, 0.4)
-    s.line("hot", 16, " ".join(f"{n}:.5" for n in run.split()), lead_guitar, 0.34, 0, 0.35)
-    return s.render(1.3)
+        s.line("hot", bar, lick, high, 0.42, -0.25, 0.3)
+        s.line("hot", bar, under, high, 0.34, 0.25, 0.3)
+    s.line("hot", 16, "B5:3 A5:.5 F#5:.5 F5:2 E5:2 D6:3 C6:1 B5:4 F#6:3 E6:1 F6:2 E6:1 C6:1 B5:3 D6:1 F#5:4", high, 0.46, 0, 0.45)
+    return s.render(1.4)
 
 
 def skinheads():
-    """Ska: de gitaar op de tegenslag, een lopende bas en koper."""
-    s = Layers(144, 28, tune=1.4)
-    chords = [("A2", "A3 C4 E4"), ("A2", "A3 C4 E4"), ("D2", "A3 D4 F4"), ("E2", "G#3 B3 E4"), ("A2", "A3 C4 E4"), ("F2", "A3 C4 F4"), ("D2", "A3 D4 F4"), ("E2", "G#3 D4 E4")]
-    for bar in range(28):
-        root, chord = chords[bar % 8] if bar < 24 else chords[4 + bar % 4]
+    """Een zweterig zaaltje: ska met een orgel en echte blazers, en rauwe straatpunk zodra het erop aankomt."""
+    s = Layers(136, 24, 0.12, 1.3, 0.007)
+    chords = [("A1", "A3 C4 E4"), ("A1", "A3 C4 E4"), ("D2", "A3 D4 F4"), ("E2", "G#3 B3 E4"), ("A1", "A3 C4 E4"), ("F1", "A3 C4 F4"), ("D2", "A3 D4 F4"), ("E2", "G#3 D4 E4")]
+    bass, organ_, clean = real(33, 108, 0.06, 42), real(17, 90, 0.05), real(27, 112, 0.03, 57)
+    for bar in range(24):
+        root, chord = chords[bar % 8]
         r = note(root)
-        third = 1.26 if root in ("E2", "F2") else 1.189
-        for beat, k in ((0, 1), (1, third), (2, 1.5), (3, third), (3.5, 1.5)):
-            s.add("calm", bar, beat, upright(r * k, 0.36), 0.85)
+        third = 1.26 if root in ("E2", "F1") else 1.189
+        for beat, k in ((0, 1), (1, third), (2, 1.4983), (2.5, 1.6818 if third < 1.2 else 1.4983), (3, third), (3.5, 1.4983)):
+            s.add("calm", bar, beat, bass(r * k, 0.4 * s.beat if beat % 1 or beat == 2 else 0.8 * s.beat), 0.8)
         for beat in (0.5, 1.5, 2.5, 3.5):
-            for n in chord.split():
-                s.add("calm", bar, beat, pluck(note(n), 0.11, 0.9, 0.985), 0.26, -0.35, 0.15)
-            s.chord("calm", bar, beat, chord, 0.22, organ, 0.13, 0.35, 0.2)
-        for beat in (1, 3):
-            s.add("calm", bar, beat, rim(), 0.24, 0, 0.3)
+            s.chord("calm", bar, beat, chord, 0.2, clean, 0.36, -0.45, 0.12, 0.012)
+            s.chord("calm", bar, beat, chord, 0.3, organ_, 0.17, 0.45, 0.2)
+        s.hits("calm", bar, "---- ---- x--- ----", lambda: drum(36, 105, 8), 0.5)
+        s.hits("calm", bar, "---- ---- x--- ----" if bar % 4 != 3 else "---- ---- x--- x-xx", lambda: drum(37 if bar % 4 != 3 else 38, 105, 8), 0.4, 0, 0.25)
+        s.hits("calm", bar, "o-x- o-x- o-x- o-x-", lambda: drum(42, 90), 0.2, 0.3)
+        if bar % 8 == 0:
+            s.add("calm", bar, 0, drum(49, 95, 8, 1.4), 0.16, 0.3, 0.2)
+        # Gevecht: twee gitaren op standje rauw en een drummer die rechtdoor gaat
+        low = {"A1": 45, "D2": 50, "E2": 40, "F1": 41}[root]
+        s.riff("fight", bar, "0-0- 0-0- 0-0- 0-0-" if bar % 8 < 6 else "0--- --0- --0- 0---", low, 0.5, 8, 0.1, True, 0.0)
         for k in range(8):
-            s.add("calm", bar, k / 2, hat(), 0.09 if k % 2 == 0 else 0.17, 0.3)
-        for beat in (0, 1, 2, 3):
-            s.add("fight", bar, beat, kick(), 0.65)
-        for beat in (1, 3) if bar % 4 != 3 else (1, 2.5, 3, 3.5, 3.75):
-            s.add("fight", bar, beat, snare(0.18, 220), 0.55, 0, 0.12)
-        for k in range(4):
-            s.add("fight", bar, k + 0.5, power_chord(r * 2, 0.13, True), 0.4, -0.3)
-            s.add("fight", bar, k + 0.5, hat(0.12, 30), 0.2, 0.3)
-        for k in range(8):   # laarzen, en een gitaar die alles volspeelt
-            s.add("hot", bar, k / 2, power_chord(r * 2, 0.19), 0.34, 0.4)
-            s.add("hot", bar, k / 2, synth_bass(r, 0.18, 4, 900), 0.2)
-        for beat in (0, 2):
-            s.add("hot", bar, beat, tom(58, 0.35), 0.5, 0, 0.3)
+            s.add("fight", bar, k / 2, real(34, 118, 0.04, 42)(r, 0.2), 0.42)
+        s.hits("fight", bar, "x--- --x- x-x- ----" if bar % 2 else "x--- --x- x--- --x-", lambda: drum(36, 118, 16), 0.6)
+        s.hits("fight", bar, "---- x--- ---- x---" if bar % 4 != 3 else "---- x--- --x- xxxx", lambda: drum(38, 118, 8), 0.6, 0, 0.2)
+        s.hits("fight", bar, "x-x- x-x- x-x- x-x-", lambda: drum(46, 88), 0.2, 0.35)
         if bar % 4 == 0:
-            s.add("hot", bar, 0, crash(), 0.24, 0.2, 0.2)
+            s.add("fight", bar, 0, drum(49, 118, 8, 1.5), 0.34, -0.35, 0.15)
+        # Spannend: laarzen op een houten vloer en dubbel tempo
+        s.hits("hot", bar, "x--- x--- x--- x---", lambda: drum(41, 122, 16), 0.6, 0, 0.35)
+        s.hits("hot", bar, "--x- --x- --x- --x-", lambda: drum(38, 110, 8), 0.36, 0, 0.2)
+        s.riff("hot", bar, "0--- ---- 0--- ----", low + 12, 0.34, 7, 0.15, False, 0.0)
+        s.hits("hot", bar, "x--- x--- x--- x---", lambda: drum(57, 95, 8), 0.14, 0.4, 0.1)
     horns = "A4:.5 C5:.5 E5:1 D5:.5 C5:.5 A4:1 -:.5 A4:.5 C5:.5 D5:.5 E5:2 F5:1 D5:1 A4:1 D5:1 E5:1.5 D5:.5 B4:2"
-    for bar in (4, 20):
-        s.line("calm", bar, horns, trumpet, 0.3, 0.15, 0.3)
-        s.line("calm", bar, horns, trumpet, 0.24, -0.15, 0.3, -1)
-    s.line("calm", 12, "E5:1 C5:.5 A4:.5 C5:1 E5:1 F5:1.5 E5:.5 C5:2 D5:.5 E5:.5 F5:1 E5:.5 D5:.5 A4:1 B4:1 D5:1 G#4:2", organ, 0.3, 0.2, 0.3)
-    s.line("hot", 4, horns, trumpet, 0.34, 0, 0.3)
-    for bar in (8, 9, 16, 17, 24, 25):   # de hele straat roept mee
-        s.line("hot", bar, "A3:.5 -:.5 A3:.5 -:.5 C4:1 A3:1", lambda f, d: choir(f, d, "o", 7), 0.4, 0, 0.35)
-    return s.render(1.2)
+    tenor, bone, top = real(66, 108, 0.12, 60), real(57, 108, 0.12, 55), real(56, 104, 0.12, 69)
+    for bar in (0, 8, 16):   # tenorsax voorop, in het refrein de trompet en trombone erbij
+        s.line("calm", bar, horns, tenor, 0.44, 0.1, 0.3, -1)
+        if bar:
+            s.line("calm", bar, horns, bone, 0.3, -0.25, 0.3, -1)
+            s.line("calm", bar, horns, top, 0.24, 0.3, 0.3)
+    s.line("calm", 12, "E5:1 C5:.5 A4:.5 C5:1 E5:1 F5:1.5 E5:.5 C5:2 D5:.5 E5:.5 F5:1 E5:.5 D5:.5 A4:1 B4:1 D5:1 G#4:2", organ_, 0.4, 0.3, 0.3)
+    s.line("hot", 0, horns, solo(7, 0.25, second=12), 0.56, 0, 0.25)
+    s.line("hot", 8, horns, tenor, 0.54, 0.2, 0.25, -1)
+    s.line("hot", 8, horns, top, 0.48, -0.2, 0.25)
+    s.line("hot", 12, "A5:1 E5:.5 G5:.5 A5:1 C6:1 A5:1.5 G5:.5 F5:1 C5:1 D5:.5 F5:.5 A5:1 F5:.5 D5:.5 A5:1 G#5:1 B5:1 E5:2", solo(7, 0.3), 0.56, 0, 0.3)
+    s.line("hot", 20, "A5:1 E5:.5 G5:.5 A5:1 C6:1 A5:1.5 G5:.5 F5:1 C5:1 D5:.5 F5:.5 A5:1 F5:.5 D5:.5 A5:1 G#5:1 B5:1 E5:2", solo(7, 0.3), 0.56, 0, 0.3)
+    return s.render(0.9)
 
 
 def hooligans():
-    """Een clublied: traag genoeg om met zijn allen mee te zingen, in drie stemmen en met een fanfare."""
-    s = Layers(108, 24)
+    """Een clublied voor een vol stadion: de tribune zingt, een orkest valt in, en het laatste refrein gaat een toon omhoog."""
+    s = Layers(104, 24, loose=0.006)
     verse = [("D2", "D4 F#4 A4"), ("A1", "C#4 E4 A4"), ("B1", "D4 F#4 B4"), ("G1", "D4 G4 B4")]
     chorus = [("G1", "D4 G4 B4"), ("A1", "C#4 E4 A4"), ("D2", "D4 F#4 A4"), ("B1", "D4 F#4 B4"), ("G1", "D4 G4 B4"), ("A1", "C#4 E4 A4"), ("D2", "D4 F#4 A4"), ("D2", "D4 F#4 A4")]
     # Het couplet is voor een paar stemmen, het refrein voor de hele tribune: lange noten en grote sprongen
@@ -423,44 +389,68 @@ def hooligans():
     crowd = lambda vowel, men: lambda f, d: choir(f, d, vowel, men)
     for bar in range(24):
         root, chord = verse[bar % 4] if bar < 8 else chorus[bar % 8]
-        r = note(root)
+        lift = 2 ** (2 / 12) if bar >= 16 else 1   # het laatste refrein
+        r = note(root) * lift
         for beat, k, d in ((0, 2, 1.7), (2, 3 if bar % 2 else 2, 1.7)):
             s.add("calm", bar, beat, upright(r * k, d * s.beat), 0.75)
-        s.chord("calm", bar, 0, chord, 3.8, organ, 0.1, 0.3, 0.4)
+        for i, n in enumerate(chord.split()):
+            f = note(n) * lift
+            s.add("calm", bar, 0, real(48, 80, 0.6)(f, 3.8 * s.beat), 0.17 if bar < 8 else 0.26, 0.4 - 0.4 * i, 0.5)
+            s.add("fight", bar, 0, real(48, 110, 0.4)(f * 2, 3.8 * s.beat), 0.24, 0.4 - 0.4 * i, 0.4)
+            for k in range(8):   # strijkers die blijven stuwen
+                s.add("hot", bar, k / 2, real(48, 118, 0.12)(f * 2, 0.16), 0.24, 0.4 - 0.4 * i, 0.3)
+        s.add("calm", bar, 0, real(60, 90, 0.5, 50)(r * 2, 3.6 * s.beat), 0.24 if bar < 8 else 0.36, -0.3, 0.5)
+        s.add("fight", bar, 0, real(47, 122, 1.0, 45)(r * (2 if r < 60 else 1), 1.2), 0.6, 0, 0.5)
+        s.add("fight", bar, 3.5, real(47, 105, 0.6, 45)(r * (2 if r < 60 else 1), 0.4), 0.4, 0, 0.5)
+        s.add("hot", bar, 0, real(57, 122, 0.3, 45)(r * 2, 1.9 * s.beat), 0.45, 0.2, 0.4)
+        s.add("hot", bar, 2, real(57, 118, 0.3, 45)(r * 3, 1.9 * s.beat), 0.36, 0.2, 0.4)
+        if bar % 8 == 0 and bar:   # klokken en een grote klap bij elk refrein
+            s.add("calm", bar, 0, real(14, 100, 3, 62)(note("D4") * lift, 2.5), 0.34, 0.3, 0.7)
+            s.add("calm", bar, 0, drum(49, 105, 48, 2.4), 0.3, 0, 0.5)
+        if bar % 8 == 7:   # een roffel die het refrein aankondigt
+            for k in range(16):
+                s.add("calm", bar, k / 4, drum(38, 70 + 3 * k, 48), 0.08 + 0.02 * k, -0.1, 0.4)
+                s.add("fight", bar, 2 + k / 8, real(47, 80 + 2 * k, 0.4, 45)(note("A2") * lift, 0.12), 0.16 + 0.025 * k, 0, 0.4)
         s.add("calm", bar, 0, tom(58, 0.5), 0.4, 0, 0.5)
         for beat in ((0, 1, 2, 2.5, 3) if bar % 4 == 3 else (1, 3)):   # klap, klap, klapklapklap
             s.add("calm", bar, beat, clap(), 0.3, 0.1, 0.55)
         for beat in (0, 2, 2.5) if bar % 2 else (0, 2):
-            s.add("fight", bar, beat, kick(46, 170), 0.8, 0, 0.15)
+            s.add("fight", bar, beat, drum(36, 120, 16), 0.75, 0, 0.2)
         for beat in (1, 3):
-            s.add("fight", bar, beat, snare(0.26, 170), 0.5, 0, 0.35)
+            s.add("fight", bar, beat, drum(38, 120, 16), 0.55, 0, 0.4)
             s.add("fight", bar, beat, clap(), 0.45, -0.2, 0.45)
         for beat in (1.5, 1.75, 3.5, 3.75):   # de roffel van een fanfare
-            s.add("fight", bar, beat, snare(0.12, 210), 0.22, 0.15, 0.2)
+            s.add("fight", bar, beat, drum(38, 85, 48), 0.24, 0.15, 0.3)
         for k in range(8):
-            s.add("fight", bar, k / 2, power_chord(r * 2, 0.24, k % 4 != 0), 0.34, -0.35)
-            s.add("fight", bar, k / 2, synth_bass(r * 2, 0.24, 3, 700), 0.22)
+            s.add("fight", bar, k / 2, real(34, 110, 0.05, 42)(r, 0.24), 0.36)
+        s.riff("fight", bar, "0--- ---- 0--- 0-0-", round(69 + 12 * np.log2(r * 2 / 440)) - (12 if r > 60 else 0), 0.3, 8, 0.15, True, 0.0)
         for i, n in enumerate(chord.split()):
-            s.add("fight", bar, 0, brass(note(n), 0.9 * s.beat), 0.16, -0.1 + i * 0.15, 0.35)
-            s.add("fight", bar, 2, brass(note(n), 0.9 * s.beat), 0.13, -0.1 + i * 0.15, 0.35)
+            for beat in (0, 2):
+                s.add("fight", bar, beat, real(61, 112, 0.2)(note(n) * lift, 0.9 * s.beat), 0.24, -0.1 + i * 0.15, 0.35)
         for k in range(8):   # stampende voeten en trommels op de tribune
             s.add("hot", bar, k / 2, tom((62, 100)[k % 2], 0.3), 0.5 if k % 2 == 0 else 0.26, 0.35 if k % 2 else -0.35, 0.35)
         for beat in (0, 2):
-            s.add("hot", bar, beat, power_chord(r * 4, 1.9 * s.beat), 0.32, 0.35, 0.2)
+            s.add("hot", bar, beat, drum(57, 110, 16, 1.4), 0.2, 0.35, 0.2)
         if bar % 4 == 0:
-            s.add("hot", bar, 0, crash(), 0.28, 0, 0.3)
+            s.add("hot", bar, 0, drum(49, 124, 48, 2.4), 0.45, 0, 0.4)
+    trumpets, horns = real(56, 108, 0.15, 69), real(60, 112, 0.3, 57)
     for bar in (0, 4):
-        s.line("calm", bar, song, crowd("o", 6), 0.5, 0, 0.5, -1)
+        s.line("calm", bar, song, crowd("o", 6 + bar), 0.5, 0, 0.5, -1)
         s.line("hot", bar, song, crowd("a", 12), 0.4, 0, 0.4)
-    s.line("calm", 4, song, trumpet, 0.16, 0.25, 0.5)
-    for bar in (8, 16):
-        s.line("calm", bar, refrain, crowd("a", 14), 0.5, 0, 0.6, -1)
-        s.line("calm", bar, under, crowd("o", 9), 0.36, -0.3, 0.6, -1)
-        s.line("hot", bar, refrain, crowd("a", 14), 0.42, 0.1, 0.5)
-        s.line("hot", bar, under, crowd("o", 9), 0.3, -0.3, 0.5)
-    s.line("calm", 16, refrain, trumpet, 0.18, 0.25, 0.5)
-    s.line("hot", 16, refrain, trumpet, 0.2, 0.25, 0.4, 0, 12)
-    return s.render(2.3)
+        s.line("hot", bar, song, horns, 0.4, -0.2, 0.4)
+    s.line("calm", 4, song, horns, 0.34, 0.25, 0.6)
+    for bar, up in ((8, 0), (16, 2)):
+        s.line("calm", bar, refrain, crowd("a", 16), 0.5, 0, 0.7, -1, up)
+        s.line("calm", bar, refrain, crowd("o", 9), 0.24, 0.35, 0.8, 0, up)   # de hoge stemmen achteraan
+        s.line("calm", bar, under, crowd("o", 10), 0.36, -0.3, 0.7, -1, up)
+        s.line("hot", bar, refrain, crowd("a", 16), 0.42, 0.1, 0.5, 0, up)
+        s.line("hot", bar, under, crowd("o", 10), 0.3, -0.3, 0.5, 0, up)
+        s.line("hot", bar, refrain, trumpets, 0.34, 0.25, 0.4, 0, up)
+        s.line("hot", bar, under, horns, 0.36, -0.25, 0.4, 0, up)
+    s.line("calm", 8, under, horns, 0.3, 0.25, 0.6)
+    s.line("calm", 16, refrain, trumpets, 0.3, 0.25, 0.6, 0, 2)
+    s.line("fight", 16, "D5:4 C#5:4 D5:4 F#5:4 G5:4 A5:4 A5:4 A5:4", real(48, 118, 0.4, 72), 0.4, 0.2, 0.5, 0, 2)
+    return s.render(2.8)
 
 
 def irish():
@@ -516,106 +506,117 @@ def irish():
 
 
 def miami():
-    """Synthwave: een neonstraat in de jaren 80."""
-    s = Layers(108, 20, tune=1.6)
-    chords = [("A1", "A3 C4 E4"), ("F1", "A3 C4 F4"), ("C2", "G3 C4 E4"), ("G1", "G3 B3 D4")]
-    lift = [("D2", "A3 D4 F4"), ("F1", "A3 C4 F4"), ("A1", "A3 C4 E4"), ("E2", "G#3 B3 E4")]
-    for bar in range(20):
-        root, chord = (lift if 8 <= bar < 12 else chords)[bar % 4]
+    """Een feest op het strand: een piano die niet stil kan zitten, conga's, koebel en blazers."""
+    s = Layers(116, 24, tune=1.3, loose=0.006)
+    verse = [("C2", "C E G"), ("F1", "C F A"), ("G1", "B D G"), ("F1", "C F A")]
+    lift = [("A1", "C E A"), ("D2", "D F A"), ("G1", "D F B"), ("C2", "C E G")]
+    keys, bass = real(0, 106, 0.25, 72), real(33, 110, 0.06, 40)
+    for bar in range(24):
+        root, chord = (lift if 8 <= bar < 12 or 20 <= bar else verse)[bar % 4]
         r = note(root)
-        names = chord.split()
-        s.chord("calm", bar, 0, chord, 3.9, pad, 0.24, -0.2, 0.4)
-        for k in range(16):   # het rondlopende loopje
-            n = note(names[(0, 1, 2, 1)[k % 4]]) * (2 if k % 8 >= 4 else 1) * 2
-            s.add("calm", bar, k / 4, shape(band(saw(n, 0.16), None, 2600), 0.004, 0.1) * np.exp(-time_of(0.16) * 9), 0.17, 0.4 if k % 2 else -0.4, 0.35)
-        for beat in (0, 1.5, 2.5):
-            s.add("calm", bar, beat, synth_bass(r * 2, 0.4, 2, 500), 0.34)
-        for beat in (0, 2):
-            s.add("calm", bar, beat, kick(46, 130), 0.42)
-        for beat in (1, 3):
-            s.add("calm", bar, beat, clap(), 0.18, 0, 0.5)
-        for k in range(8):
-            s.add("fight", bar, k / 2, synth_bass(r * (2 if k % 2 == 0 else 4), 0.22, 3.5, 900), 0.36)
-            s.add("fight", bar, k / 2, hat(0.05 if k % 2 == 0 else 0.12, 60 if k % 2 == 0 else 25), 0.18, 0.25)
-        for beat in range(4):
-            s.add("fight", bar, beat, kick(48, 180), 0.75)
-        for beat in (1, 3):
-            s.add("fight", bar, beat, big_snare(), 0.5, 0, 0.15)
-        if bar % 4 == 3:
-            for k in range(6):
-                s.add("fight", bar, 2.5 + k / 4, tom(190 - 22 * k, 0.35), 0.42, -0.5 + k * 0.2, 0.3)
-        for k in range(16):
-            s.add("hot", bar, k / 4, synth_bass(r * 4, 0.11, 6, 1800), 0.26, 0.2 if k % 2 else -0.2)
-            s.add("hot", bar, k / 4, shaker(), 0.16 if k % 2 else 0.1, -0.3)
-        s.chord("hot", bar, 0, chord, 0.3, brass, 0.3, 0.1, 0.35)
-        s.chord("hot", bar, 0.75, chord, 0.2, brass, 0.26, 0.1, 0.35)
-        s.chord("hot", bar, 2.5, chord, 0.3, brass, 0.26, 0.1, 0.35)
+        low, mid, high = chord.split()
+        # De montuno: octaven en akkoorden om en om, bijna altijd naast de tel
+        for k, step in enumerate((0, 2, 3, 5, 7, 9, 11, 13, 15)):
+            if k % 2 == 0:
+                names = f"{high}4 {high}5" if k % 4 == 0 else f"{low}4 {low}5"
+            else:
+                names = f"{low}5 {mid}5"
+            s.chord("calm", bar, step / 4, names, 0.24, keys, 0.4 if k % 2 == 0 else 0.3, -0.15, 0.15)
+        for beat, k in ((0, 1), (1.5, 1.4983), (3, 2 if r < 60 else 1)):
+            s.add("calm", bar, beat, bass(r * k, 0.9 * s.beat if beat else 1.2 * s.beat), 0.7)
+        s.hits("calm", bar, "x--- --x- --x- x---" if bar % 2 else "--x- --x- x--- --x-", lambda: drum(75, 95), 0.22, 0.4, 0.3)
+        s.hits("calm", bar, "--o- x-o- --o- x-xx", lambda: drum(62, 100), 0.34, 0.3, 0.15)
+        s.hits("calm", bar, "---- ---- ---- --xx", lambda: drum(64, 105), 0.36, -0.3, 0.15)
+        s.hits("calm", bar, "x-ox x-ox x-ox x-ox", lambda: drum(70, 80), 0.14, -0.4)
+        s.hits("calm", bar, "x--- x--- x--- x---", lambda: drum(36, 95), 0.34)
+        # Gevecht: de dansvloer gaat open
+        s.hits("fight", bar, "x--- x--- x--- x---", lambda: drum(36, 122, 16), 0.72)
+        s.hits("fight", bar, "---- x--- ---- x---", lambda: drum(38, 112), 0.42, 0, 0.25)
+        s.hits("fight", bar, "---- x--- ---- x---", clap, 0.24, 0.1, 0.35)
+        s.hits("fight", bar, "--x- --x- --x- --x-", lambda: drum(46, 100), 0.3, 0.25)
+        s.hits("fight", bar, "x-x- x-xx -xx- x-x-", lambda: drum(56, 100), 0.2, -0.35, 0.15)
+        for step, k in ((0, 1), (3, 1), (6, 1.4983), (8, 2), (11, 1), (14, 1.4983)):
+            s.add("fight", bar, step / 4, real(34, 120, 0.05, 40)(r * k if r * k < 110 else r, 0.3), 0.5)
+        s.chord("fight", bar, 0, f"{low}4 {mid}4 {high}4", 0.3, real(61, 112, 0.15), 0.2, 0.2, 0.3)
+        if bar % 4 == 3:   # de timbales kondigen het volgende stuk aan
+            s.hits("fight", bar, "---- ---- xxx- xxxx", lambda: drum(65, 118), 0.42, 0.3, 0.3)
+            s.hits("fight", bar, "---- ---- ---x ----", lambda: drum(66, 118), 0.42, -0.2, 0.3)
         if bar % 4 == 0:
-            s.add("hot", bar, 0, crash(), 0.24, 0, 0.3)
-    tune = "E5:1.5 D5:.5 C5:1 A4:1 C5:2 A4:1 G4:1 E5:1.5 G5:.5 E5:1 C5:1 D5:3 -:1"
-    s.line("calm", 4, tune, synth_lead, 0.3, 0.1, 0.6)
-    s.line("calm", 8, "F5:2 E5:1 D5:1 C5:2 F5:2 E5:1.5 D5:.5 C5:1 A4:1 B4:3 -:1", synth_lead, 0.28, 0.1, 0.6)
-    s.line("calm", 16, tune, synth_lead, 0.3, 0.1, 0.6)
-    s.line("hot", 0, "A5:.5 -:.5 A5:.5 G5:.5 E5:1 C5:1 F5:.5 -:.5 F5:.5 E5:.5 C5:2 G5:.5 -:.5 G5:.5 E5:.5 C5:1 E5:1 D5:1 G5:1 B5:2", lead_guitar, 0.38, 0, 0.4)
-    s.line("hot", 12, "A5:1 E5:.5 A5:.5 C6:1 B5:1 A5:1 F5:1 C5:2 E5:1 G5:1 C6:1.5 B5:.5 D6:2 B5:2", lead_guitar, 0.38, 0, 0.4)
-    return s.render(2.0)
+            s.add("fight", bar, 0, drum(49, 115, 0, 1.5), 0.3, -0.3, 0.2)
+        # Spannend: carnaval
+        s.hits("hot", bar, "xoxx oxxo xoxx oxxx", lambda: drum(63, 108), 0.32, 0.4, 0.15)
+        s.hits("hot", bar, "x--- ---x --x- ---x", lambda: drum(41, 118), 0.5, -0.1, 0.25)
+        s.hits("hot", bar, "xoox xoox xoox xoox", lambda: drum(54, 95), 0.18, -0.4, 0.1)
+        for k in range(16):
+            s.add("hot", bar, k / 4, keys(note(f"{(low, mid, high, mid)[k % 4]}{6 if k % 8 >= 4 else 5}"), 0.12), 0.3 if k % 4 == 0 else 0.2, -0.3, 0.2)
+        for beat in (0, 0.75, 1.5, 3) if bar % 2 else (0, 1.5):
+            s.chord("hot", bar, beat, f"{low}5 {mid}5 {high}4", 0.28, real(56, 116, 0.1, 69), 0.24, 0.25, 0.3)
+    tune = "G5:1 E5:.5 G5:1 A5:.5 G5:1 A5:1 F5:.5 A5:1 C6:1.5 B5:1 G5:.5 B5:1 D6:.5 B5:1 C6:1.5 A5:.5 F5:1 -:1"
+    bridge = "E5:1 A5:.5 C6:1 B5:.5 A5:1 F5:1 A5:.5 D6:2 -:.5 B5:1 D6:.5 F6:1 D6:.5 B5:1 C6:2 G5:1 E5:1"
+    octaves = lambda f, d: mix(keys(f, d), (0, keys(f / 2, d), 0.7))
+    s.line("calm", 4, tune, octaves, 0.6, 0.2, 0.3)
+    s.line("calm", 8, bridge, octaves, 0.6, 0.2, 0.3)
+    s.line("calm", 12, tune, real(56, 95, 0.12, 69), 0.46, 0.2, 0.35, -1)
+    s.line("calm", 16, tune, octaves, 0.6, 0.2, 0.3)
+    s.line("calm", 20, bridge, real(56, 95, 0.12, 69), 0.46, 0.2, 0.35, -1)
+    s.line("calm", 20, bridge, octaves, 0.46, 0.2, 0.3)
+    for bar, text in ((4, tune), (8, bridge), (16, tune), (20, bridge)):
+        s.line("hot", bar, text, real(56, 116, 0.12, 69), 0.3, 0.1, 0.3)
+        s.line("hot", bar, text, real(57, 112, 0.12, 57), 0.28, -0.2, 0.3, -1)
+    return s.render(1.3)
 
 
 def cartels():
-    """Rock-'n-roll van over de grens: een rollende gitaar in twaalf maten, met trompetten in twee stemmen."""
-    s = Layers(164, 36, 0.28, 1.3)
-    twelve = "A2 A2 A2 A2 D2 D2 A2 A2 E2 D2 A2 E2".split()
-    thirds = {"A2": "A3 C4 E4 G4", "D2": "A3 C4 D4 F#4", "E2": "G#3 B3 D4 E4"}
+    """Rock-'n-roll uit een kroeg aan de grens: twee kletterende gitaren, een piano met slaande deuren en een solo."""
+    s = Layers(166, 36, 0.2, 1.3, 0.007)
+    twelve = "A A A A D D A A E D A E".split()
+    roots = {"A": 45, "D": 50, "E": 40}   # de lage snaren van een gitaar
+    bass, drums = real(32, 118, 0.08, 43), 8
     for bar in range(36):
-        root = twelve[bar % 12]
-        r = note(root)
-        third = 1.1892 if root == "A2" else 1.26   # mineur op de grondtoon, dat geeft de Mexicaanse kleur
-        for beat, k in enumerate((1, third, 1.4983, 1.6818) if bar % 2 == 0 else (2, 1.7818, 1.4983, third)):
-            s.add("calm", bar, beat, upright(r * k, 0.34), 0.85)
-        for k in range(8):   # de rollende gitaar: kwint, sext, kwint, septiem
-            top = (1.4983, 1.4983, 1.6818, 1.6818, 1.7818, 1.7818, 1.6818, 1.6818)[k]
-            gain = 0.24 if k % 2 == 0 else 0.15
-            s.add("calm", bar, k / 2, twang(r, 0.17), gain, -0.35, 0.15)
-            s.add("calm", bar, k / 2, twang(r * top, 0.17), gain, -0.35, 0.15)
-            s.add("fight", bar, k / 2, power_chord(r * 2, 0.17, k % 2 == 1), 0.3, -0.4)
-            s.add("fight", bar, k / 2, metal_guitar(r, 0.16, False, (1, top, 2)), 0.2, 0.4)
-            s.add("fight", bar, k / 2, synth_bass(r, 0.16, 3, 800), 0.24)
-            s.add("fight", bar, k / 2, ride(), 0.24 if k % 2 == 0 else 0.13, 0.3)
-        for beat in (1, 3):
-            s.add("calm", bar, beat, rim(), 0.22, 0.1, 0.4)
-            s.add("calm", bar, beat, clap(), 0.1, -0.1, 0.4)
-            s.add("fight", bar, beat, snare(0.22, 200), 0.6, 0, 0.25)
-        for k in range(8):
-            s.add("calm", bar, k / 2, shaker(), 0.1 if k % 2 else 0.06, 0.35)
-        for beat in (0, 2, 2.5):
-            s.add("fight", bar, beat, kick(48, 170), 0.7)
-        if bar % 12 == 11:
-            for k in range(8):
-                s.add("fight", bar, k / 2, snare(0.14, 210), 0.3 + 0.04 * k, 0, 0.2)
-        for k in range(12):   # een piano die in drieën hamert
-            s.chord("hot", bar, k / 3, " ".join(n[:-1] + str(int(n[-1]) + 1) for n in thirds[root].split()[1:]), 0.2, piano, 0.17 if k % 3 == 0 else 0.11, 0.35, 0.15)
-        for beat in (0, 1.5):
-            s.chord("hot", bar, beat, thirds[root], 0.25, trumpet, 0.17, -0.2, 0.3)
-        for beat in range(4):
-            s.add("hot", bar, beat, tom(72, 0.25), 0.4, 0, 0.2)
+        name = twelve[bar % 12]
+        root = roots[name]
+        r = note("A1") * 2 ** ((root - 33 - 12) / 12)
+        for beat, k in enumerate((1, 1.26, 1.4983, 1.6818) if bar % 2 == 0 else (2, 1.6818, 1.4983, 1.26)):
+            s.add("calm", bar, beat, bass(r * k, 0.34), 0.75)
+        for k in range(8):   # de rollende gitaar: grondtoon met om de beurt kwint en sext
+            top = (7, 7, 9, 9, 10, 9, 7, 7)[k] if bar % 2 else (7, 7, 9, 9, 7, 7, 9, 9)[k]
+            s.add("calm", bar, k / 2, guitar((root, root + top), 0.17, False, 3.5, 3, 0, 0.0), 0.42 if k % 2 == 0 else 0.28, -0.5, 0.12)
+            for side in (0, 1):
+                s.add("fight", bar, k / 2, guitar((root, root + top, root + 12), 0.17, False, 9, 3, side, 0.0), 0.48 if k % 2 == 0 else 0.36, 0.75 if side else -0.75, 0.08)
+            s.add("fight", bar, k / 2, real(34, 120, 0.05, 43)(r, 0.17), 0.4 if k % 2 == 0 else 0.28)
+        s.hits("calm", bar, "---- x--- ---- x---", lambda: drum(38, 88, drums), 0.3, 0, 0.25)
+        s.hits("calm", bar, "x--- ---- x-x- ----", lambda: drum(36, 95, drums), 0.36)
+        s.hits("calm", bar, "x--- x-o- x--- x-o-", lambda: drum(51, 90), 0.16, 0.35, 0.1)
+        s.hits("fight", bar, "x--- --x- x-x- ----", lambda: drum(36, 120, 16), 0.6)
+        s.hits("fight", bar, "---- x--- ---- x---" if bar % 4 != 3 else "---- x--- x-x- x-x-", lambda: drum(38, 122, drums), 0.66, 0, 0.22)
+        s.hits("fight", bar, "x-x- x-x- x-x- x-x-", lambda: drum(46, 92), 0.2, 0.35)
         if bar % 4 == 0:
-            s.add("hot", bar, 0, crash(), 0.24, 0, 0.2)
-    horns = "E5:1 E5:.5 G5:.5 E5:1 C5:1 A4:3 -:1 E5:1 E5:.5 G5:.5 A5:1 G5:1 E5:3 -:1 " \
-        + "F#5:1 F#5:.5 A5:.5 F#5:1 D5:1 C5:3 -:1 E5:1 C5:.5 D5:.5 E5:1 C5:1 A4:3 -:1 G#4:1 B4:1 E5:1 D5:1 F#5:1 E5:.5 D5:.5 C5:1 A4:1 A4:2 C5:.5 A4:1.5 -:4"
-    horns_low = "C5:1 C5:.5 E5:.5 C5:1 A4:1 E4:3 -:1 C5:1 C5:.5 E5:.5 E5:1 E5:1 C5:3 -:1 " \
-        + "D5:1 D5:.5 F#5:.5 D5:1 A4:1 A4:3 -:1 C5:1 A4:.5 B4:.5 C5:1 A4:1 E4:3 -:1 E4:1 G#4:1 B4:1 B4:1 D5:1 C5:.5 A4:.5 A4:1 F#4:1 E4:2 A4:.5 E4:1.5 -:4"
-    solo = "A4:.5 C5:.5 D5:.5 D#5:.5 E5:1 G5:1 A5:.5 G5:.5 E5:.5 D5:.5 C5:1 A4:1 -:1 E5:.5 G5:.5 A5:1 C6:1 A5:.5 G5:.5 E5:1 -:2 " \
-        + "D5:.5 F#5:.5 G5:.5 G#5:.5 A5:1 F#5:1 D5:.5 C5:.5 A4:1 C5:1 D5:1 E5:.5 G5:.5 E5:.5 D5:.5 C5:1 A4:1 -:4 " \
-        + "E5:.5 F5:.5 G#5:1 B5:1 G#5:1 A5:.5 F#5:.5 D5:1 C5:1 D5:1 A4:1 C5:.5 D5:.5 E5:1 C5:1 E5:2 -:2"
-    for bar in (0, 24):
-        s.line("calm", bar, horns, trumpet, 0.3, 0.15, 0.4)
-        s.line("calm", bar, horns_low, trumpet, 0.24, -0.1, 0.4)
-    s.line("calm", 12, solo, twang, 0.62, 0.2, 0.5)
-    s.line("hot", 0, solo, lead_guitar, 0.3, 0.1, 0.3)
-    s.line("hot", 12, horns, trumpet, 0.3, 0.15, 0.4)
-    s.line("hot", 12, horns_low, trumpet, 0.24, -0.15, 0.4)
-    s.line("hot", 24, solo, lead_guitar, 0.3, 0.1, 0.3, 0)
-    return s.render(1.3)
+            s.add("fight", bar, 0, drum(49, 118, drums, 1.5), 0.32, -0.35, 0.15)
+        third = {"A": "C#5 E5 A5", "D": "D5 F#5 A5", "E": "B4 E5 G#5"}[name]
+        for k in range(12):   # de piano hamert in drieën
+            s.chord("hot", bar, k / 3, third, 0.2, real(0, 118, 0.1, 72), 0.22 if k % 3 == 0 else 0.15, 0.4, 0.12)
+        s.hits("hot", bar, "x--- x--- x--- x---", lambda: drum(43, 118, 16), 0.42, 0, 0.2)
+        s.hits("hot", bar, "--x- --x- --x- --x-", lambda: drum(54, 110), 0.18, -0.4, 0.1)
+        if bar % 4 == 3:
+            s.hits("hot", bar, "x-x- x-x- x-x- x-x-", lambda: drum(50 if rng.random() < 0.5 else 47, 120, 16), 0.42, 0.2, 0.2)
+        if bar % 12 in (8, 9, 10):   # enkel hier een korte groet van de trompetten
+            s.chord("hot", bar, 0, third, 0.5, real(56, 118, 0.12, 69), 0.26, -0.3, 0.3)
+            s.chord("hot", bar, 1.5, third, 0.3, real(56, 118, 0.12, 69), 0.24, -0.3, 0.3)
+    double, single, wild = solo(5, 0.15, second=5), solo(6, 0.3), solo(9, 0.45)
+    # Dubbele snaren die roepen, en een enkele snaar die antwoordt
+    riff = "E5:.5 E5:.5 E5:.5 G5:.5 A5:.5 G5:.5 E5:1 -:.5 C5:.5 C#5:.5 E5:.5 A4:2 E5:.5 E5:.5 E5:.5 G5:.5 A5:.5 G5:.5 A5:1 C6:.5 A5:.5 G5:.5 E5:.5 A5:2 " \
+        + "A5:.5 A5:.5 A5:.5 C6:.5 D6:.5 C6:.5 A5:1 -:.5 F#5:.5 A5:.5 C6:.5 D5:2 E5:.5 E5:.5 E5:.5 G5:.5 A5:.5 G5:.5 E5:1 D5:.5 C5:.5 A4:.5 C5:.5 A4:2 " \
+        + "B4:.5 E5:.5 G#5:.5 B5:.5 D6:1 B5:1 A5:.5 F#5:.5 D5:.5 F#5:.5 A5:1 D5:1 C5:.5 C#5:.5 E5:.5 A5:1.5 E5:1 G#4:.5 B4:.5 E5:1 -:2"
+    lead = "A4:.5 C5:.5 D5:.5 D#5:.5 E5:1 G5:1 A5:1.5 G5:.5 E5:.5 D5:.5 C5:1 A4:.5 C5:.5 C#5:.5 E5:.5 A5:2 C6:.5 A5:.5 G5:.5 E5:.5 G5:1 A5:1 " \
+        + "D5:.5 F5:.5 F#5:.5 A5:.5 C6:1 A5:1 D6:1.5 C6:.5 A5:.5 F#5:.5 D5:1 E5:.5 G5:.5 A5:.5 C6:.5 A5:1 G5:1 E5:.5 D5:.5 C5:.5 C#5:.5 A4:2 " \
+        + "E5:.5 G#5:.5 B5:.5 D6:.5 E6:2 D6:.5 C6:.5 A5:.5 F#5:.5 D5:2 C5:.5 C#5:.5 E5:.5 G5:.5 A5:2 E5:1 G#5:.5 B5:.5 E5:2"
+    s.line("calm", 0, riff, double, 0.42, 0.25, 0.2)
+    s.line("calm", 12, lead, single, 0.42, 0.2, 0.3)
+    s.line("calm", 24, riff, double, 0.42, 0.25, 0.2)
+    s.line("hot", 0, lead, wild, 0.42, 0.1, 0.25)
+    s.line("hot", 12, riff, solo(9, 0.2, second=5), 0.42, 0.1, 0.25)
+    s.line("hot", 24, lead, wild, 0.42, 0.1, 0.25, 0)
+    return s.render(0.9)
 
 
 THEMES = {f.__name__: f for f in (mafia, yakuza, bikers, skinheads, hooligans, irish, miami, cartels)}

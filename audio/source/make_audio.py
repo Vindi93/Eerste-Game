@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Maakt alle geluidsbestanden in audio/ opnieuw. Nodig: Python met numpy en scipy, en ffmpeg.
+"""Maakt alle geluidsbestanden in audio/ opnieuw. Nodig: Python met numpy en scipy, ffmpeg, en wat in real.py staat.
 
 Gebruik: python3 audio/source/make_audio.py [naam ...]   (zonder naam: alles)
 """
@@ -28,7 +28,7 @@ def write(path, x, quality):
 
 def make(name):
     synth.rng = __import__("numpy").random.default_rng(sum(ord(c) * 31 ** i for i, c in enumerate(name)))
-    for module in ("make_sfx", "make_music", "make_gangs"):
+    for module in ("make_sfx", "make_music", "make_gangs", "real"):
         sys.modules[module].rng = synth.rng
     if name in THEMES:
         for layer, x in THEMES[name]().items():
