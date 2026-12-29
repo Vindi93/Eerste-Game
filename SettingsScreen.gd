@@ -42,11 +42,11 @@ func _fill() -> void:
 		add_line(fights, "Skip fights of other gangs", Switch.new(skips_fights(), set_skip_fights))
 		_add_names(fights, "Names in the city", FightNames.fights, func(choice): FightNames.fights = choice)
 	_add_names(fights, "Names in custom fights", FightNames.custom_fights, func(choice): FightNames.custom_fights = choice)
-	_add_fight_styles()
 	# De kaart van een spel dat bezig is, verandert niet meer van stijl
 	if _place != Place.GAME:
 		add_styles(_add_section("Look"), _place == Place.MAIN_MENU)
 	use_column(2)
+	_add_fight_styles()
 	var keys := _add_section("Keys")
 	for key in KEYS:
 		add_line(keys, key[0], make_label(key[1], 20, MenuTheme.DIM))
