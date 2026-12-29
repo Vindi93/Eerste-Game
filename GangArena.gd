@@ -86,6 +86,16 @@ const ARENAS := {
 		"miami": "Skate Bay",
 		"cartels": "Lowriders",
 	}},
+	Building.HARBOR: {"folder": "harbors", "names": {
+		"irish": "Smugglers' cove",
+		"bikers": "Raven ferry",
+		"skinheads": "Shipyard",
+		"mafia": "Palazzo Rosa",
+		"hooligans": "Dock Dogs",
+		"yakuza": "Fish market",
+		"miami": "Seaplane bay",
+		"cartels": "Submarine base",
+	}},
 }
 const PICTURES := "res://gritty/%s/%s/%s"
 const SCREEN := Vector2(2275, 1280)
