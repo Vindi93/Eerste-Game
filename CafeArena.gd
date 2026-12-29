@@ -32,6 +32,8 @@ const FLOOR := Rect2(40, 296, 2195, 846)   # hier kun je lopen
 const DOOR_WIDTH := 320.0
 const FURNITURE_SCALE := 1.5   # de meubels blijven even groot, ook als de figuurtjes kleiner worden
 const LEAST_WIDTH := 1.5       # zoveel keer breder dan hoog moet het scherm minstens zijn
+const FULL_EFFECT := 12.0      # tot zoveel verdedigers telt de inrichting helemaal mee, zie damage
+const NO_EFFECT := 25.0        # en vanaf zoveel telt extra schade niet meer
 const LIGHT_LAYER := 1         # boven iedereen, maar onder de knoppen
 
 ## Het café van de bende die het gebouwd heeft. In oude spellen is dat niet bekend, dan telt de eigenaar.
@@ -61,8 +63,12 @@ static func layout(place: String) -> Dictionary:
 
 ## Welk deel van de schade bij de verdedigers aankomt. De inrichting is altijd dezelfde, en waar de deur en de
 ## bar staan maakt veel uit. Zonder dit wint de verdediger in de ene zaak veel vaker dan in de andere.
-static func damage(place: String) -> float:
-	return layout(place).damage
+## Extra schade weegt in grote gevechten veel zwaarder, daarom neemt die af als er meer verdedigers zijn.
+static func damage(place: String, defenders: int) -> float:
+	var normal: float = layout(place).damage
+	if normal <= 1:
+		return normal
+	return lerpf(normal, 1.0, clampf(inverse_lerp(FULL_EFFECT, NO_EFFECT, defenders), 0, 1))
 
 ## Het licht en de lampen, om over het gevecht heen te leggen
 static func light(place: String) -> Array[Sprite2D]:

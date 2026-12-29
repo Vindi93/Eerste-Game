@@ -79,7 +79,7 @@ var _turncoat: GangMember = null   # wie na het verlies overloopt naar de winnaa
 var _finished := false
 var _cover := 0.0            # zoveel minder schade krijgen de verdedigers (0.25 = een kwart minder)
 var _home_cover := 0.0       # hetzelfde, omdat ze in hun eigen gebouw de weg kennen
-var _layout_damage := 1.0   # zie CafeArena.damage
+var _layout_damage := 1.0    # zie CafeArena.damage
 var _cover_label: Label
 var _title: Label
 var title_space := 0.0       # zoveel ruimte blijft rechts naast de titel vrij, voor het geld
@@ -137,7 +137,7 @@ func start_battle(attacker: Gang, defender: Gang, attackers: Array[GangMember], 
 	place = CafeArena.fitting(place)
 	if CafeArena.is_cafe(place):
 		screen = CafeArena.SCREEN
-		_layout_damage = CafeArena.damage(place)
+		_layout_damage = CafeArena.damage(place, defenders.size())
 		_fit_to_screen()
 	var in_cage := place == Building.FIGHT_CLUB
 	_build_arena(place)
