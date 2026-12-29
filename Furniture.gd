@@ -40,7 +40,7 @@ const SIZES := {
 	"speedboat": Vector2(146, 28), "sports_car": Vector2(150, 34), "still_row": Vector2(240, 28), "copper_still": Vector2(98, 24), "mash_tub": Vector2(112, 28),
 	"cask_stack": Vector2(120, 22), "grain_sacks": Vector2(104, 22), "bottling_line": Vector2(118, 14), "whiskey_barrel": Vector2(40, 16), "goal": Vector2(240, 16),
 	"dugout": Vector2(120, 22), "ale_stand": Vector2(88, 22), "corner_flag": Vector2(12, 8), "fire_barrel": Vector2(34, 14), "cantina": Vector2(240, 28),
-	"cafe_piece": Vector2(40, 20),   # hoe groot die echt is, staat in CafePiece
+	"gang_piece": Vector2(40, 20),   # hoe groot die echt is, staat in GangPiece
 	"tiled_fountain": Vector2(126, 40), "cactus": Vector2(34, 14), "agave_pot": Vector2(42, 20), "fiesta_table": Vector2(112, 28),
 }
 # Hier staat niemand omheen maar bovenop: zo hoog is het midden, of zo diep als het een kuil is. Een
@@ -142,13 +142,20 @@ func _init(kind: String, place: Vector2, unit_scale: float, width := 0.0, piece_
 	if Style.is_gritty():
 		_load_picture()
 
+## Waar een patiënt kan liggen, zie Room.beds_in_reach. Met look ligt hij anders dan op een gewoon bed.
+func beds() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	if type == "bed":
+		found.append({"place": footprint.get_center(), "look": {}})
+	return found
+
 ## Alles wat nodig is om hetzelfde meubel later nog eens neer te zetten, zie BattleRecording
 func to_record() -> Dictionary:
 	return {"type": type, "place": footprint.get_center(), "width": _size.x, "tint": _tint, "facing": _facing, "scale": scale.x}
 
 static func restore(record: Dictionary, unit_scale: float) -> Furniture:
-	if record.has("cafe"):
-		return CafePiece.new(record.cafe, record.number, unit_scale)
+	if record.has("arena") or record.has("cafe"):   # cafe staat in oudere opnames
+		return GangPiece.new(record.get("arena", record.get("cafe")), record.number, unit_scale)
 	var piece := Furniture.new(record.type, record.place, unit_scale, record.width, record.get("scale", 0.0))
 	piece._tint = record.tint
 	piece._facing = record.facing
