@@ -188,7 +188,7 @@ def after(consonant, x, gap=0.02):
     return mix(consonant, (gap, x, 1))
 
 
-# Drie kreten per gang: (toonhoogtes, klinkers, duur) voor voice(), met eromheen wat de mond verder doet.
+# Drie kreten per gang, alleen gebruikt in war_cry(): (toonhoogtes, klinkers, duur) voor voice(), met eromheen wat de mond verder doet.
 # Geen woorden, maar wel de klank waaraan je de gang herkent.
 SHOUTS = {
     # eh! / aoh! / uè!
@@ -271,7 +271,5 @@ SOUNDS = {
     "news_1": (lambda: melody(("D4", "G#4"), 0.14, 0.7), 0.5),
     "win_1": (won, 0.8), "lose_1": (lost, 0.8),
 }
-for gang, shouts in SHOUTS.items():
-    for number, shout in enumerate(shouts, 1):
-        SOUNDS[f"shout_{gang}_{number}"] = (shout, 0.7)
+for gang in SHOUTS:
     SOUNDS[f"cry_{gang}_1"] = (lambda gang=gang: war_cry(gang), 0.8)

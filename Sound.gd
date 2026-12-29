@@ -26,22 +26,14 @@ const INFO := {
 	"throw": {"files": 1, "db": -10, "group": "air", "gap": 0.2, "vary": 0.1},
 	"grunt": {"files": 4, "db": -11, "group": "voices", "gap": 0.35, "vary": 0.1, "chance": 0.3},
 	"shout": {"files": 4, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.1},
-	# De eigen kreten van elke gang, en hoe ze met de hele groep binnenvallen
-	"shout_mafia": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
+	# Hoe elke gang met de hele groep binnenvalt
 	"cry_mafia": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"shout_yakuza": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
 	"cry_yakuza": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"shout_hooligans": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
 	"cry_hooligans": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"shout_skinheads": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
 	"cry_skinheads": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"shout_bikers": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
 	"cry_bikers": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"shout_irish": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
 	"cry_irish": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"shout_miami": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
 	"cry_miami": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
-	"shout_cartels": {"files": 3, "db": -10, "group": "voices", "gap": 0.5, "vary": 0.08},
 	"cry_cartels": {"files": 1, "db": -8, "group": "news", "gap": 1.0, "vary": 0.03},
 	"fall": {"files": 2, "db": -4, "group": "falls", "gap": 0.2, "vary": 0.08},
 	"groan": {"files": 2, "db": -9, "group": "falls", "gap": 0.3, "vary": 0.12},
@@ -150,10 +142,6 @@ static func fight(gang_type: String) -> void:
 ## Hoe spannend het gevecht nu is, van 0 tot 1
 static func set_heat(heat: float) -> void:
 	_heat = clampf(heat, 0, 1)
-
-## De kreet van deze gang, zie INFO
-static func shout_of(gang_type: String) -> String:
-	return "shout_" + gang_type if gang_type in GangType.INFO else "shout"
 
 ## Een groep van deze gang roept samen
 static func war_cry(gang_type: String) -> void:
