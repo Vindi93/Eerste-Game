@@ -59,25 +59,6 @@ static func _gang_from(data: Dictionary) -> Gang:
 	gang.color = data.color
 	return gang
 
-## De opname kan op een ander scherm gemaakt zijn. Dan past het beeld zich aan, met zwarte randen.
-func _fit_to_screen() -> void:
-	var now := get_viewport_rect().size
-	var by := minf(now.x / screen.x, now.y / screen.y)
-	scale = Vector2.ONE * by
-	position = (now - screen * by) / 2
-	var bar := position / by + Vector2.ONE
-	for rect: Rect2 in [Rect2(-bar.x, 0, bar.x, screen.y), Rect2(screen.x, 0, bar.x, screen.y),
-			Rect2(0, -bar.y, screen.x, bar.y), Rect2(0, screen.y, screen.x, bar.y)]:
-		if rect.size.x <= 2 or rect.size.y <= 2:
-			continue
-		var edge := ColorRect.new()
-		edge.color = Color.BLACK
-		edge.position = rect.position
-		edge.size = rect.size
-		edge.z_index = 10
-		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(edge)
-
 func _close(again := false) -> void:
 	if is_queued_for_deletion():
 		return

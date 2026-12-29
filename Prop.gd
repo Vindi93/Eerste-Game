@@ -102,6 +102,10 @@ var lift := 0.0:              # zoveel hoger is de grond eronder, in de schaal v
 			queue_redraw()
 var number := 0               # vast nummer binnen dit gevecht, voor de opname
 
+## Wat er op deze plek op de vloer ligt. In elk café is dat hetzelfde.
+static func kinds_at(place: String) -> Array:
+	return PLACES[Building.CAFE if CafeArena.is_cafe(place) else place]
+
 func _init(prop_type: String) -> void:
 	type = prop_type
 	hits_left = INFO[type].get("hits", 1)
