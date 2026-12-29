@@ -46,6 +46,7 @@ func _fill() -> void:
 	if _place != Place.GAME:
 		add_styles(_add_section("Look"), _place == Place.MAIN_MENU)
 	use_column(2)
+	_add_fight_styles()
 	var keys := _add_section("Keys")
 	for key in KEYS:
 		add_line(keys, key[0], make_label(key[1], 20, MenuTheme.DIM))
@@ -81,6 +82,15 @@ func _add_names(box: VBoxContainer, title: String, chosen: String, choose: Calla
 		choose.call(choice)
 		FightNames.save_settings()
 		_refill()])))
+
+## Welke vechtstijlen er in het spel voorkomen. Er blijft er altijd één aan.
+func _add_fight_styles() -> void:
+	var box := _add_section("Fighting styles")
+	box.add_child(make_text("Choose which styles you want to see. If you turn one off, the people who used it switch to another style.", 19, MenuTheme.DIM))
+	for style in FightStyle.INFO:
+		add_line(box, FightStyle.title(style), Switch.new(FightStyle.is_on(style), func(on):
+			FightStyle.set_on(style, on)
+			_refill()))   # de laatste springt weer aan
 
 ## Bouwt de lijst opnieuw op, op dezelfde plek
 func _refill() -> void:

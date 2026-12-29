@@ -1,14 +1,18 @@
 class_name FightStyle
 extends RefCounted
 
-## De vechtstijlen. Iedereen heeft er één, die volgt uit wie hij is: elk lichaam uit res://gritty/gangs
-## kan er een paar, en de eigen stijl van zijn gang komt daar het meest voor. Hij wordt dus niet opgeslagen.
+## De vechtstijlen. Iedereen heeft er één, die volgt uit wie hij is: bij elk lichaam uit res://gritty/gangs
+## horen er een paar, en de eigen stijl van zijn gang komt daar het meest voor. Hij wordt dus niet opgeslagen.
+## In de instellingen kan de speler stijlen uitzetten. Wie zo'n stijl had, krijgt er dan een die nog aan staat.
+## Elk lichaam is daarom in alle stijlen getekend.
 ##
 ## In res://gritty/styles/moves.json staan de lichamen met hun stijlen ("bodies"), de bewegingen ("moves"), en
-## per beweging welke beelden er wanneer te zien zijn ("anims"). Tijden zijn in seconden, afstanden in de
+## per beweging welke beelden er wanneer te zien zijn ("anims"). Onder "parts" staat bij welke stijl elk beeld
+## hoort. Een sumoworstelaar is breder, dus die heeft van de gewone bewegingen zijn eigen beelden: "walk_wide". Tijden zijn in seconden, afstanden in de
 ## maat van het 3D-model, zie UNIT. FightMove voert een beweging uit, GrittyLook tekent de beelden.
 ## Alle stijlen zijn even sterk. Wie hier waarden aanpast, moet dat opnieuw nagaan met proefgevechten.
 
+const SETTINGS_PATH := "user://settings.cfg"
 const SUMO := "sumo"
 const BRAWLER := "brawler"
 const PATH := "res://gritty/styles/moves.json"
@@ -52,6 +56,33 @@ const INFO := {
 }
 
 static var _data := {}
+static var _off: Array = []   # de stijlen die de speler heeft uitgezet
+
+static func _static_init() -> void:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) == OK:
+		var off: Variant = config.get_value("game", "styles_off", [])
+		if off is Array:
+			_off = off.filter(func(style): return INFO.has(style))
+		if _off.size() >= INFO.size():
+			_off = []
+
+## Of deze stijl in het spel voorkomt
+static func is_on(style: String) -> bool:
+	return style not in _off
+
+## Zet een stijl aan of uit. De laatste kan niet uit, dan gebeurt er niets.
+static func set_on(style: String, on: bool) -> void:
+	if on == is_on(style) or (not on and _off.size() == INFO.size() - 1):
+		return
+	if on:
+		_off.erase(style)
+	else:
+		_off.append(style)
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)   # de andere instellingen in dit bestand blijven staan
+	config.set_value("game", "styles_off", _off)
+	config.save(SETTINGS_PATH)
 
 static func title(style: String) -> String:
 	return INFO[style].name
@@ -67,9 +98,17 @@ static func of(member: GangMember, gang_type: String) -> String:
 	var can := of_body(type, GrittyLook.number_of(member, type))
 	# Wie overliep houdt zijn stijl, als hij in de kleren van zijn nieuwe gang getekend is
 	var home := home_of(member)
-	if home != "" and home in can:
-		return home
-	return _pick(member, can)
+	var own := home if home != "" and home in can else _pick(member, can)
+	return own if is_on(own) else _replacement(member, can)
+
+## Een stijl die nog aan staat, voor wie zijn eigen stijl niet mag gebruiken. Liefst een die bij zijn lichaam hoort.
+static func _replacement(member: GangMember, can: Array) -> String:
+	var on := can.filter(is_on)
+	if on.is_empty():
+		on = INFO.keys().filter(is_on)
+		if on.size() > 1:
+			on.erase(SUMO)   # daar moet je voor gebouwd zijn
+	return on[hash(member.name) % on.size()]
 
 ## De stijl bij de gang van zijn gezicht, "" als dat er niet is
 static func home_of(member: GangMember) -> String:
@@ -81,7 +120,7 @@ static func _pick(member: GangMember, styles: Array) -> String:
 	var nr := hash(member.name + str(member.face)) % (styles.size() + OWN_STYLE - 1)
 	return styles[maxi(0, nr - OWN_STYLE + 1)]
 
-## Welke stijlen er voor dit lichaam getekend zijn, de eigen stijl van de gang vooraan als hij die heeft
+## Welke stijlen er bij dit lichaam horen, ook als ze uit staan. De eigen stijl van de gang vooraan als hij die heeft
 static func of_body(gang_type: String, number: int) -> Array:
 	return data().bodies[gang_type][number]
 
@@ -96,6 +135,14 @@ static func data() -> Dictionary:
 ## Gaat de vijand mee in de beweging, dan is victim zijn deel ervan, van grab tot free.
 static func move(id: String) -> Dictionary:
 	return data().moves[id]
+
+## Bij welke stijl dit beeld hoort, GrittyLook.BASIS als iedereen het gebruikt
+static func part_of(nr: int) -> String:
+	return data().parts[nr]
+
+## De naam van deze beweging voor wie zo vecht
+static func anim_for(style: String, anim: String) -> String:
+	return anim + "_wide" if style == SUMO and data().anims.has(anim + "_wide") else anim
 
 static func length(anim: String) -> float:
 	return data().anims[anim].len
