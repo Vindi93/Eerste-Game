@@ -26,6 +26,16 @@ const ARENAS := {
 		"miami": "Tiki bar",
 		"cartels": "Cantina",
 	}},
+	Building.HARBOR: {"folder": "harbors", "names": {
+		"irish": "Smugglers' cove",
+		"bikers": "Raven ferry",
+		"skinheads": "Shipyard",
+		"mafia": "Palazzo Rosa",
+		"hooligans": "Dock Dogs",
+		"yakuza": "Fish market",
+		"miami": "Seaplane bay",
+		"cartels": "Submarine base",
+	}},
 	Building.HOSPITAL: {"folder": "hospitals", "names": {
 		"irish": "St. Brigid's",
 		"bikers": "Body shop",
