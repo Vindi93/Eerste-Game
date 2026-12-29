@@ -2,7 +2,8 @@
 
 Alles in `music/` en `sfx/` is gemaakt door de scripts in `source/`. Alle melodieën zijn zelf bedacht.
 
-De muziek van Mafia, Bikers, Skinheads, Hooligans, Miami en Cartels gebruikt opnames van echte instrumenten uit
+De muziek van Mafia, Bikers, Skinheads, Hooligans, Miami en Cartels, het titelscherm, de Fight Club en de deuntjes
+bij winst, verlies, promotie, beurt en nieuws gebruiken opnames van echte instrumenten uit
 MuseScore_General, een gratis verzameling onder de MIT-licentie, met delen in het publieke domein. Je mag ze in een spel
 gebruiken dat je verkoopt. De namen van de makers en de licentie staan in `source/MuseScore_General_LICENSE.txt`: zet die
 mee in de credits. Al het andere geluid is uitgerekend, zonder opnames van anderen.
