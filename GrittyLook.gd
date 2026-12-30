@@ -18,9 +18,11 @@ extends RefCounted
 ## lichaam, en een plaatje per vechtstijl. In "basis" staat wat iedereen nodig heeft, zoals lopen en
 ## vallen. Een plaatje wordt pas geladen als iemand echt gaat vechten, zie prepare_fight(). De plekken in
 ## die plaatjes zijn verkleind ("scale"), de rest is in dezelfde maten.
+##
+## Van alles bestaan twee uitvoeringen, zie FOLDERS. Style.COMIC heeft grotere hoofden en vuisten, maar
+## dezelfde houdingen en bewegingen. Alleen de gekozen uitvoering wordt geladen.
 
-const FOLDER := "res://gritty/gangs/"
-const STYLES := "res://gritty/styles/"
+const FOLDERS := {Style.GRITTY: "res://gritty/", Style.COMIC: "res://gritty/comic/"}
 const BASIS := "basis"
 const SCALE := 0.385         # van pixels in het plaatje naar de maten van Figure
 const PROP_SCALE := 1 / 6.0  # hetzelfde voor de voorwerpen
@@ -28,7 +30,7 @@ const SHADOW_ZOOM := 1 / 3.0 # een schaduw is zoveel kleiner getekend, hij is to
 const DON := 0
 const WOMAN := 7
 const MEN := [1, 2, 3, 4, 5, 6]
-const FIST := 6.5            # zoveel van de vuist komt voor het wapen langs
+const FISTS := {Style.GRITTY: 6.5, Style.COMIC: 10.0}   # zoveel van de vuist komt voor het wapen langs
 const LYING := ["fallA", "fallB", "down"]
 const WOUND := Color("7d0c0c")
 
@@ -40,10 +42,11 @@ const SHADOW := 18
 # Wat er bij de beelden van Taunt in de naam staat als iemand zo breed is als een sumoworstelaar
 const WIDE := "b"
 
-static var _atlases := {}    # gang -> inhoud van het json-bestand
+static var _atlases := {}    # pad -> inhoud van het json-bestand
 static var _props := {}      # voorwerp -> plek in het plaatje
 static var _prop_texture: Texture2D
 
+var _look := Style.GRITTY    # de uitvoering, zie FOLDERS
 var _texture: Texture2D
 var _frames: Dictionary
 var _head_texture: Texture2D
@@ -67,16 +70,20 @@ static func create(member: GangMember, gang_type: String) -> GrittyLook:
 	var type := _type_for(member, gang_type)
 	var look := GrittyLook.new()
 	var number := number_of(member, type)
-	look._texture = load(FOLDER + type + ".webp")
-	look._frames = _atlas_of(type).looks[number]
+	var packs := _look_packs(member, type)
+	if packs.all(Packs.is_ready):
+		look._look = Style.fights if FOLDERS.has(Style.fights) else Style.GRITTY
+	else:
+		Packs.prepare(packs)   # tot die er zijn, ziet hij eruit als in Style.GRITTY
+	look._texture = load(look._folder() + "gangs/" + type + ".webp")
+	look._frames = _atlas_of(type, look._look).looks[number]
 	look._type = type
 	look._number = number
 	look._width = remap(clampi(member.max_health, 70, 140), 70, 140, 0.93, 1.09)
 	if number != DON and type != Police.TYPE:
-		# Wie overliep, heeft de kleren van zijn nieuwe gang en zijn eigen gezicht
-		var face_gang := member.face_gang if member.face > 0 else type
-		look._head_texture = load(FOLDER + face_gang + ".webp")
-		look._head = _atlas_of(face_gang).heads[(member.face if member.face > 0 else number) - 1]
+		var face_gang := _face_gang(member, type)
+		look._head_texture = load(look._folder() + "gangs/" + face_gang + ".webp")
+		look._head = _atlas_of(face_gang, look._look).heads[(member.face if member.face > 0 else number) - 1]
 	return look
 
 ## In wiens kleren dit personage getekend is
@@ -91,21 +98,32 @@ static func packs_of(member: GangMember, gang_type: String) -> Array:
 	if not Style.is_gritty() or style == "":
 		return []
 	var type := _type_for(member, gang_type)
-	return _packs_for(type, number_of(member, type), style)
+	var packs := _packs_for(Style.fights, type, number_of(member, type), style)
+	return packs + _look_packs(member, type)
 
-static func _packs_for(type: String, number: int, style: String) -> Array:
-	return [BASIS, style].map(func(part): return "style_%s_%d_%s" % [type, number, part])
+static func _packs_for(look: String, type: String, number: int, style: String) -> Array:
+	return [BASIS, style].map(func(part): return Packs.name_of(FOLDERS[look] + "styles/%s/%d_%s.webp" % [type, number, part]))
+
+## De pakketjes met het lichaam en het hoofd. Die van Style.GRITTY zitten altijd in het spel zelf.
+static func _look_packs(member: GangMember, type: String) -> Array:
+	if Style.fights != Style.COMIC:
+		return []
+	return [type, _face_gang(member, type)].map(func(gang): return Packs.name_of(FOLDERS[Style.COMIC] + "gangs/%s.webp" % gang))
+
+## Wie overliep, heeft de kleren van zijn nieuwe gang en zijn eigen gezicht
+static func _face_gang(member: GangMember, type: String) -> String:
+	return member.face_gang if member.face > 0 else type
 
 ## Laadt de bewegingen van de vechtstijl. Portretten hebben die niet nodig. Zijn ze er nog niet, dan worden ze
 ## opgehaald, en zolang vecht iemand in de gewone houdingen.
 func prepare_fight(style: String) -> void:
-	var packs := _packs_for(_type, _number, style)
+	var packs := _packs_for(_look, _type, _number, style)
 	if not packs.all(Packs.is_ready):
 		Packs.prepare(packs)
 		_waits_for = style
 		return
 	_waits_for = ""
-	_style_data = load(STYLES + "%s/%d.json" % [_type, _number])
+	_style_data = load(_folder() + "styles/%s/%d.json" % [_type, _number])
 	_style_frames = _style_data.data.frames
 	_style_zoom = _style_data.data.scale
 	_style_texture(BASIS)
@@ -120,14 +138,15 @@ func gang_type() -> String:
 func prepare_taunts() -> void:
 	if _taunt_data != null or _type == Police.TYPE:
 		return
-	var pack := "style_%s_%d_taunt" % [_type, _number]
+	var path := _folder() + "styles/%s/%d_taunt" % [_type, _number]
+	var pack := Packs.name_of(path + ".webp")
 	if not Packs.is_ready(pack):
 		Packs.prepare([pack])
 		_waits_for_taunts = pack
 		return
 	_waits_for_taunts = ""
-	_taunt_data = load(STYLES + "%s/%d_taunt.json" % [_type, _number])
-	_taunt_texture = load(STYLES + "%s/%d_taunt.webp" % [_type, _number])
+	_taunt_data = load(path + ".json")
+	_taunt_texture = load(path + ".webp")
 
 func can_taunt() -> bool:
 	if _waits_for_taunts != "" and Packs.is_ready(_waits_for_taunts):
@@ -135,27 +154,31 @@ func can_taunt() -> bool:
 	return _taunt_data != null
 
 func can_fight() -> bool:
-	if _waits_for != "" and _packs_for(_type, _number, _waits_for).all(Packs.is_ready):
+	if _waits_for != "" and _packs_for(_look, _type, _number, _waits_for).all(Packs.is_ready):
 		prepare_fight(_waits_for)
 	return not _style_frames.is_empty()
 
 ## Het plaatje van een vechtstijl. In een herhaling kan iemand ook een beweging van een andere stijl doen.
 func _style_texture(style: String) -> Texture2D:
 	if not _style_textures.has(style):
-		var packs := _packs_for(_type, _number, style)
+		var packs := _packs_for(_look, _type, _number, style)
 		if not packs.all(Packs.is_ready):
 			Packs.prepare(packs)
 			return null
-		_style_textures[style] = load(STYLES + "%s/%d_%s.webp" % [_type, _number, style])
+		_style_textures[style] = load(_folder() + "styles/%s/%d_%s.webp" % [_type, _number, style])
 	return _style_textures[style]
+
+func _folder() -> String:
+	return FOLDERS[_look]
 
 static func _known(gang_type: String) -> String:
 	return gang_type if GangType.INFO.has(gang_type) else GangType.INFO.keys()[0]
 
-static func _atlas_of(type: String) -> Dictionary:
-	if not _atlases.has(type):
-		_atlases[type] = load(FOLDER + type + ".json").data
-	return _atlases[type]
+static func _atlas_of(type: String, look := Style.GRITTY) -> Dictionary:
+	var path: String = FOLDERS[look] + "gangs/" + type + ".json"
+	if not _atlases.has(path):
+		_atlases[path] = load(path).data
+	return _atlases[path]
 
 ## De huidskleur van een tekening, zoals in GangMember.look
 static func skin_of(gang_type: String, number: int) -> int:
@@ -249,7 +272,8 @@ func _draw_frame(canvas: CanvasItem, frame: Array, texture: Texture2D, zoom: flo
 	draw_prop(canvas, carries)
 	# De vuist nog eens over het wapen heen, zodat hij het echt vasthoudt
 	var corner := Vector2(frame[4], frame[5])
-	var fist := Rect2(hand - Vector2.ONE * FIST, Vector2.ONE * FIST * 2).intersection(Rect2(corner, Vector2(frame[2], frame[3]) / zoom))
+	var size: float = FISTS[_look]
+	var fist := Rect2(hand - Vector2.ONE * size, Vector2.ONE * size * 2).intersection(Rect2(corner, Vector2(frame[2], frame[3]) / zoom))
 	canvas.draw_set_transform_matrix(place)
 	canvas.draw_texture_rect_region(texture, fist, Rect2((fist.position - corner) * zoom + Vector2(frame[0], frame[1]), fist.size * zoom))
 

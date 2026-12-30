@@ -16,6 +16,7 @@ const NOTES := {
 	},
 	"fights": {
 		Style.GRITTY: "Dark streets, rough places and real fighters for every gang.",
+		Style.COMIC: "The same places, with comic book fighters: big heads, big fists and thick lines.",
 		Style.CLASSIC: "The first look of the game, with cartoon fighters.",
 	},
 }
@@ -24,7 +25,7 @@ var _part: String
 
 ## part is "map" of "fights"
 func _init(part: String, screen: Vector2, on_close: Callable) -> void:
-	super("Map style" if part == "map" else "Fight style", Figure.GOLD, screen, on_close)
+	super("Map style" if part == "map" else "Fight look", Figure.GOLD, screen, on_close)
 	_part = part
 	split([1])
 	start_grid(2)

@@ -73,9 +73,10 @@ func _enter(duel: Duel, side: int) -> void:
 	var member := GangMember.recruit([], randf() < 0.15, fighter.type)
 	var weapon: String = WEAPONS.pick_random()
 	fighter.figure = Figure.new()
-	# Bij het startscherm hoort altijd de ruwe stijl, ook als je in gevechten een andere koos
+	# Bij het startscherm horen de getekende vechters, ook als je in gevechten de klassieke stijl koos
 	var chosen := Style.fights
-	Style.fights = Style.GRITTY
+	if not Style.is_gritty():
+		Style.fights = Style.GRITTY
 	fighter.figure.show_member(member, GangType.INFO[fighter.type].color, fighter.type)
 	Style.fights = chosen
 	fighter.figure.held = weapon

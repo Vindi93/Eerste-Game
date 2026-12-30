@@ -523,7 +523,7 @@ func add_styles(box: Container, with_map := true) -> void:
 		var update := func():
 			for child in holder.get_children():
 				child.queue_free()
-			holder.add_child(make_link("Map style" if part == "map" else "Fight style",
+			holder.add_child(make_link("Map style" if part == "map" else "Fight look",
 				Style.MAPS[Style.map] if part == "map" else Style.FIGHTS[Style.fights], holder.get_meta("open")))
 		holder.set_meta("open", func(): open_over(StyleScreen.new(part, size, update)))
 		update.call()
