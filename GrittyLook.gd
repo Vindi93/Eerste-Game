@@ -19,8 +19,8 @@ extends RefCounted
 ## vallen. Een plaatje wordt pas geladen als iemand echt gaat vechten, zie prepare_fight(). De plekken in
 ## die plaatjes zijn verkleind ("scale"), de rest is in dezelfde maten.
 ##
-## Van alles bestaan twee uitvoeringen, zie FOLDERS. Style.COMIC heeft grotere hoofden en vuisten, maar
-## dezelfde houdingen en bewegingen. Alleen de gekozen uitvoering wordt geladen.
+## Van alles bestaan twee uitvoeringen, zie FOLDERS. Style.COMIC heeft grotere hoofden en vuisten, en
+## minder beelden per beweging, zie FightStyle.PICTURES. Alleen de gekozen uitvoering wordt geladen.
 
 const FOLDERS := {Style.GRITTY: "res://gritty/", Style.COMIC: "res://gritty/comic/"}
 const BASIS := "basis"
@@ -30,7 +30,7 @@ const SHADOW_ZOOM := 1 / 3.0 # een schaduw is zoveel kleiner getekend, hij is to
 const DON := 0
 const WOMAN := 7
 const MEN := [1, 2, 3, 4, 5, 6]
-const FISTS := {Style.GRITTY: 6.5, Style.COMIC: 10.0}   # zoveel van de vuist komt voor het wapen langs
+const FISTS := {Style.GRITTY: 7.6, Style.COMIC: 10.0}   # zoveel van de vuist komt voor het wapen langs
 const LYING := ["fallA", "fallB", "down"]
 const WOUND := Color("7d0c0c")
 
@@ -130,6 +130,14 @@ func prepare_fight(style: String) -> void:
 	_style_texture(style)
 	prepare_taunts()   # nu al, anders hapert het beeld bij het winnen
 
+## Welk beeld van een beweging er na zoveel seconden te zien is
+func frame(anim: String, time: float) -> int:
+	return FightStyle.frame(anim, time, _look)
+
+## Of er schimmen achter een klap aan komen
+func has_ghosts() -> bool:
+	return _look == Style.GRITTY
+
 func gang_type() -> String:
 	return _type
 
@@ -211,9 +219,9 @@ static func number_of(member: GangMember, gang_type: String) -> int:
 func draw(canvas: CanvasItem, pose: String, ground: Transform2D, carries: String, wounds: int) -> void:
 	_draw_frame(canvas, _pose_frame(pose), _texture, 1.0, ground, "" if pose in LYING else carries, wounds)
 
-## Hetzelfde voor een beeld van een beweging, zie FightStyle.frame()
+## Hetzelfde voor een beeld van een beweging, zie frame()
 func draw_style(canvas: CanvasItem, nr: int, ground: Transform2D, carries: String, wounds: int) -> void:
-	var texture := _style_texture(FightStyle.part_of(nr))
+	var texture := _style_texture(FightStyle.part_of(nr, _look))
 	if texture == null:
 		draw(canvas, "idle", ground, carries, wounds)
 		return
@@ -236,7 +244,7 @@ func draw_shadow(canvas: CanvasItem, pose: String, ground: Transform2D, alpha :=
 	_draw_shadow(canvas, _pose_frame(pose), _texture, 1.0, ground, alpha)
 
 func draw_style_shadow(canvas: CanvasItem, nr: int, ground: Transform2D, alpha := 1.0) -> void:
-	var texture := _style_texture(FightStyle.part_of(nr))
+	var texture := _style_texture(FightStyle.part_of(nr, _look))
 	if texture == null:
 		draw_shadow(canvas, "idle", ground, alpha)
 		return
@@ -258,7 +266,7 @@ func _draw_frame(canvas: CanvasItem, frame: Array, texture: Texture2D, zoom: flo
 	canvas.draw_set_transform_matrix(place)
 	_draw_piece(canvas, texture, frame, zoom)
 	if not _head.is_empty():
-		canvas.draw_set_transform_matrix(place * Transform2D(frame[14], Vector2(-1 if frame[MIRRORED] else 1, 1), 0, Vector2(frame[12], frame[13])))
+		canvas.draw_set_transform_matrix(place * _head_place(frame))
 		_draw_piece(canvas, _head_texture, _head[int(frame[15])], 1.0)
 		canvas.draw_set_transform_matrix(place)
 		if frame[FRONT] is Array:
@@ -276,6 +284,23 @@ func _draw_frame(canvas: CanvasItem, frame: Array, texture: Texture2D, zoom: flo
 	var fist := Rect2(hand - Vector2.ONE * size, Vector2.ONE * size * 2).intersection(Rect2(corner, Vector2(frame[2], frame[3]) / zoom))
 	canvas.draw_set_transform_matrix(place)
 	canvas.draw_texture_rect_region(texture, fist, Rect2((fist.position - corner) * zoom + Vector2(frame[0], frame[1]), fist.size * zoom))
+
+## Een schim van een beeld in deze kleur, voor achter iemand die uithaalt
+func draw_ghost(canvas: CanvasItem, nr: int, ground: Transform2D, color: Color) -> void:
+	var texture := _style_texture(FightStyle.part_of(nr, _look))
+	if texture == null:
+		return
+	var frame: Array = _style_frames[nr]
+	var place := _place(ground)
+	canvas.draw_set_transform_matrix(place)
+	_draw_piece(canvas, texture, frame, _style_zoom, color)
+	if not _head.is_empty():
+		canvas.draw_set_transform_matrix(place * _head_place(frame))
+		_draw_piece(canvas, _head_texture, _head[int(frame[15])], 1.0, color)
+
+## Waar het losse hoofd komt, vanaf de voeten
+static func _head_place(frame: Array) -> Transform2D:
+	return Transform2D(frame[14], Vector2(-1 if frame[MIRRORED] else 1, 1), 0, Vector2(frame[12], frame[13]))
 
 ## Een stuk uit een plaatje: plek en maat in het plaatje, en waar de linkerbovenhoek komt
 static func _draw_piece(canvas: CanvasItem, texture: Texture2D, piece: Array, zoom: float, color := Color.WHITE) -> void:
