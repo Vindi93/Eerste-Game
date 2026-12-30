@@ -71,6 +71,9 @@ const LINE := 3.2             # dikte van de inktlijn, de helft valt buiten de v
 const HIP := 21.0             # hoogte van de heup
 const SHOULDER := 22.0        # van heup tot schouder
 
+const GHOST_BEFORE := 0.11      # zo lang voor een klap zijn er schimmen te zien, en zo lang erna
+const GHOST_AFTER := 0.05
+const GHOSTS := [[0.06, 0.22], [0.03, 0.38]]   # hoeveel seconden een schim achterloopt, en hoe goed hij te zien is
 const PUNCH_TIME := 0.32
 const HIT_TIME := 0.3
 const DODGE_TIME := 0.35
@@ -192,7 +195,7 @@ func fall() -> void:
 ## Waar het midden van iemand die gevallen is op de grond ligt, vanaf de voeten
 func fallen_middle() -> Vector2:
 	if _gritty and _gritty.can_fight():
-		return Vector2(_facing * _gritty.style_middle(FightStyle.frame(FightStyle.anim_for(style, _anim if _anim != "" else "ko"), INF)) * scale.x, 2)
+		return Vector2(_facing * _gritty.style_middle(_gritty.frame(FightStyle.anim_for(style, _anim if _anim != "" else "ko"), INF)) * scale.x, 2)
 	if _gritty:
 		return Vector2(_facing * _gritty.lying_middle() * scale.x, 2)
 	return Vector2(-_facing * 28 * scale.x, 5)
@@ -437,13 +440,29 @@ func _draw_gritty() -> void:
 	elif _gritty.can_fight():
 		var now := _moment()
 		var anim: String = now[0]
-		var nr := FightStyle.frame(FightStyle.anim_for(style, anim), now[1])
+		var nr := _gritty.frame(FightStyle.anim_for(style, anim), now[1])
+		_draw_ghosts(anim, now[1], ground)
 		_gritty.draw_style(self, nr, ground, "" if anim in FightStyle.LYING or anim in ["ko", "getup"] else carries, _member.wounds())
 	else:
 		if _cheering:
 			ground.origin.y -= absf(sin(_time * 7)) * 5
 		_gritty.draw(self, _pose(), ground, carries, _member.wounds())
 	draw_set_transform(Vector2.ZERO)
+
+## Rond het moment dat een klap raakt, zijn de vorige beelden nog even te zien in de kleur van de gang
+func _draw_ghosts(anim: String, time: float, ground: Transform2D) -> void:
+	if not _gritty.has_ghosts() or not FightStyle.data().moves.has(anim):
+		return
+	var hits: Array = FightStyle.move(anim).hits
+	if not hits.any(func(hit): return time > hit - GHOST_BEFORE and time < hit + GHOST_AFTER):
+		return
+	for ghost: Array in GHOSTS:
+		var nr := _gritty.frame(FightStyle.anim_for(style, anim), maxf(0.0, time - ghost[0]))
+		_gritty.draw_ghost(self, nr, ground, Color(_color.lightened(0.35), ghost[1]))
+
+## Zijn tekeningen in de ruwe stijl, null in de klassieke
+func gritty_look() -> GrittyLook:
+	return _gritty
 
 ## Tekent de schaduw, met een vlek in de bendekleur eronder. place is waar dit figuurtje op canvas staat.
 func draw_shadow(canvas: CanvasItem, place := Transform2D(), alpha := 1.0) -> void:
@@ -457,7 +476,7 @@ func draw_shadow(canvas: CanvasItem, place := Transform2D(), alpha := 1.0) -> vo
 		_gritty.draw_taunt_shadow(canvas, Taunt.frame(_taunt, _taunt_time), style == FightStyle.SUMO, ground, alpha)
 	elif _gritty.can_fight():
 		var now := _moment()
-		_gritty.draw_style_shadow(canvas, FightStyle.frame(FightStyle.anim_for(style, now[0]), now[1]), ground, alpha)
+		_gritty.draw_style_shadow(canvas, _gritty.frame(FightStyle.anim_for(style, now[0]), now[1]), ground, alpha)
 	else:
 		_gritty.draw_shadow(canvas, _pose(), ground, alpha)
 

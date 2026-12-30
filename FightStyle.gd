@@ -10,12 +10,15 @@ extends RefCounted
 ## per beweging welke beelden er wanneer te zien zijn ("anims"). Onder "parts" staat bij welke stijl elk beeld
 ## hoort. Een sumoworstelaar is breder, dus die heeft van de gewone bewegingen zijn eigen beelden: "walk_wide". Tijden zijn in seconden, afstanden in de
 ## maat van het 3D-model, zie UNIT. FightMove voert een beweging uit, GrittyLook tekent de beelden.
+## Elke uitvoering van GrittyLook heeft zijn eigen beelden, de rest is voor allemaal hetzelfde. Style.COMIC heeft zijn
+## "anims" en "parts" in PICTURES.
 ## Alle stijlen zijn even sterk. Wie hier waarden aanpast, moet dat opnieuw nagaan met proefgevechten.
 
 const SETTINGS_PATH := "user://settings.cfg"
 const SUMO := "sumo"
 const BRAWLER := "brawler"
 const PATH := "res://gritty/styles/moves.json"
+const PICTURES := {Style.GRITTY: PATH, Style.COMIC: "res://gritty/comic/styles/moves.json"}
 const UNIT := 316 / 3.1 * 0.385   # één maat uit het 3D-model, in de maten van Figure
 const TRACK_STEP := 0.05          # om de zoveel seconden staat in "track" hoever iemand verschoven is
 const OWN_STYLE := 2              # zoveel vaker komt de eerste stijl van een lichaam voor
@@ -56,6 +59,7 @@ const INFO := {
 }
 
 static var _data := {}
+static var _pictures := {}    # uitvoering -> welke beelden er bij de bewegingen horen, zie PICTURES
 static var _off: Array = []   # de stijlen die de speler heeft uitgezet
 
 static func _static_init() -> void:
@@ -129,6 +133,11 @@ static func data() -> Dictionary:
 		_data = load(PATH).data
 	return _data
 
+static func _pictures_of(look: String) -> Dictionary:
+	if not _pictures.has(look):
+		_pictures[look] = load(PICTURES[look]).data
+	return _pictures[look]
+
 # ---------- Bewegingen ----------
 
 ## hits = wanneer hij raakt, zone = "hi", "mid" of "low", reach = hoe ver hij dan van zijn vijand staat.
@@ -137,8 +146,8 @@ static func move(id: String) -> Dictionary:
 	return data().moves[id]
 
 ## Bij welke stijl dit beeld hoort, GrittyLook.BASIS als iedereen het gebruikt
-static func part_of(nr: int) -> String:
-	return data().parts[nr]
+static func part_of(nr: int, look := Style.GRITTY) -> String:
+	return _pictures_of(look).parts[nr]
 
 ## De naam van deze beweging voor wie zo vecht
 static func anim_for(style: String, anim: String) -> String:
@@ -148,8 +157,8 @@ static func length(anim: String) -> float:
 	return data().anims[anim].len
 
 ## Welk beeld er na zoveel seconden te zien is
-static func frame(anim: String, time: float) -> int:
-	var frames: Array = data().anims[anim].frames   # om en om een tijd en een beeld
+static func frame(anim: String, time: float, look := Style.GRITTY) -> int:
+	var frames: Array = _pictures_of(look).anims[anim].frames   # om en om een tijd en een beeld
 	var at := frames.size() - 2
 	while at > 0 and frames[at] > time:
 		at -= 2
