@@ -40,6 +40,8 @@ static func _static_init() -> void:
 ## In welk pakketje dit bestand hoort
 static func name_of(path: String) -> String:
 	var parts := path.trim_prefix("res://").get_basename().split("/")
+	if parts[1] == "comic":            # gritty/comic, met daarin dezelfde mappen
+		return "comic_" + (parts[3] if parts[2] == "gangs" else name_of("gritty/" + "/".join(parts.slice(2)) + ".webp"))
 	if path.contains("/styles/"):      # gritty/styles/mafia/3_sumo, met 3.json bij de gewone bewegingen
 		return "style_%s_%s" % [parts[2], parts[3] if "_" in parts[3] else parts[3] + "_" + GrittyLook.BASIS]
 	if path.contains("/music/"):       # audio/music/mafia_calm, de lagen van een thema blijven samen

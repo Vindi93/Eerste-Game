@@ -8,14 +8,16 @@ extends RefCounted
 ##
 ## CLASSIC is de eerste stijl van het spel: stripfiguren die Figure, Furniture en BattleGround zelf
 ## tekenen. Die blijft bestaan en kan gewoon verder groeien. GRITTY gebruikt de tekeningen in
-## res://gritty, zie GrittyLook. Een nieuwe stijl toevoegen: zet hem in FIGHTS of MAPS.
+## res://gritty, zie GrittyLook. COMIC is hetzelfde met andere vechters, uit res://gritty/comic. Een nieuwe stijl toevoegen: zet hem in FIGHTS of MAPS.
 
 const SETTINGS_PATH := "user://settings.cfg"
 const CLASSIC := "classic"
 const GRITTY := "gritty"
+const COMIC := "comic"
 
 const FIGHTS := {
 	GRITTY: "Gritty night 2.0",
+	COMIC: "Comic hero 2.0",
 	CLASSIC: "Classic 1.0",
 }
 
@@ -42,8 +44,9 @@ static func save_settings() -> void:
 	config.set_value("style", "map", map)
 	config.save(SETTINGS_PATH)
 
+## Of de getekende plekken en vechters te zien zijn, in GRITTY of in COMIC
 static func is_gritty() -> bool:
-	return fights == GRITTY
+	return fights in [GRITTY, COMIC]
 
 ## Een lege kaart in de gekozen stijl, zie CityMap
 static func new_map(columns: int, rows: int, block_size: float, tiles := []) -> CityMap:
